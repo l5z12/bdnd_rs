@@ -195,12 +195,12 @@ pub fn spawn_qr_login(client: Bdnd, cancel: CancelToken, tx: UnboundedSender<App
                 .wait_for_login(Duration::from_secs(180), Some(&cancel), |st| match st {
                     QrPollStatus::Scanned => {
                         let _ = tx.send(AppEvent::QrStatus(
-                            "QR scanned — confirm login on your phone…".into(),
+                            "QR scanned - confirm login on your phone…".into(),
                         ));
                     }
                     QrPollStatus::Confirmed { .. } => {
                         let _ = tx.send(AppEvent::QrStatus(
-                            "Confirmed — bootstrapping signed session…".into(),
+                            "Confirmed - bootstrapping signed session…".into(),
                         ));
                     }
                     _ => {}
@@ -228,7 +228,7 @@ pub fn spawn_qr_login(client: Bdnd, cancel: CancelToken, tx: UnboundedSender<App
                 }
                 Err(Error::QrExpired) if attempt < 3 => {
                     let _ = tx.send(AppEvent::QrStatus(
-                        "QR expired — refreshing automatically…".into(),
+                        "QR expired - refreshing automatically…".into(),
                     ));
                     continue;
                 }

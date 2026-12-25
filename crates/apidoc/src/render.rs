@@ -1477,7 +1477,7 @@ fn render_page(
     let page_title = if title.is_empty() {
         idx.spec.title.clone()
     } else {
-        format!("{title} — {}", idx.spec.title)
+        format!("{title} - {}", idx.spec.title)
     };
 
     format!(
@@ -3084,7 +3084,7 @@ pub(crate) fn emit_static_pages(
             &idx,
             "../..",
             &route,
-            &format!("{} — Shared Variables", v.id),
+            &format!("{} - Shared Variables", v.id),
             &format!("Producers and consumers for variable {}", v.id),
             None,
             None,

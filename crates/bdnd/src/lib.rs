@@ -1,4 +1,4 @@
-//! # `bdnd` — Customizable High-Level Baidu Netdisk SDK
+//! # `bdnd` - Customizable High-Level Baidu Netdisk SDK
 //!
 //! Built directly on top of [`bdnd_core`], `bdnd` adds pluggable traits for every operational
 //! layer plus ergonomic domain services:
@@ -17,10 +17,10 @@
 //!
 //! ## Domain Services
 //!
-//! - [`Bdnd::auth`] — QR login, cookie/passport bootstrap, refresh, whoami, logout.
-//! - [`Bdnd::fs`] — list/list_all, walk, stat, metas, search/search_all, mkdir/mkdir_all,
+//! - [`Bdnd::auth`] - QR login, cookie/passport bootstrap, refresh, whoami, logout.
+//! - [`Bdnd::fs`] - list/list_all, walk, stat, metas, search/search_all, mkdir/mkdir_all,
 //!   copy, move, rename, delete, quota, diff/diff_all.
-//! - [`Bdnd::transfer`] — rapid + chunked resumable uploads and multi-range encrypted downloads.
+//! - [`Bdnd::transfer`] - rapid + chunked resumable uploads and multi-range encrypted downloads.
 //! - [`Bdnd::share`], [`Bdnd::recycle`], [`Bdnd::cloud_dl`], [`Bdnd::tickets`].
 
 pub mod client;

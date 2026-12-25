@@ -17,7 +17,7 @@ use std::fmt;
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `displaycount`, `detailcount`, `hasmore`, and `list`.
+/// - `0`: Success - returns `displaycount`, `detailcount`, `hasmore`, and `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RecentList {
@@ -69,7 +69,7 @@ impl Endpoint for RecentList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `cursor`, `displaycount`, `detailcount`, `hasmore`, `addlist`, and `dellist`.
+/// - `0`: Success - returns `cursor`, `displaycount`, `detailcount`, `hasmore`, `addlist`, and `dellist`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RecentDiff {
@@ -124,7 +124,7 @@ impl Endpoint for RecentDiff {
 ///
 /// # Responses
 ///
-/// - `0`: Success — records deleted.
+/// - `0`: Success - records deleted.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RecentDelete {
@@ -214,7 +214,7 @@ impl Endpoint for RecentReport {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns the recent video listing payload.
+/// - `0`: Success - returns the recent video listing payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct RecentVideoList;
@@ -307,7 +307,7 @@ impl fmt::Display for GarbageType {
 ///
 /// # Responses
 ///
-/// - `0`: Success — scan started or canceled; returns optional `taskid` and `start_time`.
+/// - `0`: Success - scan started or canceled; returns optional `taskid` and `start_time`.
 /// - `110`: Server error returned with response payload.
 /// - `7001`: Server error returned with response payload.
 /// - `31171`: Server error returned with response payload.
@@ -362,7 +362,7 @@ impl Endpoint for GarbageScan {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `info` (containing `has_more` and `cursor`) and `list`.
+/// - `0`: Success - returns `info` (containing `has_more` and `cursor`) and `list`.
 /// - `110`: Server error returned with response payload.
 /// - `7002`: Server error returned with response payload.
 /// - `!= 0`: Other `errno` / `error_code`: request failed.
@@ -448,7 +448,7 @@ impl fmt::Display for GarbageTaskOption {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `status` and `info` (plus `progress` for active tasks).
+/// - `0`: Success - returns `status` and `info` (plus `progress` for active tasks).
 /// - `110`: Server error returned with response payload.
 /// - `31034`: Server error returned with response payload.
 /// - `31160`: Server error returned with response payload.
@@ -516,7 +516,7 @@ pub struct GarbageDeleteItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `delete_id` or `status` (`"success"`).
+/// - `0`: Success - returns `delete_id` or `status` (`"success"`).
 /// - `110`: Server error returned with response payload.
 /// - `131`: Server error returned with response payload.
 /// - `31171`: Server error returned with response payload.
@@ -579,7 +579,7 @@ pub struct GarbageGuideItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `guid` (`1` = show cleanup guide).
+/// - `0`: Success - returns `guid` (`1` = show cleanup guide).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct GarbageGuide {

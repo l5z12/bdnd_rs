@@ -4,7 +4,7 @@
 //! [`TransportProfile`], path, query parameters, and body.
 //! Calling [`Endpoint::build_wire_request`] materializes the full resolved HTTP request (host,
 //! `User-Agent`, `Cookie`, percent-encoded query parameters, and automatic signing suffix) without
-//! performing network I/O—useful both for the async client and for deterministic unit tests.
+//! performing network I/O; useful both for the async client and for deterministic unit tests.
 
 use crate::crypto::{
     KERNEL_DEFAULT_PSIGN_SK, compute_desktop_rand, compute_desktop_rand2, compute_kernel_rand,

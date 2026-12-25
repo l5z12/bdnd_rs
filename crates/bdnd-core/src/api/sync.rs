@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x180ca6920, 0x180ca75c0`.
 ///
 /// # Responses
-/// - `0`: Success — response carries `data`.
+/// - `0`: Success - response carries `data`.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct BackupCenterReport {
@@ -74,7 +74,7 @@ impl Endpoint for BackupCenterReport {
 /// Ref: `browserengine.dll @ 0x180ca7fd0, 0x180ca82e0`.
 ///
 /// # Responses
-/// - `0`: Success — response carries `data`.
+/// - `0`: Success - response carries `data`.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct BackupCenterList {
@@ -256,7 +256,7 @@ pub struct SyncFileDiffResponse {
 /// Ref: `browserengine.dll @ 0x1804b13d0, 0x1805af0c0, 0x1804b2cb0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `entries[]`, optional `has_more`, `reset`, and `cursor`.
+/// - `0`: Success - returns `entries[]`, optional `has_more`, `reset`, and `cursor`.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct EnterpriseFileDiff {
@@ -302,7 +302,7 @@ impl Endpoint for EnterpriseFileDiff {
 /// Ref: `browserengine.dll @ 0x1804b13d0, 0x1804b2cb0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `entries[]`, optional `has_more`, `reset`, and `cursor`.
+/// - `0`: Success - returns `entries[]`, optional `has_more`, `reset`, and `cursor`.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceFileDiff {
@@ -566,7 +566,7 @@ impl Endpoint for WorkspaceGetMetaInfo {
 /// Ref: `browserengine.dll @ 0x1805bf020, 0x180ca60f0, 0x180ca5a10`.
 ///
 /// # Responses
-/// - `0`: Success — returns `backup_total`, `backup_used`, and `is_vip`.
+/// - `0`: Success - returns `backup_total`, `backup_used`, and `is_vip`.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -638,7 +638,7 @@ pub struct WorkspaceRevisionResponse {
 /// Ref: `browserengine.dll @ 0x1805f1d30`.
 ///
 /// # Responses
-/// - `0`: Success — returns workspace behavior entries.
+/// - `0`: Success - returns workspace behavior entries.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -675,7 +675,7 @@ impl Endpoint for WorkspaceBehaviorList {
 /// Ref: `browserengine.dll @ 0x1805f03b0`.
 ///
 /// # Responses
-/// - `0`: Success — returns revision entries in `list[]`, `has_more`, and `reset`.
+/// - `0`: Success - returns revision entries in `list[]`, `has_more`, and `reset`.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -705,7 +705,7 @@ impl Endpoint for WorkspaceDiffRevision {
 /// Ref: `browserengine.dll @ 0x1805f0c30, entsyncengine.dll @ 0x180833138`.
 ///
 /// # Responses
-/// - `0`: Success — returns file version entries.
+/// - `0`: Success - returns file version entries.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -735,7 +735,7 @@ impl Endpoint for WorkspaceFileVersion {
 /// Ref: `browserengine.dll @ 0x1805f1070`.
 ///
 /// # Responses
-/// - `0`: Success — fingerprint check passed.
+/// - `0`: Success - fingerprint check passed.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -765,7 +765,7 @@ impl Endpoint for WorkspaceFingerprintCheck {
 /// Ref: `browserengine.dll @ 0x1805f22a0, entsyncengine.dll @ 0x1808330d0`.
 ///
 /// # Responses
-/// - `0`: Success — returns flow usage/limit data.
+/// - `0`: Success - returns flow usage/limit data.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -795,7 +795,7 @@ impl Endpoint for WorkspaceFlowInfoQuery {
 /// Ref: `browserengine.dll @ 0x1805f14b0`.
 ///
 /// # Responses
-/// - `0`: Success — full consistency check result.
+/// - `0`: Success - full consistency check result.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -825,7 +825,7 @@ impl Endpoint for WorkspaceFullCheck {
 /// Ref: `browserengine.dll @ 0x1805f18f0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `max_revision`.
+/// - `0`: Success - returns `max_revision`.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -855,7 +855,7 @@ impl Endpoint for WorkspaceHeadRevision {
 /// Ref: `browserengine.dll @ 0x1805c2e70, 0x1808d6050`.
 ///
 /// # Responses
-/// - `0`: Success — incremental revision committed.
+/// - `0`: Success - incremental revision committed.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -897,7 +897,7 @@ impl Endpoint for WorkspaceIncreaseCommit {
 /// Ref: `browserengine.dll @ 0x1805f26e0`.
 ///
 /// # Responses
-/// - `0`: Success — returns sync user metadata.
+/// - `0`: Success - returns sync user metadata.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -997,7 +997,7 @@ impl Endpoint for EntWorkspaceFullCheck {
 /// Ref: `entsyncengine.dll @ 0x1800ea130, 0x18027b4c0, 0x18027ba30`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]` (`local_revision`, `owner_uk`, `server_path`,
+/// - `0`: Success - returns `data.list[]` (`local_revision`, `owner_uk`, `server_path`,
 ///   `server_revision`), optional `data.reset` (default `false`), and `start`.
 ///   `has_more` is inferred from `list.len() >= limit`.
 /// - `!= 0`: Top-level `errno` or nested `data.errno`: server error.
@@ -1061,7 +1061,7 @@ impl Endpoint for EntWorkspaceDiffRevision {
 /// Ref: `entsyncengine.dll @ 0x1800eb230, 0x180279d10`.
 ///
 /// # Responses
-/// - `0`: Success — `max_revision` in `data.list[0]` (`0` or empty if unavailable).
+/// - `0`: Success - `max_revision` in `data.list[0]` (`0` or empty if unavailable).
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -1089,7 +1089,7 @@ impl Endpoint for EntWorkspaceHeadRevision {
 /// Ref: `entsyncengine.dll @ 0x1800ec650`.
 ///
 /// # Responses
-/// - `0`: Success — returns enterprise workspace sync user settings.
+/// - `0`: Success - returns enterprise workspace sync user settings.
 /// - `!= 0`: Server error.
 ///
 /// # Example
@@ -1115,7 +1115,7 @@ impl Endpoint for EntWorkspaceUserQuery {
 /// Ref: `core.asar:renderer.js (mod 542908, mod 685027.iPn)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.backup_stat` (object or array of entries with `client_type`
+/// - `0`: Success - returns `data.backup_stat` (object or array of entries with `client_type`
 ///   and `start_time`; desktop matches `client_type == 3`).
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
@@ -1184,7 +1184,7 @@ impl Endpoint for BackupCenterInfo {
 /// Ref: `core.asar:6678.js; core.asar:renderer.js (mod 926982.NO)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]` with revision metadata.
+/// - `0`: Success - returns `data.list[]` with revision metadata.
 /// - `!= 0`: Server error; `show_msg` carries an optional display message.
 #[derive(Debug, Clone)]
 pub struct EntWorkspaceListRevision {
@@ -1281,7 +1281,7 @@ impl Endpoint for EntWorkspaceListRevision {
 /// Ref: `core.asar:6678.js; core.asar:renderer.js (mod 926982.v5)`.
 ///
 /// # Responses
-/// - `0`: Success — historical revision saved/restored.
+/// - `0`: Success - historical revision saved/restored.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct EntWorkspaceRevertRevision {
@@ -1331,7 +1331,7 @@ impl Endpoint for EntWorkspaceRevertRevision {
 /// Ref: `core.asar:9899.js; core.asar:renderer.js (mod 41285.Dw, mod 606940.mU)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]`, where each item contains `synced_uname[]`.
+/// - `0`: Success - returns `data.list[]`, where each item contains `synced_uname[]`.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct EntWorkspaceSyncCheckMembers {
@@ -1425,7 +1425,7 @@ impl Endpoint for EntWorkspaceSyncMembers {
 /// Ref: `core.asar:renderer.js (mod 248535.ni, mod 680377, mod 685027.PC_); core.asar:2842.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.card` (`-1` means no card should be shown).
+/// - `0`: Success - returns `data.card` (`-1` means no card should be shown).
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone, Default)]
 pub struct WorkspaceBehaviorCard {
@@ -1504,7 +1504,7 @@ impl Endpoint for WorkspaceCompleteTask {
 /// Ref: `core.asar:renderer.js (mod 248535.wh, mod 685027.GSx); core.asar:3219.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]` of folder revision snapshots.
+/// - `0`: Success - returns `data.list[]` of folder revision snapshots.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceFolderRevisionList {
@@ -1571,7 +1571,7 @@ impl Endpoint for WorkspaceFolderRevisionList {
 /// Ref: `core.asar:renderer.js (mod 248535.Wi, mod 685027.RL6); core.asar:6189.js`.
 ///
 /// # Responses
-/// - `0`: Success — optional `data` payload is forwarded to callers.
+/// - `0`: Success - optional `data` payload is forwarded to callers.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceFolderRevisionRevert {
@@ -1625,7 +1625,7 @@ impl Endpoint for WorkspaceFolderRevisionRevert {
 /// Ref: `core.asar:renderer.js (mod 248535.AU, mod 685027.PDy); core.asar:9124.js`.
 ///
 /// # Responses
-/// - `0`: Success — snapshot saved.
+/// - `0`: Success - snapshot saved.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceFolderRevisionSave {
@@ -1663,7 +1663,7 @@ impl Endpoint for WorkspaceFolderRevisionSave {
 /// Ref: `core.asar:renderer.js (mod 248535.Qw, mod 685027.GtN); core.asar:3219.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]` of file revision records.
+/// - `0`: Success - returns `data.list[]` of file revision records.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceRevisionList {
@@ -1760,7 +1760,7 @@ impl Endpoint for WorkspaceRevisionList {
 /// Ref: `core.asar:renderer.js (mod 248535.O3, mod 685027.f3V); core.asar:3219.js; core.asar:6189.js`.
 ///
 /// # Responses
-/// - `0`: Success — file revision saved/restored.
+/// - `0`: Success - file revision saved/restored.
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceRevisionRevert {
@@ -1831,7 +1831,7 @@ impl Endpoint for WorkspaceSetSyncPath {
 /// Ref: `core.asar:renderer.js (mod 248535.Sc, mod 685027.zWq); core.asar:3219.js; core.asar:8296.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.list[]` with `task_status` (`1` indicates completed).
+/// - `0`: Success - returns `data.list[]` with `task_status` (`1` indicates completed).
 /// - `!= 0`: Server error.
 #[derive(Debug, Clone)]
 pub struct WorkspaceTaskList {

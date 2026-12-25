@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x1805d4fe0, 0x180a33630, 0x180a493f0`.
 ///
 /// # Responses
-/// - `0`: Success — returns the message media metadata in `info`.
+/// - `0`: Success - returns the message media metadata in `info`.
 /// - `!= 0`: API error.
 ///
 /// # Example
@@ -206,7 +206,7 @@ impl Endpoint for MboxMsgStreaming {
 /// Ref: `browserengine.dll @ 0x1805d4fe0, 0x180a33630`.
 ///
 /// # Responses
-/// - `0`: Success — returns the message media metadata in `info`.
+/// - `0`: Success - returns the message media metadata in `info`.
 /// - `!= 0`: API error.
 ///
 /// # Example
@@ -364,7 +364,7 @@ impl Endpoint for EnterpriseMboxMsgStreaming {
 /// Ref: `kernel.dll @ 0x1804b87c0`.
 ///
 /// # Responses
-/// - `0`: Success — returns batch streaming segment/URL metadata.
+/// - `0`: Success - returns batch streaming segment/URL metadata.
 /// - `!= 0`: API error.
 ///
 /// # Example
@@ -412,7 +412,7 @@ impl Endpoint for BaseMboxBatchStreaming {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@1638; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@73578; core.asar:renderer.js@2069091`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.recentlist` and `data.hasmore`.
+/// - `0`: Success - returns `data.recentlist` and `data.hasmore`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct ImboxFileRecentV2 {
@@ -502,7 +502,7 @@ pub struct ImboxMsgPullResponse {
 /// Ref: `core.asar:renderer.js@6313794 (mod229601.r4), @7912797; core.asar:main.js@74373 (imbox_pull_msg)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `sessions` with `unreadcount` and optional `msgrecord` entries.
+/// - `0`: Success - returns `sessions` with `unreadcount` and optional `msgrecord` entries.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct ImboxMsgPull {
@@ -543,7 +543,7 @@ impl Endpoint for ImboxMsgPull {
 /// Ref: `core.asar:renderer.js@6312845 (mod229601.TE); core.asar:2842.js@3351178`.
 ///
 /// # Responses
-/// - `0`: Success — returns `sessions[0].msgrecord` containing `file_list` and `cursor`.
+/// - `0`: Success - returns `sessions[0].msgrecord` containing `file_list` and `cursor`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct ImboxMsgPullGet {
@@ -592,7 +592,7 @@ impl Endpoint for ImboxMsgPullGet {
 /// Ref: `core.asar:renderer.js@8405207 (mod926982.Y_); core.asar:6254.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `sessions` with `unreadcount` for the enterprise account.
+/// - `0`: Success - returns `sessions` with `unreadcount` for the enterprise account.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct EnterpriseImboxMsgPull {
@@ -656,7 +656,7 @@ pub struct ImboxMsgSendPayload {
 /// Ref: `core.asar:renderer.js@6313942 (mod229601.sj); core.asar:6931.js@216830; core.asar:2842.js@3225534`.
 ///
 /// # Responses
-/// - `0`: Success — message sent / receiver notified.
+/// - `0`: Success - message sent / receiver notified.
 /// - `2` / `2133`: Send failed, retry later.
 /// - `2125`: Message exceeds the 500-character limit.
 /// - `2135`: Blocked by recipient blacklist.
@@ -687,7 +687,7 @@ impl Endpoint for ImboxMsgSend {
 /// Ref: `core.asar:renderer.js@6309825 (mod229601.YG); core.asar:6068.js@339327`.
 ///
 /// # Responses
-/// - `0`: Success — session unread count reset to zero.
+/// - `0`: Success - session unread count reset to zero.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct ImboxMsgSetZero {
@@ -735,7 +735,7 @@ pub struct ImboxMultiMsgTaskPayload {
 /// Ref: `core.asar:renderer.js@6309767 (mod229601.ax); core.asar:6931.js@216175`.
 ///
 /// # Responses
-/// - `0`: Success — batch message task accepted.
+/// - `0`: Success - batch message task accepted.
 /// - `2134`: Too many sessions selected (maximum 200).
 /// - `2138`: Too many group sessions selected (maximum 50).
 /// - `2139`: Too many friend sessions selected (maximum 150).
@@ -782,7 +782,7 @@ pub struct MboxTransferCommitResponse {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/transfer.js@1301; app.asar:node_modules/@baidu/disk-im-c/components/common/imTransfer/index.vue@16376; core.asar:renderer.js@2056600`.
 ///
 /// # Responses
-/// - `0`: Success — returns `task_id` for polling via [`MboxBatchTransferStatus`].
+/// - `0`: Success - returns `task_id` for polling via [`MboxBatchTransferStatus`].
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxBatchTransferCommit {
@@ -829,7 +829,7 @@ impl Endpoint for MboxBatchTransferCommit {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/transfer.js@1560; app.asar:node_modules/@baidu/disk-im-c/components/common/imTransfer/index.vue@17389; core.asar:renderer.js@2056744`.
 ///
 /// # Responses
-/// - `0`: Success — returns `total`, `process` (remaining), and `success` counts.
+/// - `0`: Success - returns `total`, `process` (remaining), and `success` counts.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxBatchTransferStatus {
@@ -884,7 +884,7 @@ impl Endpoint for MboxBatchTransferStatus {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/transfer.js@757; app.asar:node_modules/@baidu/disk-im-c/components/common/imTransfer/index.vue@12672; core.asar:renderer.js@6314416 (mod229601.vE)`.
 ///
 /// # Responses
-/// - `0`: Success — completed synchronously if `task_id` is absent, otherwise poll `task_id`.
+/// - `0`: Success - completed synchronously if `task_id` is absent, otherwise poll `task_id`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxMsgTransfer {
@@ -953,7 +953,7 @@ impl Endpoint for MboxMsgTransfer {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@975; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@71168; core.asar:renderer.js@2068756`.
 ///
 /// # Responses
-/// - `0`: Success — specified group messages deleted.
+/// - `0`: Success - specified group messages deleted.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxGroupDeleteMsg {
@@ -992,7 +992,7 @@ impl Endpoint for MboxGroupDeleteMsg {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@1391; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@71087; core.asar:renderer.js@2068962`.
 ///
 /// # Responses
-/// - `0`: Success — selected (or all) shared messages canceled.
+/// - `0`: Success - selected (or all) shared messages canceled.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxMsgCancelShare {
@@ -1033,7 +1033,7 @@ impl Endpoint for MboxMsgCancelShare {
 /// Ref: `core.asar:renderer.js@6309478 (mod229601.Gg); core.asar:6931.js@211146; core.asar:main.js@72727 (get_recent_list)`.
 ///
 /// # Responses
-/// - `0`: Success — returns recent sessions in `records`.
+/// - `0`: Success - returns recent sessions in `records`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone, Default)]
 pub struct MboxMsgHistorySession;
@@ -1064,7 +1064,7 @@ impl Endpoint for MboxMsgHistorySession {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@453; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@38778; core.asar:renderer.js@2068523`.
 ///
 /// # Responses
-/// - `0`: Success — returns `records.list`, `records.cursor`, and `records.has_more`.
+/// - `0`: Success - returns `records.list`, `records.cursor`, and `records.has_more`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxMsgSessionInfo {
@@ -1160,7 +1160,7 @@ impl Endpoint for GetAddFriendQrCode {
 /// Ref: `core.asar:renderer.js@6309428 (mod229601.oq); core.asar:6931.js@210828; core.asar:main.js@72682 (get_group_list)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `count` and `records`.
+/// - `0`: Success - returns `count` and `records`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone, Default)]
 pub struct MboxGroupList {
@@ -1203,7 +1203,7 @@ impl Endpoint for MboxGroupList {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@634; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@35665; core.asar:renderer.js@2068605`.
 ///
 /// # Responses
-/// - `0`: Success — returns `has_more`, `last_msg_time`, and `records.msg_list`.
+/// - `0`: Success - returns `has_more`, `last_msg_time`, and `records.msg_list`.
 /// - `2103`: User is not a member of the group.
 /// - `2112`: Failed to fetch group shares.
 #[derive(Debug, Clone)]
@@ -1276,7 +1276,7 @@ impl Endpoint for MboxGroupListShare {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/components/addFriendDialog/service.js@7616; app.asar:node_modules/@baidu/disk-im-c/components/addFriendDialog/controller.js@3467; core.asar:main.js@279741`.
 ///
 /// # Responses
-/// - `0`: Success — joined (or pre-join info returned in `records`).
+/// - `0`: Success - joined (or pre-join info returned in `records`).
 /// - `112`: Invite link expired.
 /// - `113`: Signature error.
 /// - `2100`: User is already a member of the group.
@@ -1395,12 +1395,12 @@ impl Endpoint for MboxGroupSpecialCreate {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/components/addFriendDialog/service.js@463; app.asar:node_modules/@baidu/disk-im-c/components/addFriendDialog/controller.js@22289; core.asar:renderer.js@2955407`.
 ///
 /// # Responses
-/// - `0`: Success — check `status` (`2` = verification request sent, otherwise friend added).
+/// - `0`: Success - check `status` (`2` = verification request sent, otherwise friend added).
 /// - `-19`: Captcha challenge required.
 /// - `2115`: Cannot add yourself.
 /// - `2117`: Recipient's friend list is full.
 /// - `2118`: Already friends.
-/// - `2163`: Verification required — inspect `permission` (`type`: `0` = message, `2` = Q&A).
+/// - `2163`: Verification required - inspect `permission` (`type`: `0` = message, `2` = Q&A).
 /// - `2164`: Wrong verification answer.
 /// - `2165`: Recipient does not allow anyone to add them.
 #[derive(Debug, Clone)]
@@ -1469,7 +1469,7 @@ impl Endpoint for MboxRelationAddFriend {
 /// Ref: `core.asar:renderer.js@6309428 (mod229601.H8); core.asar:6931.js@210485; core.asar:main.js@72625 (get_friend_list)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `records` and `has_more` (`1` = more pages available).
+/// - `0`: Success - returns `records` and `has_more` (`1` = more pages available).
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxRelationGetFollowList {
@@ -1514,7 +1514,7 @@ impl Endpoint for MboxRelationGetFollowList {
 /// Ref: `core.asar:renderer.js@6310475 (mod229601.l8); core.asar:3334.js@731838; core.asar:main.js@73103 (privacy_get)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.type`, and when `type == 2`, `data.question` and `data.setting`.
+/// - `0`: Success - returns `data.type`, and when `type == 2`, `data.question` and `data.setting`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxNewFriendVerificationGet {
@@ -1571,7 +1571,7 @@ impl Endpoint for MboxNewFriendVerificationGet {
 /// Ref: `core.asar:renderer.js@6310444 (mod229601.EF); core.asar:3334.js@603284, @604331; core.asar:main.js@73172 (privacy_set)`.
 ///
 /// # Responses
-/// - `0`: Success — privacy setting updated.
+/// - `0`: Success - privacy setting updated.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct MboxNewFriendVerificationSet {
@@ -1610,7 +1610,7 @@ impl Endpoint for MboxNewFriendVerificationSet {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/components/addFriendDialog/service.js@7616; core.asar:renderer.js@2930542, @2954380; core.asar:main.js@279699`.
 ///
 /// # Responses
-/// - `0`: Success — `list[1]` holds the matched entry (`type=100` friend, `type=101` group).
+/// - `0`: Success - `list[1]` holds the matched entry (`type=100` friend, `type=101` group).
 /// - `8011`: Risk/safety verification required on mobile.
 /// - `80332`: Risk control rejection message in `errmsg`.
 #[derive(Debug, Clone)]
@@ -1679,7 +1679,7 @@ impl Endpoint for MboxUserGroupSearch {
 /// Ref: `core.asar:renderer.js@6309528 (mod229601.Yh); core.asar:2842.js@2963622; core.asar:main.js@72780 (get_transfer_card)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.transfer_list`.
+/// - `0`: Success - returns `data.transfer_list`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct TransferCard {
@@ -1733,7 +1733,7 @@ impl Endpoint for TransferCard {
 /// Ref: `core.asar:renderer.js@6288705 (mod948879.Oz); core.asar:2842.js@3352617; core.asar:main.js@77338`.
 ///
 /// # Responses
-/// - `0`: Success — message marked read.
+/// - `0`: Success - message marked read.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct AiKnowledgeMsgRead {
@@ -1762,7 +1762,7 @@ impl Endpoint for AiKnowledgeMsgRead {
 /// Ref: `core.asar:renderer.js@6288642 (mod948879.rp); core.asar:2842.js@3352454; core.asar:main.js@77276`.
 ///
 /// # Responses
-/// - `0`: Success — returns unread message items in `data`.
+/// - `0`: Success - returns unread message items in `data`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone, Default)]
 pub struct AiKnowledgeUnreadMsgList;
@@ -1832,7 +1832,7 @@ pub struct BaseMboxConsoleResponse {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@499; core.asar:renderer.js@2908455`.
 ///
 /// # Responses
-/// - `0`: Success — rule created.
+/// - `0`: Success - rule created.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleRuleAdd {
@@ -1874,7 +1874,7 @@ impl Endpoint for BaseMboxConsoleRuleAdd {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@817; core.asar:renderer.js@2908587`.
 ///
 /// # Responses
-/// - `0`: Success — rule deleted.
+/// - `0`: Success - rule deleted.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleRuleDelete {
@@ -1907,7 +1907,7 @@ impl Endpoint for BaseMboxConsoleRuleDelete {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@341; core.asar:renderer.js@2908390`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.rule_list` and optional `data.entity_status`.
+/// - `0`: Success - returns `data.rule_list` and optional `data.entity_status`.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleRuleList {
@@ -1994,7 +1994,7 @@ impl Endpoint for BaseMboxConsoleRuleList {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@657; core.asar:renderer.js@2908520`.
 ///
 /// # Responses
-/// - `0`: Success — rule updated.
+/// - `0`: Success - rule updated.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleRuleModify {
@@ -2056,7 +2056,7 @@ pub struct BaseMboxRuleSwitchItem {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@989; core.asar:renderer.js@2908660`.
 ///
 /// # Responses
-/// - `0`: Success — rule switch states updated.
+/// - `0`: Success - rule switch states updated.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleRuleSwitchModify {
@@ -2083,7 +2083,7 @@ impl Endpoint for BaseMboxConsoleRuleSwitchModify {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/autoReply.js@1165; core.asar:renderer.js@2908738`.
 ///
 /// # Responses
-/// - `0`: Success — entity switch status updated.
+/// - `0`: Success - entity switch status updated.
 /// - `!= 0`: API error (display `show_msg`).
 #[derive(Debug, Clone)]
 pub struct BaseMboxConsoleSwitchModify {
@@ -2120,7 +2120,7 @@ impl Endpoint for BaseMboxConsoleSwitchModify {
 /// Ref: `core.asar:renderer.js@2913635 (imcEnterpriseInvite.getInfoByFollow)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `is_follow` and organization follow metadata.
+/// - `0`: Success - returns `is_follow` and organization follow metadata.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct BaseMboxFollowGetInfo {
@@ -2160,7 +2160,7 @@ impl Endpoint for BaseMboxFollowGetInfo {
 /// Ref: `core.asar:renderer.js@2913528 (imcEnterpriseInvite.pullApi)`.
 ///
 /// # Responses
-/// - `0`: Success — follow state updated.
+/// - `0`: Success - follow state updated.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct BaseMboxFollowSet {
@@ -2247,7 +2247,7 @@ pub struct BaseMboxGroupSearchResponse {
 /// Ref: `app.asar:node_modules/@baidu/disk-im-c/api/docLib.js@811; app.asar:node_modules/@baidu/disk-im-c/components/docLib/index.vue@82426; core.asar:renderer.js@2068682`.
 ///
 /// # Responses
-/// - `0`: Success — returns `result` and `tokenList`.
+/// - `0`: Success - returns `result` and `tokenList`.
 /// - `!= 0`: API error.
 #[derive(Debug, Clone)]
 pub struct BaseMboxGroupSearch {

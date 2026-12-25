@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code` may be omitted on success) — returns ticket list, purchase eligibility, server timestamp, prompt metadata, and speed/size thresholds.
+/// - `0`: Success (`error_code` may be omitted on success) - returns ticket list, purchase eligibility, server timestamp, prompt metadata, and speed/size thresholds.
 ///
 /// # Example
 /// ```ignore
@@ -107,8 +107,8 @@ impl Endpoint for QuerySpeedupTickets {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code` may be omitted on success) — returns `speed_ret`, `sub_code` (default `10001`), and optional `pay_after_use`.
-/// - `!= 0`: `error_code`: ticket redemption rejected — `error_msg` describes the failure; `speed_ret`, `sub_code`, and `pay_after_use` are omitted.
+/// - `0`: Success (`error_code` may be omitted on success) - returns `speed_ret`, `sub_code` (default `10001`), and optional `pay_after_use`.
+/// - `!= 0`: `error_code`: ticket redemption rejected - `error_msg` describes the failure; `speed_ret`, `sub_code`, and `pay_after_use` are omitted.
 ///
 /// # Example
 /// ```ignore
@@ -512,12 +512,12 @@ impl Endpoint for MembershipUserQuery {
 /// Polls for membership upgrades or newly granted download/unzip coupons.
 ///
 /// `data.change_list[]` reports event names including:
-/// - `user_vip_status` — VIP membership tier changed
-/// - `privilegecard_idle_download` — idle-time download privilege card changed
-/// - `user_volume` — storage quota changed
-/// - `download_pri` — download speedup privilege changed
-/// - `file_transtorage_coupon` — transfer/storage coupon granted
-/// - `unzip_coupon` — online-unzip coupon granted
+/// - `user_vip_status` - VIP membership tier changed
+/// - `privilegecard_idle_download` - idle-time download privilege card changed
+/// - `user_volume` - storage quota changed
+/// - `download_pri` - download speedup privilege changed
+/// - `file_transtorage_coupon` - transfer/storage coupon granted
+/// - `unzip_coupon` - online-unzip coupon granted
 ///
 /// Ref: `browserengine.dll @ 0x180969680, 0x1809697a0`.
 ///
@@ -822,7 +822,7 @@ impl Endpoint for ThirdTicketCreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.combo_type`.
+/// - `0`: Success (`errno == 0`) - returns `data.combo_type`.
 #[derive(Debug, Clone)]
 pub struct EnterpriseTicketComboInfo {
     /// Enterprise organization ID (`cid`).
@@ -868,7 +868,7 @@ impl Endpoint for EnterpriseTicketComboInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `data`.
+/// - `0`: Success (`error_code == 0`) - returns `data`.
 #[derive(Debug, Clone, Default)]
 pub struct MembershipProductAbConfig {
     /// Optional enterprise organization ID.
@@ -926,9 +926,9 @@ impl Endpoint for MembershipProductAbConfig {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns the guidance configuration payload.
-/// - `100`: Transient server error — retry later.
-/// - `43102`: Transient server error — retry later.
+/// - `0`: Success - returns the guidance configuration payload.
+/// - `100`: Transient server error - retry later.
+/// - `43102`: Transient server error - retry later.
 ///
 /// # Example
 /// ```ignore
@@ -995,7 +995,7 @@ impl Endpoint for MembershipProductGuideConfig {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `user_info` (including `isAutoRenew`), `vip_type`, and `level_info`.
+/// - `0`: Success (`errno == 0`) - returns `user_info` (including `isAutoRenew`), `vip_type`, and `level_info`.
 ///
 /// # Example
 /// ```ignore
@@ -1052,7 +1052,7 @@ impl Endpoint for MembershipUserInfoQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.overcount` and `data.privilege_data.object_endtime`.
+/// - `0`: Success (`errno == 0`) - returns `data.overcount` and `data.privilege_data.object_endtime`.
 ///
 /// # Example
 /// ```ignore
@@ -1097,7 +1097,7 @@ impl Endpoint for AccountGetPrivilege {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.verifyDownloadSpeed` (`0` = unlimited, `1` = limited).
+/// - `0`: Success (`errno == 0`) - returns `data.verifyDownloadSpeed` (`0` = unlimited, `1` = limited).
 ///
 /// # Example
 /// ```ignore
@@ -1148,7 +1148,7 @@ impl Endpoint for EnterpriseVerifyDownloadSpeed {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0` / `errno == 0`) — returns `currenttime` and `reminder.{svip, vip, normal}`.
+/// - `0`: Success (`error_code == 0` / `errno == 0`) - returns `currenttime` and `reminder.{svip, vip, normal}`.
 ///
 /// # Example
 /// ```ignore
@@ -1202,7 +1202,7 @@ impl Endpoint for EnterpriseMembershipUserQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `user_info` (including `isAutoRenew`).
+/// - `0`: Success (`errno == 0`) - returns `user_info` (including `isAutoRenew`).
 ///
 /// # Example
 /// ```ignore
@@ -1251,7 +1251,7 @@ impl Endpoint for EnterpriseMembershipUserInfoQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data`.
+/// - `0`: Success (`errno == 0`) - returns `data`.
 ///
 /// # Example
 /// ```ignore
@@ -1302,8 +1302,8 @@ impl Endpoint for EnterpriseTryThirdComboInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — trial combo granted.
-/// - `!= 0`: Failure — `show_msg` describes the error when present.
+/// - `0`: Success (`errno == 0`) - trial combo granted.
+/// - `!= 0`: Failure - `show_msg` describes the error when present.
 ///
 /// # Example
 /// ```ignore
@@ -1363,7 +1363,7 @@ impl Endpoint for EnterpriseTicketTryCombo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data`.
+/// - `0`: Success (`errno == 0`) - returns `data`.
 ///
 /// # Example
 /// ```ignore
@@ -1541,7 +1541,7 @@ impl Endpoint for MembershipGuide {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `data.level_infos`.
+/// - `0`: Success (`error_code == 0`) - returns `data.level_infos`.
 ///
 /// # Example
 /// ```ignore
@@ -1589,7 +1589,7 @@ impl Endpoint for MembershipLevelConfig {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — non-empty `notify` object indicates an overdue notice.
+/// - `0`: Success (`error_code == 0`) - non-empty `notify` object indicates an overdue notice.
 ///
 /// # Example
 /// ```ignore
@@ -1699,7 +1699,7 @@ impl Endpoint for MembershipOrderQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `product_infos[]` and optional `data`.
+/// - `0`: Success (`error_code == 0`) - returns `product_infos[]` and optional `data`.
 ///
 /// # Example
 /// ```ignore
@@ -1778,7 +1778,7 @@ impl Endpoint for MembershipProductGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `data`.
+/// - `0`: Success (`error_code == 0`) - returns `data`.
 ///
 /// # Example
 /// ```ignore
@@ -1847,7 +1847,7 @@ impl Endpoint for MembershipProxyGuide {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `data.{svip_tag, paylater_title, paylater_subtitle}`.
+/// - `0`: Success (`error_code == 0`) - returns `data.{svip_tag, paylater_title, paylater_subtitle}`.
 ///
 /// # Example
 /// ```ignore
@@ -1894,7 +1894,7 @@ impl Endpoint for MembershipProxyPrivilegeList {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns `privilege_list[]` with `privilege_id` and `free_count`.
+/// - `0`: Success (`error_code == 0`) - returns `privilege_list[]` with `privilege_id` and `free_count`.
 ///
 /// # Example
 /// ```ignore
@@ -1957,7 +1957,7 @@ impl Endpoint for MembershipPrivilegeQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`error_code == 0`) — returns updated `free_count` when present.
+/// - `0`: Success (`error_code == 0`) - returns updated `free_count` when present.
 ///
 /// # Example
 /// ```ignore
@@ -2024,7 +2024,7 @@ impl Endpoint for MembershipPrivilegeUse {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns QR response payload or image stream.
+/// - `0`: Success (`errno == 0`) - returns QR response payload or image stream.
 ///
 /// # Example
 /// ```ignore
@@ -2081,7 +2081,7 @@ impl Endpoint for MembershipDxmqrGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns trial eligibility in `data`.
+/// - `0`: Success (`errno == 0`) - returns trial eligibility in `data`.
 ///
 /// # Example
 /// ```ignore
@@ -2132,7 +2132,7 @@ impl Endpoint for MucwCanTryExperiment {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.canTryCombo`.
+/// - `0`: Success (`errno == 0`) - returns `data.canTryCombo`.
 ///
 /// # Example
 /// ```ignore
@@ -2185,7 +2185,7 @@ impl Endpoint for MucwCanTryCombo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data` array of valid combo entries.
+/// - `0`: Success (`errno == 0`) - returns `data` array of valid combo entries.
 ///
 /// # Example
 /// ```ignore
@@ -2230,7 +2230,7 @@ impl Endpoint for EnterpriseTicketGetAllValidCombos {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.package_type`.
+/// - `0`: Success (`errno == 0`) - returns `data.package_type`.
 ///
 /// # Example
 /// ```ignore
@@ -2295,7 +2295,7 @@ impl Endpoint for TicketGetBindInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `data.canTryPackage` (`1` = eligible).
+/// - `0`: Success (`errno == 0`) - returns `data.canTryPackage` (`1` = eligible).
 ///
 /// # Example
 /// ```ignore
@@ -2349,7 +2349,7 @@ impl Endpoint for EnterpriseTicketGetTryPackInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — returns `package_list[]` (or `data.package_list[]`).
+/// - `0`: Success (`errno == 0`) - returns `package_list[]` (or `data.package_list[]`).
 ///
 /// # Example
 /// ```ignore
@@ -2413,7 +2413,7 @@ impl Endpoint for TicketList {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno == 0`) — package trial activated.
+/// - `0`: Success (`errno == 0`) - package trial activated.
 ///
 /// # Example
 /// ```ignore

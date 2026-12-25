@@ -1,4 +1,4 @@
-//! # `bdnd-core` — Baidu Netdisk Desktop Protocol & Client Library
+//! # `bdnd-core` - Baidu Netdisk Desktop Protocol & Client Library
 //!
 //! Typed protocol definitions, cryptographic signing, transit slice decryption, and an optional
 //! async HTTP client matching the official Baidu Netdisk Windows desktop client (`v8.11.2.101`,

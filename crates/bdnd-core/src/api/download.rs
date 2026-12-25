@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 /// Ref: `kernel.dll @ 0x180764450, 0x1807664b0, 0x1807554e0`.
 ///
 /// # Responses
-/// - `0`: Success — returns ranked `urls[]`, optional `bakurls[]`, `encrypt_key`, `encrypt_key_list`, `slice_size`, and tuning hints.
+/// - `0`: Success - returns ranked `urls[]`, optional `bakurls[]`, `encrypt_key`, `encrypt_key_list`, `slice_size`, and tuning hints.
 /// - `4xx/5xx`: Request or upstream edge error; retry or fall back to backup URLs.
 /// - `!= 0`: PCS `error_code`: server error response describing why URL location failed.
 ///
@@ -409,7 +409,7 @@ impl Endpoint for PcsFileStreaming {
 /// Ref: `kernel.dll @ 0x18092225d`.
 ///
 /// # Responses
-/// - `0`: Success — returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`.
+/// - `0`: Success - returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`.
 #[derive(Debug, Clone)]
 pub struct PcsUploadIp {
     /// Subsystem application ID.
@@ -476,7 +476,7 @@ impl Endpoint for PcsUploadIp {
 /// Ref: `browserengine.dll @ 0x1805c1980, 0x1806b0c50, 0x1806aef20, 0x1806afe00`.
 ///
 /// # Responses
-/// - `0`: Success — inspect `anti` (`ban_status`, `ban_times`, `user_operate_type`, `ban_msg`, `end_time`) for ban status details.
+/// - `0`: Success - inspect `anti` (`ban_status`, `ban_times`, `user_operate_type`, `ban_msg`, `end_time`) for ban status details.
 /// - `8102/8103`: Account or download flagged/frozen; accompanied by `freezetime`.
 ///
 /// # Example
@@ -546,7 +546,7 @@ impl Endpoint for CheckAplDownload {
 /// Ref: `browserengine.dll @ 0x1805eff70`.
 ///
 /// # Responses
-/// - `0`: Success — returns signed download links (`dlink[]`).
+/// - `0`: Success - returns signed download links (`dlink[]`).
 ///
 /// # Example
 /// ```ignore
@@ -601,7 +601,7 @@ impl Endpoint for WorkspaceApiDownload {
 /// Ref: `browserengine.dll @ 0x1805e24a0, 0x1809788c0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `list[]` containing temporary `dlink` URLs.
+/// - `0`: Success - returns `list[]` containing temporary `dlink` URLs.
 ///
 /// # Example
 /// ```ignore
@@ -711,7 +711,7 @@ impl Endpoint for EnterprisePcsFileDownload {
 /// Ref: `entsyncengine.dll @ 0x1800e9cf0`.
 ///
 /// # Responses
-/// - `0`: Success — returns enterprise workspace download metadata.
+/// - `0`: Success - returns enterprise workspace download metadata.
 ///
 /// # Example
 /// ```ignore
@@ -738,7 +738,7 @@ impl Endpoint for EnterpriseWorkspaceDownload {
 /// Ref: `browserengine.dll @ 0x180adfdf0`.
 ///
 /// # Responses
-/// - `0`: Success — returns ad payload configuration.
+/// - `0`: Success - returns ad payload configuration.
 ///
 /// # Example
 /// ```ignore
@@ -777,7 +777,7 @@ impl Endpoint for PcsAdx {
 /// Ref: `core.asar::2484.js @ 18820, core.asar::1975.js, core.asar::3679.js, core.asar::renderer.js @ 6333392`.
 ///
 /// # Responses
-/// - `0`: `err_code: 0` — returns `task_status.left_step_cnt` indicating remaining plays/steps.
+/// - `0`: `err_code: 0` - returns `task_status.left_step_cnt` indicating remaining plays/steps.
 /// - `!= 0`: Non-zero `err_code` when quota check fails or signature is rejected.
 #[derive(Debug, Clone)]
 pub struct PcsAdv {

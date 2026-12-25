@@ -16,7 +16,7 @@ use std::fmt;
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns activity configuration map under `data`.
+/// - `0`: Success - returns activity configuration map under `data`.
 ///
 /// # Example
 /// ```ignore
@@ -76,7 +76,7 @@ impl Endpoint for ActConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns channel entries inside `data` or `list`.
+/// - `0`: Success - returns channel entries inside `data` or `list`.
 ///
 /// # Example
 /// ```ignore
@@ -120,7 +120,7 @@ impl Endpoint for ActBchannelList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns unread count payload.
+/// - `0`: Success - returns unread count payload.
 ///
 /// # Example
 /// ```ignore
@@ -164,7 +164,7 @@ impl Endpoint for NoticeNewNum {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns activity popup descriptors in `popup_list`.
+/// - `0`: Success - returns activity popup descriptors in `popup_list`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -220,7 +220,7 @@ impl Endpoint for ActActivityEntry {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns prize items in `data.list`.
+/// - `0`: Success - returns prize items in `data.list`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -310,7 +310,7 @@ impl Endpoint for ActPrizeListV2 {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns stored entries keyed by requested name inside `data`.
+/// - `0`: Success - returns stored entries keyed by requested name inside `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -364,7 +364,7 @@ impl Endpoint for ActStorageGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns requested user status fields under `data`.
+/// - `0`: Success - returns requested user status fields under `data`.
 /// - `!= 0`: Request failed; check `show_msg`.
 #[derive(Debug, Clone, Default)]
 pub struct ActUinfoGet {
@@ -423,7 +423,7 @@ impl Endpoint for ActUinfoGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns template/token data if served.
+/// - `0`: Success - returns template/token data if served.
 /// - `!= 0`: Request failed or endpoint deprecated.
 #[derive(Debug, Clone, Default)]
 pub struct GetTemplate {}
@@ -466,7 +466,7 @@ impl Endpoint for GetTemplate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — task completion recorded.
+/// - `0`: Success - task completion recorded.
 /// - `!= 0`: Request failed or invalid token/task.
 ///
 /// # See also
@@ -528,7 +528,7 @@ impl Endpoint for TaskScoreSave {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns check-in and newbie status fields under `data`.
+/// - `0`: Success - returns check-in and newbie status fields under `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -601,7 +601,7 @@ impl Endpoint for CoinsCenterHome {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns awarded prize details in `data.prize.gift`.
+/// - `0`: Success - returns awarded prize details in `data.prize.gift`.
 /// - `36354`: Milestone reward already claimed or ineligible (handled explicitly by desktop client).
 /// - `!= 0`: Request failed; check `error`.
 ///
@@ -692,7 +692,7 @@ impl Endpoint for CoinsSignInAward {
 ///
 /// # Responses
 ///
-/// - `0`: Success — `data.signed == 0` indicates this call completed today's first check-in.
+/// - `0`: Success - `data.signed == 0` indicates this call completed today's first check-in.
 /// - `!= 0`: Request failed; check `error`.
 ///
 /// # See also
@@ -754,7 +754,7 @@ impl Endpoint for CoinsSignInV2 {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns check-in schedule (`signin_list` / `sign_list`) and milestones (`reward_list`).
+/// - `0`: Success - returns check-in schedule (`signin_list` / `sign_list`) and milestones (`reward_list`).
 /// - `!= 0`: Request failed; check `error`.
 ///
 /// # See also
@@ -853,7 +853,7 @@ impl Endpoint for CoinsSignInList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns scene groups and suggestions under `data.query_list`.
+/// - `0`: Success - returns scene groups and suggestions under `data.query_list`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -949,7 +949,7 @@ impl Endpoint for RecommendQueryList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns personalized recommendation payload under `data`.
+/// - `0`: Success - returns personalized recommendation payload under `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1067,7 +1067,7 @@ pub struct RewardCenterStatusData {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns updated participation status in `data.status`.
+/// - `0`: Success - returns updated participation status in `data.status`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1115,7 +1115,7 @@ impl Endpoint for RewardCenterParticipate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns task `status` and awarded `reward_gb` under `data`.
+/// - `0`: Success - returns task `status` and awarded `reward_gb` under `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1177,7 +1177,7 @@ impl Endpoint for RewardCenterReport {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns updated participation status in `data.status`.
+/// - `0`: Success - returns updated participation status in `data.status`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1225,7 +1225,7 @@ impl Endpoint for RewardCenterUnparticipate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns filtered reward task summary in `data`.
+/// - `0`: Success - returns filtered reward task summary in `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1298,7 +1298,7 @@ impl Endpoint for RewardCenterFilterList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns reward center task definitions under `data`.
+/// - `0`: Success - returns reward center task definitions under `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also

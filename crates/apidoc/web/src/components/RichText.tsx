@@ -569,7 +569,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
         </div>
         <p className="text-muted-foreground leading-relaxed break-words">
           {ep.name && ep.name !== ep.path ? (
-            <strong className="text-foreground">{ep.name} — </strong>
+            <strong className="text-foreground">{ep.name} - </strong>
           ) : null}
           <InlineMd
             db={db}

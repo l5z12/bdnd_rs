@@ -1109,7 +1109,7 @@ export function renderHighlightedInlineCode(
   if (/^[A-Z][A-Z0-9_]{2,}$/.test(trimmed)) {
     return <span className={p.const}>{code}</span>;
   }
-  // Plain single identifier — leave clean foreground for readability
+  // Plain single identifier - leave clean foreground for readability
   return code;
 }
 

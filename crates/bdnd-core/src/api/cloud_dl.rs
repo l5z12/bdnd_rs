@@ -91,7 +91,7 @@ pub struct CloudDlManageTaskResponse {
 /// Ref: `core.asar @ 78734905`.
 ///
 /// # Responses
-/// - `0`: HTTP `200` / `errno: 0`: task accepted — returns numeric `task_id` and `rapid_download` flag.
+/// - `0`: HTTP `200` / `errno: 0`: task accepted - returns numeric `task_id` and `rapid_download` flag.
 /// - `36000`: Network busy / internal server error.
 /// - `36001`: Parameter error.
 /// - `36002`: Invalid or empty `app_id`.
@@ -364,8 +364,8 @@ impl fmt::Display for CloudDlManageAction {
 /// - `36003–36008`: Authentication or account errors.
 /// - `36012`: Operation timed out; retry.
 /// - `36016`: Task already deleted.
-/// - `36017`: Cancel failed — task already completed.
-/// - `36019`: Cancel failed — task currently processing.
+/// - `36017`: Cancel failed - task already completed.
+/// - `36019`: Cancel failed - task currently processing.
 ///
 /// # Example
 /// ```ignore

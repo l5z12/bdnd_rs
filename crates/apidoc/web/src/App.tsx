@@ -197,7 +197,7 @@ export function App({
     else if (route.kind === "profiles") label = "Transport Profiles";
     else if (route.kind === "tokens") label = "Tokens & Auth DAG";
     else if (route.kind === "variables")
-      label = route.arg ? `${route.arg} — Shared Variables` : "Shared Variables";
+      label = route.arg ? `${route.arg} - Shared Variables` : "Shared Variables";
     else if (route.kind === "constants") label = "Constants & Enums";
     else if (route.kind === "encodings") label = "Wire Encodings";
     else if (route.kind === "schemas") label = "Schemas";
@@ -211,7 +211,7 @@ export function App({
       const ep = db.epById.get(route.arg);
       label = ep ? `${ep.name} (${ep.method} ${ep.path})` : route.arg;
     }
-    document.title = label ? `${label} — ${spec.title}` : spec.title;
+    document.title = label ? `${label} - ${spec.title}` : spec.title;
   }, [route, db, spec.title]);
 
   // Scroll to deep-linked item or top of main pane on route change

@@ -3,7 +3,7 @@
 # are auto-discovered directly from `crates/bdnd-core/src`.
 
 crate_path = "crates/bdnd-core"
-title = "bdnd_rs — Baidu Netdisk Desktop Protocol Reference"
+title = "bdnd_rs - Baidu Netdisk Desktop Protocol Reference"
 brand = "bdnd_rs"
 out_dir = "site"
 extra_script = "assets/calculator.js"

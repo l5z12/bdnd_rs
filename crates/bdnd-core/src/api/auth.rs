@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, HashMap};
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `imgurl` and `sign`.
+/// - `0`: Success - returns `imgurl` and `sign`.
 ///
 /// # Example
 /// ```ignore
@@ -85,8 +85,8 @@ impl Endpoint for GetQrCode {
 ///
 /// # Responses
 ///
-/// - `0`: Channel update received — inspect inner `channel_v` JSON `status`: `1` = scanned (keep polling), `0` with non-empty `v` = confirmed ticket, `2` = expired/cancelled.
-/// - `1`: Long-poll timeout — keep polling immediately.
+/// - `0`: Channel update received - inspect inner `channel_v` JSON `status`: `1` = scanned (keep polling), `0` with non-empty `v` = confirmed ticket, `2` = expired/cancelled.
+/// - `1`: Long-poll timeout - keep polling immediately.
 ///
 /// # Example
 /// ```ignore
@@ -104,7 +104,7 @@ pub struct UnicastPoll {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UnicastPollResponse {
-    /// Poll status code (`0` = event received, `1` = long-poll timeout — retry immediately, `2` = expired).
+    /// Poll status code (`0` = event received, `1` = long-poll timeout - retry immediately, `2` = expired).
     #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Echoed QR channel sign (`channel_id`).
@@ -140,7 +140,7 @@ impl Endpoint for UnicastPoll {
 ///
 /// # Responses
 ///
-/// - `0` or `110000`: Success — returns credentials inside the nested `res` JSON object
+/// - `0` or `110000`: Success - returns credentials inside the nested `res` JSON object
 ///   (`bduss`, `ptoken`, `stoken_list.netdisk`, `stoken`, `uid`, `uname`, `displayname`),
 ///   or at the top level on legacy responses (`logonbd.dll @ 0x1803792e0, 0x180345430, 0x180367af0`).
 ///
@@ -343,7 +343,7 @@ impl Endpoint for BdussLogin {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `stoken_list["netdisk"]`.
+/// - `0`: Success - returns `stoken_list["netdisk"]`.
 ///
 /// # Example
 /// ```ignore
@@ -438,7 +438,7 @@ impl Endpoint for PassportAuth {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns numeric `uk`, `uname`, and avatar URLs.
+/// - `0`: Success - returns numeric `uk`, `uname`, and avatar URLs.
 ///
 /// # Example
 /// ```ignore
@@ -504,7 +504,7 @@ impl Endpoint for AccountUinfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `login_info.{uk, username, bdstoken, photo_url}`.
+/// - `0`: Success - returns `login_info.{uk, username, bdstoken, photo_url}`.
 /// - `-6`: Invalid or expired `BDUSS`/`STOKEN` cookies.
 ///
 /// # Example
@@ -600,7 +600,7 @@ impl std::fmt::Display for ReportUserAction {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `uinfo` ciphertext.
+/// - `0`: Success - returns `uinfo` ciphertext.
 ///
 /// # Example
 /// ```ignore
@@ -659,7 +659,7 @@ impl Endpoint for ReportUser {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns map of requested variable names in `result`.
+/// - `0`: Success - returns map of requested variable names in `result`.
 ///
 /// # Example
 /// ```ignore
@@ -700,7 +700,7 @@ impl Endpoint for GetTemplateVariable {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `vcode_str` and `vcode_img`.
+/// - `0`: Success - returns `vcode_str` and `vcode_img`.
 ///
 /// # Example
 /// ```ignore
@@ -769,7 +769,7 @@ impl std::fmt::Display for WebLoginClient {
 /// Ref: `browserengine.dll @ 0x180709450`.
 ///
 /// # Responses
-/// - `0`: Success — returns webview SSO token payload in `data`.
+/// - `0`: Success - returns webview SSO token payload in `data`.
 /// - `!= 0`: Invalid or expired `BDUSS`/`STOKEN`.
 #[derive(Debug, Clone)]
 pub struct WebLoginAuthToken {
@@ -803,7 +803,7 @@ impl Endpoint for WebLoginAuthToken {
 ///
 /// # Responses
 ///
-/// - `110000`: Success — this endpoint uses `110000` instead of `0`; returns `url` (mapped to `auth_url`).
+/// - `110000`: Success - this endpoint uses `110000` instead of `0`; returns `url` (mapped to `auth_url`).
 #[derive(Debug, Clone)]
 pub struct WebLoginAuthTokenV2 {
     /// Account `BDUSS` cookie.
@@ -855,7 +855,7 @@ impl Endpoint for WebLoginAuthTokenV2 {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `url` (unlike [`WebLoginAuthTokenV2`], which uses `110000`).
+/// - `0`: Success - returns `url` (unlike [`WebLoginAuthTokenV2`], which uses `110000`).
 #[derive(Debug, Clone)]
 pub struct PanToken {
     /// Target URL to authenticate (`u`).
@@ -930,7 +930,7 @@ impl Endpoint for OAuthToken {
 ///
 /// # Responses
 ///
-/// - `200`: Success — returns `skey` and `sttl` for deriving the shared secret.
+/// - `200`: Success - returns `skey` and `sttl` for deriving the shared secret.
 #[derive(Debug, Clone)]
 pub struct SofireExKey {
     /// Device fingerprint / ECDH key-exchange JSON payload sent to `sofire.baidu.com`.
@@ -979,7 +979,7 @@ impl Endpoint for SofireExKey {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns anti-abuse status (`ischeat`) and device limit metadata.
+/// - `0`: Success - returns anti-abuse status (`ischeat`) and device limit metadata.
 ///
 /// # Example
 /// ```ignore
@@ -1052,7 +1052,7 @@ impl Endpoint for DeviceAntiCheck {
 ///
 /// # Responses
 ///
-/// - `0`: Update check response received — availability is determined from `update` and `version`, not `errno`.
+/// - `0`: Update check response received - availability is determined from `update` and `version`, not `errno`.
 ///
 /// # Example
 /// ```ignore
@@ -1114,7 +1114,7 @@ impl Endpoint for WindowsSdkCheckUpdate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — login flag persisted.
+/// - `0`: Success - login flag persisted.
 ///
 /// # Example
 /// ```ignore
@@ -1167,7 +1167,7 @@ impl Endpoint for SetBdussLoginFlag {
 ///
 /// # Responses
 ///
-/// - `110000`: Success — this endpoint uses `110000` instead of `0`; returns `country`.
+/// - `110000`: Success - this endpoint uses `110000` instead of `0`; returns `country`.
 ///
 /// # Example
 /// ```ignore
@@ -1388,7 +1388,7 @@ impl Endpoint for SapiFillUname {
 /// # Responses
 ///
 /// Parsed by `logonbd.dll @ 0x18036fa10` (server may encode `errno` as integer or numeric string):
-/// - `0` / `110000`: Success — account profile fields returned alongside `errno`.
+/// - `0` / `110000`: Success - account profile fields returned alongside `errno`.
 /// - Non-zero: Passport error code returned to caller (`0x18034c6c0`).
 ///
 /// # Example
@@ -1456,7 +1456,7 @@ impl Endpoint for SapiGetUinfo {
 ///
 /// # Responses
 ///
-/// - `0` / `110000`: Success — SMS dynamic password requested.
+/// - `0` / `110000`: Success - SMS dynamic password requested.
 /// - Non-zero: May include `vcodestr`/`vcodesign` CAPTCHA challenge or `sdk.action` guidance.
 ///
 /// # Example
@@ -1601,7 +1601,7 @@ impl std::fmt::Display for SapiLoginCryptType {
 ///
 /// # Responses
 ///
-/// - `0` / `110000`: Success — session tokens/cookies returned in response body or headers.
+/// - `0` / `110000`: Success - session tokens/cookies returned in response body or headers.
 /// - Non-zero: Passport error code (`errno`, integer or string) alongside optional `crypttype`.
 ///
 /// # Example
@@ -1714,7 +1714,7 @@ impl Endpoint for SapiLogin {
 ///
 /// # Responses
 ///
-/// - `0` / `110000`: Success — username check passed.
+/// - `0` / `110000`: Success - username check passed.
 /// - Non-zero: Passport error code parsed directly from `errno`.
 ///
 /// # Example

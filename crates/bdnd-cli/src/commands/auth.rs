@@ -114,10 +114,10 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
                 let res = qr
                     .wait_for_login(Duration::from_secs(timeout), Some(&cancel), |st| match st {
                         QrPollStatus::Scanned => {
-                            sp.set_message("QR scanned — confirm login in the app...");
+                            sp.set_message("QR scanned - confirm login in the app...");
                         }
                         QrPollStatus::Confirmed { .. } => {
-                            sp.set_message("Confirmed — bootstrapping signed session...");
+                            sp.set_message("Confirmed - bootstrapping signed session...");
                         }
                         _ => {}
                     })
@@ -133,7 +133,7 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
                         eprintln!(
                             "{}",
                             warn(&format!(
-                                "QR code expired — refreshing ({attempt}/{MAX_QR_REFRESHES})..."
+                                "QR code expired - refreshing ({attempt}/{MAX_QR_REFRESHES})..."
                             ))
                         );
                         continue;

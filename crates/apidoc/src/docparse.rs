@@ -397,7 +397,7 @@ mod tests {
  Pass a returned `priviledge_id` into [`ConsumeSpeedupTicket`].
 
  # Responses
- - `0`: Success — returns `priviledge_list[]`.
+ - `0`: Success - returns `priviledge_list[]`.
  - `-6`: Invalid session cookies.
 
  # Example

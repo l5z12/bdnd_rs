@@ -18,7 +18,7 @@
 //! When resuming an interrupted `x-enable-resume=1` upload session, [`GetPartList`] can inspect
 //! staged uncommitted chunks on the server; only full staged chunks (`part_size == chunk_size`
 //! and `part_md5 == expected_md5`) are promoted via [`PartCommit`] using the server-returned
-//! `part_crc32`. [`PartCommit`] failures are non-fatal—fall back to re-uploading the chunk via
+//! `part_crc32`. [`PartCommit`] failures are non-fatal; fall back to re-uploading the chunk via
 //! [`Superfile2Upload`].
 
 use crate::endpoint::{Endpoint, Params, RequestBody};
@@ -44,7 +44,7 @@ use std::collections::BTreeMap;
 ///
 /// # Responses
 ///
-/// - `0`: Deduplication hit — file created immediately.
+/// - `0`: Deduplication hit - file created immediately.
 /// - `404`: File not found on server; proceed with chunked upload.
 ///
 /// # Example
@@ -141,7 +141,7 @@ impl Endpoint for RapidUpload {
 ///
 /// # Responses
 ///
-/// - `0`: Session created — check `return_type` (`1`=chunked upload, `2`=rapid upload hit).
+/// - `0`: Session created - check `return_type` (`1`=chunked upload, `2`=rapid upload hit).
 ///
 /// # Example
 /// ```ignore
@@ -332,7 +332,7 @@ impl Endpoint for LocateUpload {
 /// Accepts either `multipart/form-data` (`name="filename"`, `filename="name"`, part
 /// `Content-Type: application/octet-stream`) or a raw `application/octet-stream` body. Enterprise
 /// uploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. When
-/// `superfile2` succeeds with HTTP `200`, PCS has already committed the chunk—record the returned
+/// `superfile2` succeeds with HTTP `200`, PCS has already committed the chunk; record the returned
 /// `md5` into the final `block_list` passed to [`CreateCommit`], and do not call [`PartCommit`]
 /// after a normal upload. [`PartCommit`] is only for promoting full staged chunks reported by
 /// [`GetPartList`] during resume recovery.
@@ -341,7 +341,7 @@ impl Endpoint for LocateUpload {
 ///
 /// # Responses
 ///
-/// - `200`: Chunk stored — returns server-verified `md5` and `request_id`.
+/// - `200`: Chunk stored - returns server-verified `md5` and `request_id`.
 /// - `31299/31363`: Invalid `uploadid` or chunk offset mismatch.
 ///
 /// # Example
@@ -463,7 +463,7 @@ struct PartInfoEnvelope<'a> {
 /// Promotes one or more complete staged resume chunks (reported by [`GetPartList`]) into the
 /// upload session without re-uploading them via [`Superfile2Upload`].
 ///
-/// Do **not** call this endpoint after a normal HTTP `200` [`Superfile2Upload`] — PCS already
+/// Do **not** call this endpoint after a normal HTTP `200` [`Superfile2Upload`] - PCS already
 /// commits chunks uploaded through `superfile2`. Use this strictly during resume recovery when
 /// [`GetPartList`] returns an uncommitted entry whose `part_size` equals the full expected chunk
 /// length and whose `part_md5` matches the local chunk MD5, forwarding the server-supplied
@@ -476,7 +476,7 @@ struct PartInfoEnvelope<'a> {
 /// Ref: `bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0, 0x1802264a0`.
 ///
 /// # Responses
-/// - `0`: Success — check `data.part_list[]` for promoted part IDs.
+/// - `0`: Success - check `data.part_list[]` for promoted part IDs.
 /// - `!= 0`: Non-fatal (e.g. `31359`, checksum mismatch, or expired staged buffer); re-upload via [`Superfile2Upload`].
 ///
 /// # Example
@@ -518,7 +518,7 @@ pub struct PartCommitData {
 /// Response returned by [`PartCommit`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PartCommitResponse {
-    /// API status code (`0` = success; non-zero is non-fatal — fall back to [`Superfile2Upload`]).
+    /// API status code (`0` = success; non-zero is non-fatal - fall back to [`Superfile2Upload`]).
     #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Promoted part list returned by the server (`data.part_list`).
@@ -570,7 +570,7 @@ impl Endpoint for PartCommit {
 /// Ref: `bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10, 0x180229430`.
 ///
 /// # Responses
-/// - `0`: Success — returns committed `part_list[]` entries (`part_id`, `part_md5`, `part_crc32`, `part_size`).
+/// - `0`: Success - returns committed `part_list[]` entries (`part_id`, `part_md5`, `part_crc32`, `part_size`).
 /// - `!= 0`: Upload session not found or expired.
 ///
 /// # Example
@@ -632,7 +632,7 @@ impl Endpoint for GetPartList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns committed `fs_id`, `path`, `size`, and `md5`.
+/// - `0`: Success - returns committed `fs_id`, `path`, `size`, and `md5`.
 /// - `-7`: Invalid filename or illegal characters in `path`.
 /// - `-8`: Target file/directory already exists (`rtype=0`).
 /// - `10`: Target parent directory does not exist or quota exceeded.
@@ -758,7 +758,7 @@ pub struct BatchUploadResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `uploadid` and per-file `file_res`.
+/// - `0`: Success - returns `uploadid` and per-file `file_res`.
 ///
 /// # Example
 /// ```ignore
@@ -800,7 +800,7 @@ impl Endpoint for BatchPrecreate {
 ///
 /// # Responses
 ///
-/// - `0`: HTTP `200` / `errno: 0`: success — returns task-ID-keyed `file_res` entries containing `hit` and `info`.
+/// - `0`: HTTP `200` / `errno: 0`: success - returns task-ID-keyed `file_res` entries containing `hit` and `info`.
 ///
 /// # Example
 /// ```ignore
@@ -836,7 +836,7 @@ impl Endpoint for BatchGetFileList {
 ///
 /// # Responses
 ///
-/// - `0`: HTTP `200` / `errno: 0`: success — returns uploaded batch part `md5` and `request_id`.
+/// - `0`: HTTP `200` / `errno: 0`: success - returns uploaded batch part `md5` and `request_id`.
 ///
 /// # Example
 /// ```ignore
@@ -902,7 +902,7 @@ impl Endpoint for Superfile2BatchUpload {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns created file metadata inside `file_res`.
+/// - `0`: Success - returns created file metadata inside `file_res`.
 ///
 /// # Example
 /// ```ignore
