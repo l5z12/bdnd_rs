@@ -18,7 +18,8 @@ use bdnd_core::api::upload::{
     Superfile2Upload, Superfile2UploadResponse,
 };
 use bdnd_core::crypto::{
-    compute_rapid_checkout_offset, compute_slice_md5, compute_upload_chunk_size, md5_hex_lower,
+    compute_rapid_checkout_offset, compute_slice_md5, compute_upload_chunk_size, decode_baidu_md5,
+    md5_hex_lower,
 };
 use bdnd_core::transit::{TransitDecryptor, align_to_slice};
 use bdnd_core::types::{AppId, HexMd5Lower, RemotePath, UploadRtype};
@@ -143,6 +144,12 @@ pub struct DownloadReport {
     pub size: u64,
     pub encrypted: bool,
     pub md5_verified: bool,
+}
+
+struct ResolvedFileMeta {
+    size: u64,
+    md5: Option<String>,
+    block_list: Option<Vec<String>>,
 }
 
 struct FileHashes {
@@ -568,7 +575,7 @@ impl TransferService {
                         .get("md5")
                         .and_then(serde_json::Value::as_str)
                         .filter(|s| !s.is_empty())
-                        .map(ToOwned::to_owned)
+                        .map(decode_baidu_md5)
                         .unwrap_or_else(|| hashes.content_md5.to_string());
                     opts.observer.on_event(TransferEvent::UploadCompleted {
                         remote_path: path.clone(),
@@ -615,7 +622,11 @@ impl TransferService {
                     fs_id: commit.fs_id,
                     path: commit.path,
                     size: hashes.file_size,
-                    md5: commit.md5.unwrap_or_else(|| hashes.content_md5.to_string()),
+                    md5: commit
+                        .md5
+                        .as_deref()
+                        .map(decode_baidu_md5)
+                        .unwrap_or_else(|| hashes.content_md5.to_string()),
                     rapid: true,
                     parts_uploaded: 0,
                     parts_resumed: 0,
@@ -866,7 +877,11 @@ impl TransferService {
             fs_id: commit.fs_id,
             path: committed_path,
             size: hashes.file_size,
-            md5: commit.md5.unwrap_or_else(|| hashes.content_md5.to_string()),
+            md5: commit
+                .md5
+                .as_deref()
+                .map(decode_baidu_md5)
+                .unwrap_or_else(|| hashes.content_md5.to_string()),
             rapid: false,
             parts_uploaded: uploaded_count,
             parts_resumed,
@@ -883,7 +898,8 @@ impl TransferService {
         opts: &DownloadOptions,
     ) -> Result<DownloadReport> {
         let local_path = local_path.as_ref().to_path_buf();
-        let (total_bytes, expected_md5) = self.resolve_file_size_md5(remote, opts).await?;
+        let file_meta = self.resolve_file_meta(remote, opts).await?;
+        let total_bytes = file_meta.size;
 
         let locate = self
             .locate_download_with_size(
@@ -1106,22 +1122,46 @@ impl TransferService {
             .verify_md5
             .unwrap_or(self.bdnd.transfer_defaults().verify_download_md5);
         let mut md5_verified = false;
-        if verify_md5
-            && let Some(ref expected) = expected_md5
-            && expected.len() == 32
-        {
-            opts.observer.on_event(TransferEvent::DownloadVerifying {
-                remote_path: remote.to_string(),
-            });
-            let actual = md5_file_streaming(&part_path).await?;
-            if !actual.eq_ignore_ascii_case(expected) {
-                return Err(Error::ChecksumMismatch {
-                    label: remote.to_string(),
-                    expected: expected.clone(),
-                    actual,
+        if verify_md5 && let Some(ref raw_expected) = file_meta.md5 {
+            let expected = decode_baidu_md5(raw_expected);
+            if expected.len() == 32 && expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+                opts.observer.on_event(TransferEvent::DownloadVerifying {
+                    remote_path: remote.to_string(),
                 });
+                let actual = md5_file_streaming(&part_path).await?;
+                if actual.eq_ignore_ascii_case(&expected) {
+                    md5_verified = true;
+                } else if opts.expected_md5.is_none()
+                    && let Some(ref blocks) = file_meta.block_list
+                    && blocks.len() > 1
+                {
+                    let concat = blocks
+                        .iter()
+                        .map(|b| decode_baidu_md5(b))
+                        .collect::<String>();
+                    let composite = md5_hex_lower(concat.as_bytes());
+                    if expected.eq_ignore_ascii_case(composite.as_str()) {
+                        let block_sz = compute_upload_chunk_size(total_bytes);
+                        if total_bytes.div_ceil(block_sz) == blocks.len() as u64 {
+                            verify_file_blocks_md5(&part_path, block_sz, blocks, remote.as_str())
+                                .await?;
+                            md5_verified = true;
+                        }
+                    } else {
+                        return Err(Error::ChecksumMismatch {
+                            label: remote.to_string(),
+                            expected,
+                            actual,
+                        });
+                    }
+                } else {
+                    return Err(Error::ChecksumMismatch {
+                        label: remote.to_string(),
+                        expected,
+                        actual,
+                    });
+                }
             }
-            md5_verified = true;
         }
 
         tokio::fs::rename(&part_path, &local_path).await?;
@@ -1148,7 +1188,7 @@ impl TransferService {
         remote: &RemotePath,
         opts: &DownloadOptions,
     ) -> Result<Vec<u8>> {
-        let (total_bytes, _) = self.resolve_file_size_md5(remote, opts).await?;
+        let total_bytes = self.resolve_file_meta(remote, opts).await?.size;
         if total_bytes == 0 {
             return Ok(Vec::new());
         }
@@ -1167,7 +1207,7 @@ impl TransferService {
         if len == 0 {
             return Ok(Vec::new());
         }
-        let (total_bytes, _) = self.resolve_file_size_md5(remote, opts).await?;
+        let total_bytes = self.resolve_file_meta(remote, opts).await?.size;
         if total_bytes == 0 || offset >= total_bytes {
             return Ok(Vec::new());
         }
@@ -1231,21 +1271,35 @@ impl TransferService {
             .unwrap_or_else(|| Error::Transfer(format!("all CDN mirrors failed for {remote}"))))
     }
 
-    async fn resolve_file_size_md5(
+    async fn resolve_file_meta(
         &self,
         remote: &RemotePath,
         opts: &DownloadOptions,
-    ) -> Result<(u64, Option<String>)> {
+    ) -> Result<ResolvedFileMeta> {
         if let Some(size) = opts.expected_size {
-            return Ok((size, opts.expected_md5.clone()));
+            return Ok(ResolvedFileMeta {
+                size,
+                md5: opts.expected_md5.clone(),
+                block_list: None,
+            });
         }
         let meta = self
             .bdnd
             .fs()
-            .stat(remote, &MetaOptions::default())
+            .stat(
+                remote,
+                &MetaOptions {
+                    blocks: true,
+                    ..MetaOptions::default()
+                },
+            )
             .await?
             .ok_or_else(|| Error::Transfer(format!("remote file not found: {remote}")))?;
-        Ok((meta.size, opts.expected_md5.clone().or(meta.md5)))
+        Ok(ResolvedFileMeta {
+            size: meta.size,
+            md5: opts.expected_md5.clone().or(meta.md5),
+            block_list: meta.block_list,
+        })
     }
 }
 
@@ -1363,4 +1417,38 @@ async fn md5_file_streaming(path: &Path) -> Result<String> {
         hasher.update(&buf[..n]);
     }
     Ok(hex::encode(hasher.finalize()))
+}
+
+async fn verify_file_blocks_md5(
+    path: &Path,
+    block_size: u64,
+    blocks: &[String],
+    label: &str,
+) -> Result<()> {
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut buf = vec![0u8; 256 * 1024];
+    for (idx, raw_expected) in blocks.iter().enumerate() {
+        let expected = decode_baidu_md5(raw_expected);
+        let mut hasher = Md5::new();
+        let mut remaining = block_size;
+        while remaining > 0 {
+            #[allow(clippy::cast_possible_truncation)]
+            let to_read = buf.len().min(remaining as usize);
+            let n = file.read(&mut buf[..to_read]).await?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+            remaining -= n as u64;
+        }
+        let actual = hex::encode(hasher.finalize());
+        if !actual.eq_ignore_ascii_case(&expected) {
+            return Err(Error::ChecksumMismatch {
+                label: format!("{label} (block {idx})"),
+                expected,
+                actual,
+            });
+        }
+    }
+    Ok(())
 }

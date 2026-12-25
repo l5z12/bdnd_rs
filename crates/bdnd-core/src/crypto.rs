@@ -736,6 +736,74 @@ pub fn compute_slice_md5(file_prefix: &[u8]) -> HexMd5Lower {
     md5_hex_lower(&file_prefix[..end])
 }
 
+/// Returns `true` if `md5` matches Baidu Pan's obfuscated 32-character file MD5 format
+/// (character index `9` in `'g'..='v'`/`'G'..='V'`, all other 31 characters ASCII hex digits).
+pub fn is_obfuscated_baidu_md5(md5: &str) -> bool {
+    let bytes = md5.as_bytes();
+    bytes.len() == 32
+        && matches!(bytes[9], b'g'..=b'v' | b'G'..=b'V')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 9 || b.is_ascii_hexdigit())
+}
+
+/// Decodes Baidu Pan's obfuscated 32-character file MD5 into standard lowercase hex.
+///
+/// Baidu Pan's `/api/filemetas`, `/api/list`, and `/api/search` endpoints obfuscate 32-character
+/// MD5 digests by swapping the first two 8-char quarters and the last two 8-char quarters, XORing
+/// each nibble at index `i` with `i & 0x0F`, and shifting nibble index `9` from hex into
+/// `'g'..='v'`. Plain 32-char hex MD5 strings are normalized to lowercase, and non-matching
+/// strings are returned unchanged.
+///
+/// # Formula
+///
+/// ```text
+/// nibbles[9]  = ascii_lower(md5[9]) - 'g'
+/// nibbles[i]  = hex_val(md5[i]) ^ (i & 0x0F)    // for i in 0..32 (i == 9 after shift)
+/// decoded_md5 = hex_lower(nibbles[8..16] + nibbles[0..8] + nibbles[24..32] + nibbles[16..24])
+/// ```
+///
+/// Ref: `/api/filemetas, /api/list (Baidu Pan server MD5 obfuscation, live-verified)`.
+pub fn decode_baidu_md5(md5: &str) -> String {
+    let bytes = md5.as_bytes();
+    if bytes.len() != 32 {
+        return md5.to_owned();
+    }
+    if !is_obfuscated_baidu_md5(md5) {
+        return if bytes.iter().all(u8::is_ascii_hexdigit) {
+            md5.to_ascii_lowercase()
+        } else {
+            md5.to_owned()
+        };
+    }
+
+    let mut nibbles = [0u8; 32];
+    for (i, &b) in bytes.iter().enumerate() {
+        let lower = b.to_ascii_lowercase();
+        let val = if i == 9 {
+            lower - b'g'
+        } else if lower.is_ascii_digit() {
+            lower - b'0'
+        } else {
+            lower - b'a' + 10
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            nibbles[i] = val ^ ((i as u8) & 0x0F);
+        }
+    }
+
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(32);
+    for range in [8..16, 0..8, 24..32, 16..24] {
+        for i in range {
+            out.push(HEX[usize::from(nibbles[i])] as char);
+        }
+    }
+    out
+}
+
 /// Compute IEEE 802.3 CRC-32 (`part_crc32`) for an upload chunk.
 pub fn compute_part_crc32(chunk: &[u8]) -> u32 {
     crc32fast::hash(chunk)
@@ -978,5 +1046,80 @@ mod tests {
         assert_eq!(compute_upload_chunk_size(8 * GIB), 8 * MIB);
         assert_eq!(compute_upload_chunk_size(8 * GIB + 1), 16 * MIB);
         assert_eq!(compute_upload_chunk_size(16 * GIB + 1), 32 * MIB);
+    }
+
+    fn encode_baidu_md5(plain: &str) -> String {
+        let b = plain.as_bytes();
+        assert_eq!(b.len(), 32);
+        let hex_val = |c: u8| -> u8 {
+            let l = c.to_ascii_lowercase();
+            if l.is_ascii_digit() {
+                l - b'0'
+            } else {
+                l - b'a' + 10
+            }
+        };
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut swapped = [0u8; 32];
+        let mut pos = 0;
+        for range in [8..16, 0..8, 24..32, 16..24] {
+            for i in range {
+                swapped[pos] = hex_val(b[i]);
+                pos += 1;
+            }
+        }
+        let mut out = String::with_capacity(32);
+        for (i, &n) in swapped.iter().enumerate() {
+            #[allow(clippy::cast_possible_truncation)]
+            let x = n ^ ((i as u8) & 0x0F);
+            if i == 9 {
+                out.push((b'g' + x) as char);
+            } else {
+                out.push(HEX[usize::from(x)] as char);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn test_decode_baidu_md5_vector() {
+        assert_eq!(
+            decode_baidu_md5("d3d96d1b7t3c899850edc29d79bae99a"),
+            "f4974477d2fa287cf011247551ce87fa"
+        );
+        assert!(is_obfuscated_baidu_md5("d3d96d1b7t3c899850edc29d79bae99a"));
+        assert!(is_obfuscated_baidu_md5("D3D96D1B7T3C899850EDC29D79BAE99A"));
+        assert_eq!(
+            decode_baidu_md5("D3D96D1B7T3C899850EDC29D79BAE99A"),
+            "f4974477d2fa287cf011247551ce87fa"
+        );
+
+        // Plain hex passthrough + lowercase normalization.
+        assert!(!is_obfuscated_baidu_md5("F4974477D2FA287CF011247551CE87FA"));
+        assert_eq!(
+            decode_baidu_md5("F4974477D2FA287CF011247551CE87FA"),
+            "f4974477d2fa287cf011247551ce87fa"
+        );
+
+        // Invalid length / non-hex passthrough.
+        assert!(!is_obfuscated_baidu_md5("short"));
+        assert_eq!(decode_baidu_md5("short"), "short");
+        assert!(!is_obfuscated_baidu_md5("z3d96d1b7t3c899850edc29d79bae99a"));
+        assert_eq!(
+            decode_baidu_md5("z3d96d1b7t3c899850edc29d79bae99a"),
+            "z3d96d1b7t3c899850edc29d79bae99a"
+        );
+
+        // Roundtrip all 16 nibble values at index 9 ('g'..='v').
+        for nib in 0u8..16 {
+            let plain_nib = nib ^ 9;
+            let mut chars = ['0'; 32];
+            chars[1] = std::char::from_digit(u32::from(plain_nib), 16).unwrap();
+            let plain: String = chars.into_iter().collect();
+            let encoded = encode_baidu_md5(&plain);
+            assert_eq!(encoded.as_bytes()[9], b'g' + nib);
+            assert!(is_obfuscated_baidu_md5(&encoded));
+            assert_eq!(decode_baidu_md5(&encoded), plain);
+        }
     }
 }

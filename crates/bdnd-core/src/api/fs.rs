@@ -38,6 +38,9 @@ pub struct FileMeta {
     #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub category: u8,
     /// Server-stored file MD5 digest (`md5`, omitted for directories).
+    ///
+    /// Baidu Pan may return an obfuscated 32-character string where character index `9` is in
+    /// `'g'..='v'`; use [`FileMeta::decoded_md5`] for the standard lowercase hex digest.
     #[serde(default)]
     pub md5: Option<String>,
     /// Server creation Unix timestamp in seconds (`server_ctime`).
@@ -67,6 +70,14 @@ pub struct FileMeta {
         deserialize_with = "deserialize_opt_string_vec_or_json_string"
     )]
     pub block_list: Option<Vec<String>>,
+}
+
+impl FileMeta {
+    /// Returns [`Self::md5`] decoded into standard lowercase hex via
+    /// [`crate::crypto::decode_baidu_md5`], preserving `None` if absent.
+    pub fn decoded_md5(&self) -> Option<String> {
+        self.md5.as_deref().map(crate::crypto::decode_baidu_md5)
+    }
 }
 
 /// Lists files and folders inside a remote directory with sorting and offset pagination.
