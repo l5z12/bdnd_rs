@@ -8,7 +8,6 @@ on:
       - "crates/apidoc/**"
       - "apidoc.toml"
       - "assets/**"
-      - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
