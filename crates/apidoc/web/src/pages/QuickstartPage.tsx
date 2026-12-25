@@ -8,10 +8,18 @@ import {
   renderHighlightedHttp,
   renderHighlightedJson,
   renderHighlightedRust,
+  renderHighlightedSigning,
+  renderHighlightedUrl,
 } from "@/lib/highlight";
 import { Badge, Button, CopyButton, MethodBadge } from "@/components/ui/primitives";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/radix";
-import { IdentChip, InlineMd, ProducerDisplay, RefBadge } from "@/components/RichText";
+import {
+  IdentChip,
+  InlineMd,
+  ProducerDisplay,
+  RefBadge,
+  TemplateVars,
+} from "@/components/RichText";
 
 export function QuickstartPage({ db }: { db: IndexedSpec }) {
   const [reqTab, setReqTab] = useState<"http" | "curl" | "rust">("http");
@@ -126,10 +134,10 @@ export function QuickstartPage({ db }: { db: IndexedSpec }) {
                 <Badge tone="neutral">{p.host.replace(/^https?:\/\//, "")}</Badge>
               </div>
               <div className="font-mono text-[11px] text-muted-foreground break-words">
-                {p.signing_scheme}
+                {renderHighlightedSigning(p.signing_scheme, "adaptive")}
               </div>
               <div className="font-mono text-[11px] text-muted-foreground/80 truncate">
-                {p.cookies}
+                <TemplateVars db={db} text={p.cookies} mode="cookie" />
               </div>
             </a>
           ))}
@@ -245,7 +253,10 @@ export function QuickstartPage({ db }: { db: IndexedSpec }) {
                           <MethodBadge method={ep.method} className="text-[10px]" />
                         ) : null}
                         <code className="font-mono text-[11px] text-foreground break-all">
-                          {ep ? getDisplayPath(ep) : s.endpoint_id}
+                          {renderHighlightedUrl(
+                            ep ? getDisplayPath(ep) : s.endpoint_id,
+                            "adaptive"
+                          )}
                         </code>
                       </a>
                     ) : (
@@ -278,7 +289,9 @@ export function QuickstartPage({ db }: { db: IndexedSpec }) {
               className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <MethodBadge method={sampleEp.method} className="text-[10px]" />
-              <code className="font-mono">{getDisplayPath(sampleEp)}</code>
+              <code className="font-mono">
+                {renderHighlightedUrl(getDisplayPath(sampleEp), "adaptive")}
+              </code>
               <ArrowRight className="size-3" />
             </a>
           </div>

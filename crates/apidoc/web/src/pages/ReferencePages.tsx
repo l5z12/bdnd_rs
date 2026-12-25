@@ -8,6 +8,13 @@ import {
   type IndexedSpec,
 } from "@/lib/spec";
 import { cleanEnumDesc } from "@/lib/cleanText";
+import {
+  renderHighlightedFormula,
+  renderHighlightedRustType,
+  renderHighlightedSigning,
+  renderHighlightedUrl,
+  renderHighlightedValue,
+} from "@/lib/highlight";
 import type { TokenSpec } from "@/types/spec";
 import {
   Badge,
@@ -168,7 +175,7 @@ export function ProfilesPage({
                   </div>
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <code className="font-mono text-foreground break-all">
-                      <TemplateVars db={db} text={p.user_agent_example} />
+                      <TemplateVars db={db} text={p.user_agent_example} mode="ua" />
                     </code>
                     <CopyButton text={p.user_agent_example} variant="ghost" />
                   </div>
@@ -178,7 +185,7 @@ export function ProfilesPage({
                     Cookies
                   </div>
                   <code className="font-mono text-foreground break-all">
-                    <TemplateVars db={db} text={p.cookies} />
+                    <TemplateVars db={db} text={p.cookies} mode="cookie" />
                   </code>
                 </div>
                 <div className="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-[140px_minmax(0,1fr)]">
@@ -186,7 +193,7 @@ export function ProfilesPage({
                     Signing
                   </div>
                   <code className="font-mono text-foreground break-words">
-                    {p.signing_scheme}
+                    {renderHighlightedSigning(p.signing_scheme, "adaptive")}
                   </code>
                 </div>
                 <div className="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-[140px_minmax(0,1fr)]">
@@ -200,7 +207,7 @@ export function ProfilesPage({
                           key={i}
                           className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground break-all"
                         >
-                          <TemplateVars db={db} text={q} />
+                          <TemplateVars db={db} text={q} mode="query" />
                         </code>
                       ))}
                     </div>
@@ -256,7 +263,7 @@ function TokenCard({
             />
           ) : (
             <span className="font-mono text-xs text-muted-foreground">
-              {token.ty}
+              {renderHighlightedRustType(token.ty, "adaptive")}
             </span>
           )}
           {token.encoding && token.encoding !== "plain" ? (
@@ -290,7 +297,7 @@ function TokenCard({
         {token.example ? (
           <div className="flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 min-w-0">
             <code className="min-w-0 font-mono text-[11px] text-foreground break-all">
-              {token.example}
+              {renderHighlightedValue(token.example, "adaptive")}
             </code>
             <CopyButton text={token.example} variant="ghost" />
           </div>
@@ -605,17 +612,19 @@ export function ConstantsPage({ db }: { db: IndexedSpec }) {
                             <td className="px-3.5 py-2.5 align-top">
                               <div className="font-mono font-semibold text-foreground break-words">
                                 {prefix ? (
-                                  <span className="font-normal text-muted-foreground">
+                                  <span className="font-normal syn-type">
                                     <HighlightText
                                       text={prefix}
                                       tokens={hlTokens}
                                     />
                                   </span>
                                 ) : null}
-                                <HighlightText
-                                  text={shortSym}
-                                  tokens={hlTokens}
-                                />
+                                <span className="syn-const">
+                                  <HighlightText
+                                    text={shortSym}
+                                    tokens={hlTokens}
+                                  />
+                                </span>
                               </div>
                               <div className="mt-0.5 font-mono text-[11px] text-muted-foreground/80 break-words">
                                 {c.rust_path}
@@ -624,15 +633,19 @@ export function ConstantsPage({ db }: { db: IndexedSpec }) {
                           <td className="px-3.5 py-2.5 align-top">
                             <div className="flex items-start justify-between gap-2">
                               <code className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold text-foreground break-all">
-                                <HighlightText
-                                  text={c.value}
-                                  tokens={hlTokens}
-                                />
+                                {hlTokens.length ? (
+                                  <HighlightText
+                                    text={c.value}
+                                    tokens={hlTokens}
+                                  />
+                                ) : (
+                                  renderHighlightedValue(c.value, "adaptive")
+                                )}
                               </code>
                               <CopyButton text={c.value} variant="ghost" />
                             </div>
                             <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                              {c.ty}
+                              {renderHighlightedRustType(c.ty, "adaptive")}
                             </div>
                           </td>
                             <td className="px-3.5 py-2.5 align-top text-muted-foreground">
@@ -697,17 +710,18 @@ export function EncodingsPage({ db }: { db: IndexedSpec }) {
                   <div className="mt-0.5 text-muted-foreground">{e.name}</div>
                 </td>
                 <td className="px-4 py-3 align-top font-mono text-foreground break-words">
-                  {e.rust_type}
+                  {renderHighlightedRustType(e.rust_type, "adaptive")}
                 </td>
                 <td className="px-4 py-3 align-top leading-relaxed text-muted-foreground">
                   <InlineMd db={db} text={e.rule} />
                 </td>
                 <td className="px-4 py-3 align-top font-mono text-[11.5px] space-y-1">
-                  <div className="rounded bg-muted/60 px-2 py-1 text-muted-foreground break-all">
-                    {e.example_input}
+                  <div className="rounded bg-muted/60 px-2 py-1 break-all">
+                    {renderHighlightedValue(e.example_input, "adaptive")}
                   </div>
-                  <div className="rounded bg-muted px-2 py-1 text-foreground break-all">
-                    → {e.example_wire}
+                  <div className="rounded bg-muted px-2 py-1 break-all">
+                    <span className="syn-punct">→ </span>
+                    {renderHighlightedValue(e.example_wire, "adaptive")}
                   </div>
                 </td>
               </tr>
@@ -888,7 +902,10 @@ export function WorkflowsPage({ db }: { db: IndexedSpec }) {
                                 />
                               ) : null}
                               <code className="font-mono text-xs text-foreground break-all">
-                                {ep ? getDisplayPath(ep) : s.endpoint_id}
+                                {renderHighlightedUrl(
+                                  ep ? getDisplayPath(ep) : s.endpoint_id,
+                                  "adaptive"
+                                )}
                               </code>
                             </a>
                           </RefHover>
@@ -1009,7 +1026,7 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
                 <CopyButton text={a.formula} label="Copy" variant="code" />
               </div>
               <pre className="p-3.5 font-mono text-xs leading-relaxed text-code-fg whitespace-pre-wrap break-all">
-                {a.formula}
+                {renderHighlightedFormula(a.formula, "dark")}
               </pre>
             </div>
 
@@ -1023,7 +1040,9 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
                     key={k}
                     className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground break-all"
                   >
-                    {k} = {v}
+                    <span className="syn-const">{k}</span>{" "}
+                    <span className="syn-punct">=</span>{" "}
+                    {renderHighlightedValue(v, "adaptive")}
                   </code>
                 ))}
               </div>
@@ -1041,7 +1060,7 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
                         {k}
                       </div>
                       <div className="font-mono text-xs text-foreground break-all">
-                        {v}
+                        {renderHighlightedValue(v, "adaptive")}
                       </div>
                     </div>
                   ))}

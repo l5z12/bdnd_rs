@@ -23,6 +23,10 @@ import {
   renderHighlightedHttp,
   renderHighlightedJson,
   renderHighlightedRust,
+  renderHighlightedRustType,
+  renderHighlightedSigning,
+  renderHighlightedUrl,
+  renderHighlightedValue,
 } from "@/lib/highlight";
 import {
   Badge,
@@ -46,7 +50,6 @@ import {
   InlineMd,
   RefBadge,
   RefHover,
-  TemplateVars,
 } from "@/components/RichText";
 import { SchemaTree } from "@/components/SchemaTree";
 import { cn } from "@/lib/utils";
@@ -69,7 +72,7 @@ function ParamTypeLink({ db, ty }: { db: IndexedSpec; ty: string }) {
           href={`#constants/${encodeURIComponent(first.id)}`}
           className="font-mono text-xs text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-3 hover:decoration-solid"
         >
-          {ty}
+          {renderHighlightedRustType(ty, "adaptive")}
         </a>
       </RefHover>
     );
@@ -82,7 +85,7 @@ function ParamTypeLink({ db, ty }: { db: IndexedSpec; ty: string }) {
           href={`#schemas/${encodeURIComponent(sid)}`}
           className="font-mono text-xs text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-3 hover:decoration-solid"
         >
-          {ty}
+          {renderHighlightedRustType(ty, "adaptive")}
         </a>
       </RefHover>
     );
@@ -95,12 +98,16 @@ function ParamTypeLink({ db, ty }: { db: IndexedSpec; ty: string }) {
           href={`#encodings/${encodeURIComponent(eid)}`}
           className="font-mono text-xs text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-3 hover:decoration-solid"
         >
-          {ty}
+          {renderHighlightedRustType(ty, "adaptive")}
         </a>
       </RefHover>
     );
   }
-  return <span className="font-mono text-xs text-muted-foreground">{ty}</span>;
+  return (
+    <span className="font-mono text-xs text-muted-foreground">
+      {renderHighlightedRustType(ty, "adaptive")}
+    </span>
+  );
 }
 
 function ParamSourceChip({
@@ -287,7 +294,7 @@ function ParamRow({ db, param }: { db: IndexedSpec; param: ParamSpec }) {
         isLongExample ? (
           <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
             <code className="min-w-0 font-mono text-[11.5px] leading-relaxed text-foreground break-all">
-              {param.example}
+              {renderHighlightedValue(param.example, "adaptive")}
             </code>
             <CopyButton text={param.example} variant="ghost" />
           </div>
@@ -295,7 +302,7 @@ function ParamRow({ db, param }: { db: IndexedSpec; param: ParamSpec }) {
           <div className="mt-1.5 flex items-baseline gap-1.5 text-xs text-muted-foreground">
             <span>Example:</span>
             <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11.5px] text-foreground break-all">
-              {param.example}
+              {renderHighlightedValue(param.example, "adaptive")}
             </code>
           </div>
         )
@@ -373,7 +380,9 @@ function FixedQuerySection({
                     key={p.name}
                     className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
                   >
-                    {p.name}={p.example}
+                    <span className="syn-key">{p.name}</span>
+                    <span className="syn-punct">=</span>
+                    {renderHighlightedValue(p.example, "adaptive")}
                   </code>
                 ))}
                 {params.length > 3 ? (
@@ -492,8 +501,13 @@ export function EndpointDetailPage({
     const sampleUrl = ep.path.startsWith("http")
       ? ep.path
       : prof.host + ep.path;
+    const headers: [string, string][] = [["User-Agent", prof.user_agent_example]];
+    if (prof.cookies !== "None") {
+      const ck = prof.cookies.replace(/^Cookie:\s*/i, "");
+      headers.push(["Cookie", ck]);
+    }
     codeRaw = `${ep.method} ${sampleUrl}\nUser-Agent: ${prof.user_agent_example}${prof.cookies !== "None" ? `\n${prof.cookies}` : ""}`;
-    codeContent = <TemplateVars db={db} text={codeRaw} onDark />;
+    codeContent = renderHighlightedHttp(ep.method, sampleUrl, headers);
   }
 
   const hasRichSchema = Boolean(
@@ -584,9 +598,7 @@ export function EndpointDetailPage({
                   {effectiveHost && !ep.path.startsWith("http") ? (
                     <span className="text-muted-foreground">{effectiveHost}</span>
                   ) : null}
-                  <span className="font-semibold text-foreground">
-                    {displayPath}
-                  </span>
+                  {renderHighlightedUrl(displayPath, "adaptive")}
                 </code>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -610,7 +622,7 @@ export function EndpointDetailPage({
                 </span>
                 {prof ? (
                   <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground break-words">
-                    {prof.signing_scheme}
+                    {renderHighlightedSigning(prof.signing_scheme, "adaptive")}
                   </code>
                 ) : null}
               </div>
@@ -960,9 +972,15 @@ export function EndpointDetailPage({
                 </span>
               </div>
               <div className="p-4 font-mono text-[12px] text-zinc-300 space-y-1">
-                <div>Content-Type: application/octet-stream</div>
+                <div>
+                  <span className="text-sky-300">Content-Type</span>
+                  <span className="text-zinc-500">: </span>
+                  <span className="text-teal-300">application/octet-stream</span>
+                </div>
                 <div className="text-zinc-400">
-                  &lt;raw binary stream — use client.execute_bytes(...)&gt;
+                  <span className="italic text-zinc-500">&lt;raw binary stream&gt;</span>{" "}
+                  <span className="text-zinc-500">—</span>{" "}
+                  {renderHighlightedRust("client.execute_bytes(...)", "dark")}
                 </div>
               </div>
             </div>
@@ -1014,13 +1032,13 @@ export function EndpointDetailPage({
                 <div className="flex gap-2">
                   <dt className="w-14 shrink-0">Host</dt>
                   <dd className="min-w-0 font-mono text-foreground break-all">
-                    {effectiveHost || prof.host}
+                    {renderHighlightedUrl(effectiveHost || prof.host, "adaptive")}
                   </dd>
                 </div>
                 <div className="flex gap-2">
                   <dt className="w-14 shrink-0">Signing</dt>
                   <dd className="min-w-0 font-mono text-foreground break-words">
-                    {prof.signing_scheme}
+                    {renderHighlightedSigning(prof.signing_scheme, "adaptive")}
                   </dd>
                 </div>
                 {ep.ref_addr ? (
