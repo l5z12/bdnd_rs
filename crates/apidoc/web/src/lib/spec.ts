@@ -41,12 +41,13 @@ export interface IndexedSpec {
   epLocalSearch: Map<string, string>;
   epGlobalSearch: Map<string, string>;
   typedCount: number;
+  showTypedStatus: boolean;
   sharedVars: SharedVar[];
   varById: Map<string, SharedVar>;
   varByAlias: Map<string, string>;
 }
 
-const IGNORED_VAR_NAMES = new Set([
+const DEFAULT_IGNORED_VAR_NAMES = new Set([
   "errno",
   "errmsg",
   "error_code",
@@ -71,22 +72,6 @@ const IGNORED_VAR_NAMES = new Set([
   "desc",
   "from",
   "status",
-  "callback",
-  "clientfrom",
-  "tpl",
-  "client",
-  "apiver",
-  "check_blue",
-  "ehps",
-  "product_type",
-  "tkappid",
-  "web",
-  "channel",
-  "clienttype",
-  "version",
-  "win64",
-  "vip",
-  "vip_level",
   "key",
   "st",
   "sign",
@@ -100,39 +85,46 @@ const IGNORED_VAR_NAMES = new Set([
   "payload",
   "param",
   "query",
-  "clear",
-  "switch",
-  "seq",
-  "seg",
-  "period",
-  "public",
-  "behavior",
-  "async",
-  "recursion",
-  "op_time",
-  "op_type",
-  "source_type",
-  "scene",
-  "scene_types",
-  "sourcetype",
-  "order_field",
-  "order_type",
-  "page_size",
-  "content-length",
-  "view_cnt",
-  "msg_flag",
-  "consult_type",
-  "opera",
-  "ondup",
-  "rtype",
-  "local_ctime",
-  "local_mtime",
-  "isdir",
-  "category",
-  "auto_follow_enterprise",
-  "p2p_download_switch",
-  "retention_preview_disable",
 ]);
+
+const RPC_DISCRIMINATORS = new Set(["method", "a", "opera", "do"]);
+
+export function getEffectiveHost(db: IndexedSpec, ep: EndpointSpec): string {
+  if (ep.wire_example?.logical_url) {
+    const m = /^(https?:\/\/[^/?#]+)/i.exec(ep.wire_example.logical_url);
+    if (m) return m[1];
+  }
+  if (ep.path.startsWith("http://") || ep.path.startsWith("https://")) {
+    const m = /^(https?:\/\/[^/?#]+)/i.exec(ep.path);
+    if (m) return m[1];
+  }
+  return db.profById.get(ep.profile)?.host || "";
+}
+
+export function getDisplayPath(ep: EndpointSpec): string {
+  const rawPath = ep.path;
+  const fixed = ep.params.filter((p) => p.location === "fixed_query" && p.example);
+  const picks = fixed.filter((p) => RPC_DISCRIMINATORS.has(p.name));
+  if (picks.some((p) => p.name === "method")) {
+    const ty = fixed.find((p) => p.name === "type");
+    if (ty) picks.push(ty);
+  }
+  if (picks.length === 0) return rawPath;
+  const sep = rawPath.includes("?") ? "&" : "?";
+  const suffix = picks.map((p) => `${p.name}=${p.example}`).join("&");
+  return `${rawPath}${sep}${suffix}`;
+}
+
+export function getResourcePrefix(ep: EndpointSpec): string {
+  const clean = ep.path
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .split("?")[0]
+    .replace(/^\/+/, "");
+  const segs = clean.split("/").filter(Boolean);
+  if (segs.length === 0) return "root";
+  if (segs.length === 1) return `/${segs[0]}`;
+  return `/${segs.slice(0, Math.min(2, segs.length - 1)).join("/")}`;
+}
 
 function collectSchemaPropNames(
   node: JsonSchemaNode | null | undefined,
@@ -301,15 +293,23 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
     }
   }
 
+  const ignoredVars = new Set(DEFAULT_IGNORED_VAR_NAMES);
+  for (const name of spec.ignored_vars || []) {
+    const clean = name.trim().toLowerCase();
+    if (clean) ignoredVars.add(clean);
+  }
+
   const epLocalSearch = new Map<string, string>();
   const epGlobalSearch = new Map<string, string>();
   let typedCount = 0;
   for (const ep of spec.endpoints) {
     if (ep.status === "typed") typedCount += 1;
+    const displayPath = getDisplayPath(ep);
     const localText = normalizeSearchText(
       [
         ep.method,
         ep.path,
+        displayPath,
         ep.id,
         ep.name,
         ep.summary,
@@ -377,7 +377,7 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
       for (const part of pm.name.split(/\s*\/\s*/)) {
         const cleaned = part.trim();
         const canon = canonicalizeVar(cleaned);
-        if (canon.length < 2 || IGNORED_VAR_NAMES.has(canon)) continue;
+        if (canon.length < 2 || ignoredVars.has(canon)) continue;
         const b = getBucket(canon);
         b.aliases.add(cleaned);
         const key = `${ep.id}:${pm.location}:${pm.name}`;
@@ -403,7 +403,7 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
     for (const rf of rfields) {
       const leaf = rf.split(".").pop()!.replace(/\[\]$/, "");
       const canon = canonicalizeVar(leaf);
-      if (canon.length < 2 || IGNORED_VAR_NAMES.has(canon)) continue;
+      if (canon.length < 2 || ignoredVars.has(canon)) continue;
       const b = getBucket(canon);
       b.aliases.add(leaf);
       const key = `${ep.id}:${leaf}`;
@@ -418,7 +418,7 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
     collectSchemaPropNames(sc.schema, sc.schema.definitions || {}, props);
     for (const prop of props) {
       const canon = canonicalizeVar(prop);
-      if (canon.length < 2 || IGNORED_VAR_NAMES.has(canon)) continue;
+      if (canon.length < 2 || ignoredVars.has(canon)) continue;
       const b = getBucket(canon);
       b.aliases.add(prop);
       const key = `${sc.id}:${prop}`;
@@ -484,6 +484,11 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
     return a.id.localeCompare(b.id);
   });
 
+  const showTypedStatus =
+    typeof spec.show_typed_status === "boolean"
+      ? spec.show_typed_status
+      : typedCount > 0 && typedCount < spec.endpoints.length;
+
   return {
     spec,
     crateLabel: spec.crate_name || spec.brand || "Rust",
@@ -509,6 +514,7 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
     epLocalSearch,
     epGlobalSearch,
     typedCount,
+    showTypedStatus,
     sharedVars,
     varById,
     varByAlias,
@@ -589,6 +595,7 @@ export function parseHashRoute(hash: string): ParsedRoute {
   const arg = decodeURIComponent(rest.join("/"));
   const validKinds = new Set<ParsedRoute["kind"]>([
     "overview",
+    "quickstart",
     "profiles",
     "tokens",
     "variables",

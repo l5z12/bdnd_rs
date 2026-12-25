@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
 import {
+  getDisplayPath,
   matchesAllTokens,
   normalizeSearchText,
   tokenizeQuery,
@@ -887,7 +888,7 @@ export function WorkflowsPage({ db }: { db: IndexedSpec }) {
                                 />
                               ) : null}
                               <code className="font-mono text-xs text-foreground break-all">
-                                {ep ? ep.path : s.endpoint_id}
+                                {ep ? getDisplayPath(ep) : s.endpoint_id}
                               </code>
                             </a>
                           </RefHover>
@@ -938,11 +939,15 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
         title="Crypto, Signing & Framing"
         lead={
           <>
-            Every test vector is computed live by{" "}
+            Test vectors extracted from verified{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+              #[cfg(test)]
+            </code>{" "}
+            unit tests in{" "}
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
               {db.crateLabel}
-            </code>{" "}
-            at generation time.
+            </code>
+            .
           </>
         }
       />

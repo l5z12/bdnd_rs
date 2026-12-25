@@ -5,6 +5,18 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Whether the generated portal shows typed-vs-cataloged implementation status UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TypedStatusMode {
+    /// Automatically show status UI only when the spec has both typed and cataloged endpoints.
+    #[default]
+    Auto,
+    /// Always show typed-vs-cataloged status badges, tabs, and filters.
+    Always,
+    /// Never show typed-vs-cataloged status UI.
+    Never,
+}
+
 /// Optional declarative site configuration (`apidoc.toml`).
 ///
 /// Everything about endpoints, enums, schemas, profiles, tokens, constants, algorithms, and
@@ -25,6 +37,10 @@ pub struct ApidocConfig {
     pub catalog: Option<PathBuf>,
     /// Optional path to a standalone JavaScript plugin appended to `index.html`.
     pub extra_script: Option<PathBuf>,
+    /// Controls visibility of typed-vs-cataloged status badges, tabs, and sidebar links.
+    pub show_typed_status: TypedStatusMode,
+    /// Optional comma-separated list of protocol-generic parameter names hidden from the Shared Variables page.
+    pub ignored_vars: Vec<String>,
     /// Optional reference binary/package SHA-256 artifact hashes.
     pub artifacts: Vec<ArtifactHash>,
     /// Optional sidebar category display labels and ordering (`core` vs `extra`).
@@ -145,8 +161,18 @@ impl ApidocConfig {
                 ));
             };
             let key = unquote_toml_key(raw_key.trim());
-            let val = parse_toml_string(raw_val.trim())
-                .map_err(|msg| format!("line {}: {msg}", line_no + 1))?;
+            let raw_val_trimmed = raw_val.trim();
+            let val = if section == Section::Root && key == "show_typed_status" {
+                match raw_val_trimmed {
+                    "true" => "always".to_owned(),
+                    "false" => "never".to_owned(),
+                    _ => parse_toml_string(raw_val_trimmed)
+                        .map_err(|msg| format!("line {}: {msg}", line_no + 1))?,
+                }
+            } else {
+                parse_toml_string(raw_val_trimmed)
+                    .map_err(|msg| format!("line {}: {msg}", line_no + 1))?
+            };
 
             match section {
                 Section::Root => match key.as_str() {
@@ -156,6 +182,18 @@ impl ApidocConfig {
                     "out_dir" | "out" => cfg.out_dir = Some(resolve_rel(base_dir, &val)),
                     "catalog" => cfg.catalog = Some(resolve_rel(base_dir, &val)),
                     "extra_script" => cfg.extra_script = Some(resolve_rel(base_dir, &val)),
+                    "show_typed_status" => {
+                        cfg.show_typed_status = parse_typed_status_mode(&val)
+                            .map_err(|msg| format!("line {}: {msg}", line_no + 1))?;
+                    }
+                    "ignored_vars" => {
+                        cfg.ignored_vars = val
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToOwned::to_owned)
+                            .collect();
+                    }
                     _ => {}
                 },
                 Section::ModuleCategories => {
@@ -245,6 +283,18 @@ pub fn read_cargo_package_meta(crate_dir: &Path) -> CratePackageMeta {
         }
     }
     meta
+}
+
+/// Parse a `show_typed_status` mode string (`auto`, `always`, `never`, `true`, `false`).
+pub fn parse_typed_status_mode(raw: &str) -> Result<TypedStatusMode, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "auto" => Ok(TypedStatusMode::Auto),
+        "always" | "true" | "yes" | "1" => Ok(TypedStatusMode::Always),
+        "never" | "false" | "no" | "0" => Ok(TypedStatusMode::Never),
+        other => Err(format!(
+            "invalid `show_typed_status` value `{other}` (expected `auto`, `always`, or `never`)"
+        )),
+    }
 }
 
 fn resolve_rel(base: &Path, raw: &str) -> PathBuf {
@@ -390,5 +440,29 @@ fs_id = "fsid"
             cfg.var_aliases.get("content-md5").map(String::as_str),
             Some("md5")
         );
+    }
+
+    #[test]
+    fn test_parse_show_typed_status_and_ignored_vars() {
+        let base = Path::new(".");
+        let auto_cfg = ApidocConfig::parse("", base).expect("default");
+        assert_eq!(auto_cfg.show_typed_status, TypedStatusMode::Auto);
+        assert!(auto_cfg.ignored_vars.is_empty());
+
+        let s = r#"
+show_typed_status = "always"
+ignored_vars = "foo, bar ,baz"
+"#;
+        let cfg = ApidocConfig::parse(s, base).expect("parse");
+        assert_eq!(cfg.show_typed_status, TypedStatusMode::Always);
+        assert_eq!(cfg.ignored_vars, vec!["foo", "bar", "baz"]);
+
+        let bool_false = ApidocConfig::parse("show_typed_status = false", base).expect("false");
+        assert_eq!(bool_false.show_typed_status, TypedStatusMode::Never);
+
+        let bool_true = ApidocConfig::parse("show_typed_status = true", base).expect("true");
+        assert_eq!(bool_true.show_typed_status, TypedStatusMode::Always);
+
+        assert!(ApidocConfig::parse(r#"show_typed_status = "bogus""#, base).is_err());
     }
 }

@@ -7,6 +7,7 @@ import { ScrollArea, Sheet } from "@/components/ui/radix";
 import { SidebarNav } from "@/components/SidebarNav";
 import { CommandPalette } from "@/components/CommandPalette";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { QuickstartPage } from "@/pages/QuickstartPage";
 import { EndpointsPage } from "@/pages/EndpointsPage";
 import { EndpointDetailPage } from "@/pages/EndpointDetailPage";
 import { VariablesPage } from "@/pages/VariablesPage";
@@ -155,7 +156,9 @@ export function App({ spec }: { spec: ProtocolSpec }) {
   );
 
   let pageContent: React.ReactNode;
-  if (route.kind === "profiles") {
+  if (route.kind === "quickstart") {
+    pageContent = <QuickstartPage db={db} />;
+  } else if (route.kind === "profiles") {
     pageContent = <ProfilesPage db={db} onBrowseProfile={browseProfile} />;
   } else if (route.kind === "tokens") {
     pageContent = <TokensPage db={db} />;
@@ -184,17 +187,31 @@ export function App({ spec }: { spec: ProtocolSpec }) {
       />
     );
   } else if (route.kind === "typed") {
-    pageContent = (
-      <EndpointsPage
-        db={db}
-        title={`Typed in Rust (${db.crateLabel})`}
-        sourceList={db.spec.endpoints.filter((e) => e.status === "typed")}
-        scopeKey="typed"
-        showCategoryCol
-        initialProfile={pendingProfile}
-        onClearInitialProfile={clearPendingProfile}
-      />
-    );
+    if (!db.showTypedStatus) {
+      pageContent = (
+        <EndpointsPage
+          db={db}
+          title="All Endpoints"
+          sourceList={db.spec.endpoints}
+          scopeKey="all"
+          showCategoryCol
+          initialProfile={pendingProfile}
+          onClearInitialProfile={clearPendingProfile}
+        />
+      );
+    } else {
+      pageContent = (
+        <EndpointsPage
+          db={db}
+          title={`Typed in Rust (${db.crateLabel})`}
+          sourceList={db.spec.endpoints.filter((e) => e.status === "typed")}
+          scopeKey="typed"
+          showCategoryCol
+          initialProfile={pendingProfile}
+          onClearInitialProfile={clearPendingProfile}
+        />
+      );
+    }
   } else if (route.kind === "category") {
     const cat = db.catBySlug.get(route.arg);
     pageContent = cat ? (
@@ -211,7 +228,9 @@ export function App({ spec }: { spec: ProtocolSpec }) {
       <OverviewPage db={db} onOpenSearch={() => setSearchOpen(true)} />
     );
   } else if (route.kind === "endpoint") {
-    pageContent = <EndpointDetailPage db={db} endpointId={route.arg} />;
+    pageContent = (
+      <EndpointDetailPage key={route.arg} db={db} endpointId={route.arg} />
+    );
   } else {
     pageContent = (
       <OverviewPage db={db} onOpenSearch={() => setSearchOpen(true)} />
@@ -264,6 +283,21 @@ export function App({ spec }: { spec: ProtocolSpec }) {
         </button>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="hidden sm:inline-flex"
+          >
+            <a
+              href="openapi.json"
+              download="openapi.json"
+              title="Download OpenAPI 3.1.0 specification"
+            >
+              <Download className="size-3.5" />
+              <span>openapi.json</span>
+            </a>
+          </Button>
           <Button
             variant="ghost"
             size="sm"

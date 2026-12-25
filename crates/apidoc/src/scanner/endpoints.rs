@@ -19,7 +19,7 @@ use crate::spec::{
     ValueSource, WireExample,
 };
 use proc_macro2::{Delimiter, TokenTree};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use syn::{
     Expr, ExprIf, ExprMacro, ExprMatch, Fields, ImplItem, ImplItemConst, ImplItemFn, ImplItemType,
     Lit, Pat, Stmt, Type,
@@ -255,6 +255,8 @@ pub fn extract_endpoints(
             profiles,
             &profile_id,
             &type_to_encoding,
+            algos,
+            index,
             mod_short,
             cfg,
         );
@@ -276,6 +278,9 @@ pub fn extract_endpoints(
             .as_ref()
             .and_then(|ty| build_type_schema(ty, index, consts));
         let response_fields = extract_schema_properties(response_schema.as_ref());
+        let response_example = response_schema
+            .as_ref()
+            .and_then(synthesize_response_example);
         let responses = if parsed_doc.responses.is_empty() {
             synthesize_responses(response_schema.as_ref())
         } else {
@@ -293,14 +298,16 @@ pub fn extract_endpoints(
             &effective_host,
             &path,
             &params,
+            &fields,
             &profile_id,
             profiles,
             consts,
+            index,
         );
 
         let rust_snippet = parsed_doc.example.or_else(|| {
             Some(synthesize_rust_snippet(
-                mod_short,
+                &mod_path,
                 &struct_name,
                 &fields,
                 &params,
@@ -308,6 +315,7 @@ pub fn extract_endpoints(
                 is_unit_struct,
                 response_schema.as_ref(),
                 consts,
+                index,
             ))
         });
 
@@ -331,6 +339,7 @@ pub fn extract_endpoints(
             params,
             response_fields,
             response_schema,
+            response_example,
             wire_example: Some(wire_example),
             rust_snippet,
         });
@@ -1600,6 +1609,8 @@ fn finalize_params(
     profiles: &DiscoveredProfiles,
     profile_id: &str,
     type_to_encoding: &HashMap<String, String>,
+    algos: &[AlgorithmSpec],
+    index: &CrateIndex,
     mod_short: &str,
     cfg: &ApidocConfig,
 ) -> Vec<ParamSpec> {
@@ -1653,8 +1664,9 @@ fn finalize_params(
     for mut rp in fixed {
         // Fill fallback example value if empty
         if rp.example.is_empty() {
-            rp.example =
-                synthesize_param_example(&rp, fields, consts, profiles, profile_id, mod_short);
+            rp.example = synthesize_param_example(
+                &rp, fields, consts, profiles, profile_id, algos, index, mod_short,
+            );
         }
         // Ensure encoding is accurate if type matches registered newtype
         if rp.encoding == "plain"
@@ -1715,18 +1727,60 @@ fn default_param_description(rp: &RawParam) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn synthesize_param_example(
     rp: &RawParam,
     fields: &BTreeMap<String, FieldInfo>,
     consts: &DiscoveredConstants,
     _profiles: &DiscoveredProfiles,
     _profile_id: &str,
+    algos: &[AlgorithmSpec],
+    index: &CrateIndex,
     _mod_short: &str,
 ) -> String {
+    if rp.name == "callback" {
+        return String::new();
+    }
+    if let ValueSource::Constant { ref value } = rp.source
+        && !value.is_empty()
+    {
+        return value.clone();
+    }
     if let ValueSource::ConstRef { ref const_id } = rp.source
         && let Some(c) = consts.specs.iter().find(|c| c.id == *const_id)
     {
         return c.value.clone();
+    }
+    let name_lower = rp.name.to_ascii_lowercase();
+    let fi_opt = rp.field_name.as_deref().and_then(|fn_| fields.get(fn_));
+
+    if let ValueSource::ComputedBy { ref algorithm_id } = rp.source
+        && let Some(algo) = algos.iter().find(|a| a.id == *algorithm_id)
+    {
+        let is_vec = fi_opt.is_some_and(|fi| fi.is_vec) || rp.ty.contains("Vec<");
+        let is_md5 = rp.ty.contains("HexMd5Lower");
+        let is_int = is_int_type_str(strip_option_str(&rp.ty));
+        let candidate = algo
+            .test_vector
+            .outputs
+            .get(&rp.name)
+            .or_else(|| algo.test_vector.outputs.get("output"))
+            .or_else(|| algo.test_vector.outputs.values().next())
+            .filter(|v| !v.is_empty());
+        if let Some(val) = candidate {
+            let compatible = if is_vec {
+                val.starts_with('[') && val.ends_with(']')
+            } else if is_md5 {
+                val.len() == 32 && val.bytes().all(|b| b.is_ascii_hexdigit())
+            } else if is_int {
+                val.parse::<i128>().is_ok()
+            } else {
+                true
+            };
+            if compatible {
+                return val.clone();
+            }
+        }
     }
     if let ValueSource::Token { ref token_id } = rp.source {
         return match token_id.as_str() {
@@ -1745,9 +1799,8 @@ fn synthesize_param_example(
             other => format!("<{other}>"),
         };
     }
-    if let Some(ref fn_) = rp.field_name
-        && let Some(fi) = fields.get(fn_)
-    {
+
+    if let Some(fi) = fi_opt {
         if let Some(ref inner) = fi.inner_ident
             && let Some(variants) = consts.enum_by_name.get(inner)
             && let Some((_, _, val, _)) = variants
@@ -1757,56 +1810,338 @@ fn synthesize_param_example(
         {
             return val.clone();
         }
-        if fi.ty_str.contains("RemotePath") {
-            return if rp.name == "dir" {
+        if let Some(lit) = extract_inline_doc_example(&fi.doc_summary, fi) {
+            return lit;
+        }
+        let base_ty = strip_option_str(&fi.ty_str);
+        if fi.is_vec {
+            if rp.encoding == "csv_list" {
+                return semantic_vec_csv(&name_lower, fi);
+            }
+            return semantic_vec_json(&name_lower, fi, index, consts);
+        }
+        if base_ty.contains("RemotePath") {
+            return if name_lower == "dir" {
                 "/My Docs".into()
             } else {
                 "/My Docs/report.pdf".into()
             };
         }
-        if fi.ty_str.contains("HexMd5Lower") {
+        if base_ty.contains("HexMd5Lower") {
             return "d41d8cd98f00b204e9800998ecf8427e".into();
         }
-        if fi.ty_str.contains("bool") {
-            return "1".into();
+        if base_ty.contains("BTreeMap")
+            || base_ty.contains("HashMap")
+            || base_ty.contains("serde_json::Value")
+        {
+            return "{}".into();
         }
-        if fi.is_vec {
-            return if rp.encoding == "csv_list" {
-                "100200300".into()
-            } else {
-                "[...]".into()
-            };
+        if base_ty == "bool" {
+            return semantic_bool_example(&name_lower).to_owned();
         }
-        if matches!(
-            fi.inner_ident.as_deref(),
-            Some("u8" | "u16" | "u32" | "u64" | "usize" | "i32" | "i64")
-        ) {
-            return match rp.name.as_str() {
-                "uk" | "item_uk" | "fx_uk" => "1234567890".into(),
-                "fsid" | "fs_id" | "fid" => "100200300".into(),
-                "time" | "timestamp" | "st" | "t" => "1700000000".into(),
-                _ => "0".into(),
-            };
+        if is_int_type_str(base_ty) {
+            return semantic_int_example(&name_lower).to_owned();
+        }
+        if matches!(base_ty, "f32" | "f64") {
+            return "1.0".into();
+        }
+        if let Some(ref ident) = fi.inner_ident
+            && (index.structs.contains_key(ident) || index.enums.contains_key(ident))
+            && let Ok(ty) = syn::parse_str::<Type>(ident)
+            && let Some(schema) = build_type_schema(&ty, index, consts)
+            && let Some(sample) = synthesize_schema_json_sample(
+                &schema,
+                schema
+                    .get("definitions")
+                    .and_then(serde_json::Value::as_object),
+                0,
+                &mut HashSet::new(),
+                false,
+            )
+            && let Ok(s) = serde_json::to_string(&sample)
+        {
+            return s;
         }
     }
-    String::new()
+
+    if rp.ty.contains("BTreeMap")
+        || rp.ty.contains("HashMap")
+        || rp.ty.contains("serde_json::Value")
+    {
+        return "{}".into();
+    }
+    if rp.ty.contains("Vec<") {
+        if rp.encoding == "csv_list" {
+            return "100200300".into();
+        }
+        return "[\"item_1\"]".into();
+    }
+    let clean_ty = strip_option_str(&rp.ty);
+    if clean_ty == "bool" {
+        return semantic_bool_example(&name_lower).to_owned();
+    }
+    if is_int_type_str(clean_ty) {
+        return semantic_int_example(&name_lower).to_owned();
+    }
+
+    semantic_string_example(&name_lower, &rp.name)
 }
 
+fn strip_option_str(ty: &str) -> &str {
+    ty.strip_prefix("Option<")
+        .and_then(|s| s.strip_suffix('>'))
+        .unwrap_or(ty)
+        .trim()
+}
+
+fn is_int_type_str(ty: &str) -> bool {
+    matches!(
+        ty,
+        "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize"
+    )
+}
+
+fn semantic_bool_example(name_lower: &str) -> &'static str {
+    if name_lower == "isdir"
+        || name_lower == "at_me"
+        || name_lower == "dry_run"
+        || name_lower.starts_with("only_")
+    {
+        "0"
+    } else {
+        "1"
+    }
+}
+
+fn semantic_int_example(name_lower: &str) -> &'static str {
+    if matches!(name_lower, "page" | "page_num" | "pn") {
+        "1"
+    } else if matches!(
+        name_lower,
+        "num" | "limit" | "rn" | "page_size" | "req_num" | "count"
+    ) {
+        "20"
+    } else if matches!(name_lower, "size" | "content_length" | "file_size") {
+        "1048576"
+    } else if matches!(name_lower, "width" | "height") {
+        "150"
+    } else if name_lower == "expires" {
+        "1700036000"
+    } else if name_lower == "timestamp_ms" {
+        "1700000000000"
+    } else if name_lower == "uk" || name_lower == "uid" || name_lower.ends_with("_uk") {
+        "1234567890"
+    } else if matches!(
+        name_lower,
+        "fsid"
+            | "fs_id"
+            | "fid"
+            | "album_id"
+            | "group_id"
+            | "msg_id"
+            | "task_id"
+            | "taskid"
+            | "share_id"
+            | "shareid"
+    ) || name_lower.ends_with("_id")
+    {
+        "100200300"
+    } else if matches!(
+        name_lower,
+        "time" | "timestamp" | "st" | "t" | "ctime" | "mtime"
+    ) || name_lower.ends_with("_time")
+    {
+        "1700000000"
+    } else if matches!(
+        name_lower,
+        "cid"
+            | "start"
+            | "offset"
+            | "cursor"
+            | "partseq"
+            | "partoffset"
+            | "ehps"
+            | "eck"
+            | "open_pflag"
+    ) {
+        "0"
+    } else {
+        "1"
+    }
+}
+
+fn semantic_string_example(name_lower: &str, raw_name: &str) -> String {
+    match name_lower {
+        "cid" => "0".into(),
+        "shorturl" => "https://pan.baidu.com/s/1abc".into(),
+        "pwd" | "passwd" => "abcd".into(),
+        "key" | "keyword" | "query" | "key_word" => "quarterly report".into(),
+        "dir" => "/My Docs".into(),
+        "order" => "time".into(),
+        "lang" | "language" => "zh".into(),
+        "tpl" | "tpl_list" | "prod" => "netdisk".into(),
+        "client_id" => "EXAMPLE_CLIENT_ID".into(),
+        "client_secret" => "EXAMPLE_CLIENT_SECRET".into(),
+        "x-wiki-access" | "access_token" | "token" | "sign" | "sig" => "EXAMPLE_TOKEN".into(),
+        "ver" | "version" | "sdkversion" => "8.11.2.101".into(),
+        "phone" => "13800138000".into(),
+        "email" => "user@example.com".into(),
+        "feedback_type" => "1,2".into(),
+        "feedback_content" => r#"{"content":"timing off","timestamp":42}"#.into(),
+        "front_traceid" | "trace_id" | "sharedspaceid" | "shared_space_id" | "appid" => {
+            "example_id_1".into()
+        }
+        "name" | "filename" | "device_name" | "title" | "content" => "example".into(),
+        _ if name_lower.contains("url") => "https://pan.baidu.com/s/1abc".into(),
+        _ if name_lower.contains("path") => "/My Docs/report.pdf".into(),
+        _ if name_lower.ends_with("_token") => "EXAMPLE_TOKEN".into(),
+        _ if name_lower.contains("guid") || name_lower.ends_with("_id") => "example_id_1".into(),
+        _ => format!(
+            "example_{}",
+            raw_name
+                .replace(['-', ' ', '/'], "_")
+                .trim_matches('_')
+                .to_ascii_lowercase()
+        ),
+    }
+}
+
+fn semantic_vec_csv(name_lower: &str, fi: &FieldInfo) -> String {
+    if fi.ty_str.contains("HexMd5Lower") {
+        "d41d8cd98f00b204e9800998ecf8427e".into()
+    } else if fi.ty_str.contains("RemotePath") || name_lower.contains("path") {
+        "/My Docs/report.pdf".into()
+    } else if fi.inner_ident.as_deref().is_some_and(is_int_type_str) {
+        "100200300".into()
+    } else {
+        "item_1".into()
+    }
+}
+
+fn semantic_vec_json(
+    name_lower: &str,
+    fi: &FieldInfo,
+    index: &CrateIndex,
+    consts: &DiscoveredConstants,
+) -> String {
+    if fi.ty_str.contains("HexMd5Lower") {
+        return r#"["d41d8cd98f00b204e9800998ecf8427e"]"#.into();
+    }
+    if fi.ty_str.contains("RemotePath") || name_lower.contains("path") {
+        return r#"["/My Docs/report.pdf"]"#.into();
+    }
+    if fi.inner_ident.as_deref().is_some_and(is_int_type_str) {
+        return "[100200300]".into();
+    }
+    if let Some(ref ident) = fi.inner_ident
+        && (index.structs.contains_key(ident) || index.enums.contains_key(ident))
+        && let Ok(ty) = syn::parse_str::<Type>(ident)
+        && let Some(schema) = build_type_schema(&ty, index, consts)
+        && let Some(sample) = synthesize_schema_json_sample(
+            &schema,
+            schema
+                .get("definitions")
+                .and_then(serde_json::Value::as_object),
+            0,
+            &mut HashSet::new(),
+            false,
+        )
+        && let Ok(s) = serde_json::to_string(&serde_json::Value::Array(vec![sample]))
+    {
+        return s;
+    }
+    r#"["item_1"]"#.into()
+}
+
+fn extract_inline_doc_example(doc: &str, fi: &FieldInfo) -> Option<String> {
+    let base_ty = strip_option_str(&fi.ty_str);
+    let accepts = |candidate: &str| -> bool {
+        if candidate.is_empty() || candidate.len() > 80 {
+            return false;
+        }
+        if fi.is_vec {
+            return candidate.starts_with('[') && candidate.ends_with(']');
+        }
+        if is_int_type_str(base_ty) {
+            return candidate.parse::<i128>().is_ok();
+        }
+        if base_ty == "bool" {
+            return matches!(candidate, "0" | "1" | "true" | "false");
+        }
+        if matches!(base_ty, "f32" | "f64") {
+            return candidate.parse::<f64>().is_ok();
+        }
+        if base_ty.contains("RemotePath") {
+            return candidate.starts_with('/');
+        }
+        if base_ty.contains("HexMd5Lower") {
+            return candidate.len() == 32 && candidate.bytes().all(|b| b.is_ascii_hexdigit());
+        }
+        !candidate.contains(' ') || candidate.starts_with('{') || candidate.starts_with('/')
+    };
+
+    for marker in ["e.g. \"", "e.g., \"", "example: \""] {
+        if let Some(pos) = doc.find(marker) {
+            let rest = &doc[pos + marker.len()..];
+            if let Some(end) = rest.find('"') {
+                let cand = &rest[..end];
+                if accepts(cand) {
+                    return Some(cand.to_owned());
+                }
+            }
+        }
+    }
+    for marker in [
+        "sends `",
+        "default `",
+        "defaults to `",
+        "client sends `",
+        "e.g. `",
+        "e.g., `",
+    ] {
+        if let Some(pos) = doc.find(marker) {
+            let rest = &doc[pos + marker.len()..];
+            if let Some(end) = rest.find('`') {
+                let raw_cand = &rest[..end];
+                let cand = raw_cand
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or(raw_cand);
+                if accepts(cand) {
+                    return Some(cand.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_wire_example(
     method: &str,
     host: &str,
     path: &str,
     params: &[ParamSpec],
+    fields: &BTreeMap<String, FieldInfo>,
     profile_id: &str,
     profiles: &DiscoveredProfiles,
     consts: &DiscoveredConstants,
+    index: &CrateIndex,
 ) -> WireExample {
     let base = host.trim_end_matches('/');
-    let query_pairs: Vec<String> = params
+    let query_params: Vec<&ParamSpec> = params
+        .iter()
+        .filter(|p| matches!(p.location, ParamLocation::FixedQuery | ParamLocation::Query))
+        .collect();
+    let has_required_dyn_query = query_params
+        .iter()
+        .any(|p| p.location == ParamLocation::Query && p.required);
+    let query_pairs: Vec<String> = query_params
         .iter()
         .filter(|p| {
-            matches!(p.location, ParamLocation::FixedQuery | ParamLocation::Query)
-                && (p.required || !p.example.is_empty())
+            p.location == ParamLocation::FixedQuery
+                || p.required
+                || (!has_required_dyn_query && !p.example.is_empty())
         })
         .map(|p| format!("{}={}", p.name, percent_encode_utf8(&p.example)))
         .collect();
@@ -1858,9 +2193,14 @@ fn build_wire_example(
         headers.push((hp.name.clone(), hp.example.clone()));
     }
 
-    let form_params: Vec<&ParamSpec> = params
+    let all_form: Vec<&ParamSpec> = params
         .iter()
-        .filter(|p| p.location == ParamLocation::Form && (p.required || !p.example.is_empty()))
+        .filter(|p| p.location == ParamLocation::Form)
+        .collect();
+    let has_required_form = all_form.iter().any(|p| p.required);
+    let form_params: Vec<&ParamSpec> = all_form
+        .into_iter()
+        .filter(|p| p.required || (!has_required_form && !p.example.is_empty()))
         .collect();
     let json_params: Vec<&ParamSpec> = params
         .iter()
@@ -1898,7 +2238,10 @@ fn build_wire_example(
         headers.push(("Content-Type".into(), "application/json".into()));
         let mut obj = serde_json::Map::new();
         for p in json_params {
-            obj.insert(p.name.clone(), serde_json::Value::String(p.example.clone()));
+            obj.insert(
+                p.name.clone(),
+                param_to_json_value(p, fields, index, consts),
+            );
         }
         let preview = serde_json::to_string_pretty(&serde_json::Value::Object(obj)).ok();
         (Some("application/json".to_owned()), preview)
@@ -1914,6 +2257,294 @@ fn build_wire_example(
         body_content_type,
         body_preview,
     }
+}
+
+fn param_to_json_value(
+    p: &ParamSpec,
+    fields: &BTreeMap<String, FieldInfo>,
+    index: &CrateIndex,
+    consts: &DiscoveredConstants,
+) -> serde_json::Value {
+    let base_ty = strip_option_str(&p.ty);
+    if base_ty == "bool" {
+        return serde_json::Value::Bool(matches!(p.example.as_str(), "true" | "1"));
+    }
+    if is_int_type_str(base_ty)
+        && let Ok(n) = p.example.parse::<i64>()
+    {
+        return serde_json::json!(n);
+    }
+    if matches!(base_ty, "f32" | "f64")
+        && let Ok(f) = p.example.parse::<f64>()
+        && let Some(num) = serde_json::Number::from_f64(f)
+    {
+        return serde_json::Value::Number(num);
+    }
+    if base_ty.starts_with("Vec<")
+        || base_ty.contains("BTreeMap")
+        || base_ty.contains("HashMap")
+        || base_ty.contains("serde_json::Value")
+    {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&p.example) {
+            return parsed;
+        }
+        if base_ty.starts_with("Vec<") {
+            return serde_json::json!([]);
+        }
+        return serde_json::json!({});
+    }
+    if let Some(fi) = fields.get(&p.name)
+        && let Some(ref ident) = fi.inner_ident
+        && (index.structs.contains_key(ident) || index.enums.contains_key(ident))
+    {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&p.example) {
+            return parsed;
+        }
+        if let Ok(ty) = syn::parse_str::<Type>(ident)
+            && let Some(schema) = build_type_schema(&ty, index, consts)
+            && let Some(sample) = synthesize_schema_json_sample(
+                &schema,
+                schema
+                    .get("definitions")
+                    .and_then(serde_json::Value::as_object),
+                0,
+                &mut HashSet::new(),
+                false,
+            )
+        {
+            return sample;
+        }
+    }
+    if matches!(p.source, ValueSource::Constant { .. }) {
+        if matches!(p.example.as_str(), "true" | "false") {
+            return serde_json::Value::Bool(p.example == "true");
+        }
+        if let Ok(n) = p.example.parse::<i64>() {
+            return serde_json::json!(n);
+        }
+    }
+    serde_json::Value::String(p.example.clone())
+}
+
+fn synthesize_response_example(schema: &serde_json::Value) -> Option<serde_json::Value> {
+    if schema.get("title").and_then(serde_json::Value::as_str) == Some("BinaryStreamResponse") {
+        return None;
+    }
+    let defs = schema
+        .get("definitions")
+        .and_then(serde_json::Value::as_object);
+    let mut visited = HashSet::new();
+    synthesize_schema_json_sample(schema, defs, 0, &mut visited, true)
+}
+
+fn synthesize_schema_json_sample(
+    schema: &serde_json::Value,
+    defs: Option<&serde_json::Map<String, serde_json::Value>>,
+    depth: u8,
+    visited: &mut HashSet<String>,
+    is_response: bool,
+) -> Option<serde_json::Value> {
+    if depth > 3 {
+        return Some(serde_json::json!({}));
+    }
+    match schema {
+        serde_json::Value::Bool(_) => Some(serde_json::json!({})),
+        serde_json::Value::Object(obj) => {
+            if let Some(ref_str) = obj.get("$ref").and_then(serde_json::Value::as_str) {
+                let name = ref_str.rsplit('/').next().unwrap_or(ref_str);
+                if !visited.insert(name.to_owned()) {
+                    return Some(serde_json::json!({}));
+                }
+                let res = defs
+                    .and_then(|d| d.get(name))
+                    .and_then(|target| {
+                        synthesize_schema_json_sample(target, defs, depth + 1, visited, is_response)
+                    })
+                    .unwrap_or_else(|| serde_json::json!({}));
+                visited.remove(name);
+                return Some(res);
+            }
+            if let Some(arr) = obj
+                .get("allOf")
+                .or_else(|| obj.get("oneOf"))
+                .or_else(|| obj.get("anyOf"))
+                .and_then(serde_json::Value::as_array)
+            {
+                let first_non_null = arr
+                    .iter()
+                    .find(|s| s.get("type").and_then(serde_json::Value::as_str) != Some("null"));
+                if let Some(chosen) = first_non_null {
+                    return synthesize_schema_json_sample(
+                        chosen,
+                        defs,
+                        depth,
+                        visited,
+                        is_response,
+                    );
+                }
+                return Some(serde_json::Value::Null);
+            }
+            if let Some(enum_vals) = obj.get("enum").and_then(serde_json::Value::as_array)
+                && let Some(first) = enum_vals.first()
+            {
+                return Some(first.clone());
+            }
+
+            let ty = match obj.get("type") {
+                Some(serde_json::Value::String(s)) => s.as_str(),
+                Some(serde_json::Value::Array(arr)) => arr
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .find(|s| *s != "null")
+                    .unwrap_or("string"),
+                _ if obj.contains_key("properties") => "object",
+                _ => "object",
+            };
+
+            match ty {
+                "object" => {
+                    let mut out = serde_json::Map::new();
+                    if let Some(props) =
+                        obj.get("properties").and_then(serde_json::Value::as_object)
+                    {
+                        for (k, v) in props {
+                            if is_response
+                                && matches!(
+                                    k.as_str(),
+                                    "errmsg" | "error_msg" | "show_msg" | "extra"
+                                )
+                            {
+                                continue;
+                            }
+                            if let Some(val) =
+                                sample_response_field_value(k, v, defs, depth, visited, is_response)
+                            {
+                                out.insert(k.clone(), val);
+                            }
+                        }
+                    } else if let Some(ap) = obj.get("additionalProperties")
+                        && let Some(val) =
+                            synthesize_schema_json_sample(ap, defs, depth + 1, visited, is_response)
+                    {
+                        out.insert("key".to_owned(), val);
+                    }
+                    Some(serde_json::Value::Object(out))
+                }
+                "array" => {
+                    if let Some(items) = obj.get("items") {
+                        let item = synthesize_schema_json_sample(
+                            items,
+                            defs,
+                            depth + 1,
+                            visited,
+                            is_response,
+                        )
+                        .unwrap_or_else(|| serde_json::json!({}));
+                        Some(serde_json::Value::Array(vec![item]))
+                    } else {
+                        Some(serde_json::json!([]))
+                    }
+                }
+                "boolean" => Some(serde_json::Value::Bool(true)),
+                "integer" => Some(serde_json::json!(0)),
+                "number" => Some(serde_json::json!(1.0)),
+                "string" => Some(serde_json::Value::String("example".to_owned())),
+                "null" => Some(serde_json::Value::Null),
+                _ => Some(serde_json::json!({})),
+            }
+        }
+        _ => None,
+    }
+}
+
+fn sample_response_field_value(
+    key: &str,
+    schema: &serde_json::Value,
+    defs: Option<&serde_json::Map<String, serde_json::Value>>,
+    depth: u8,
+    visited: &mut HashSet<String>,
+    is_response: bool,
+) -> Option<serde_json::Value> {
+    if is_response {
+        let k = key.to_ascii_lowercase();
+        let schema_ty = match schema.get("type") {
+            Some(serde_json::Value::String(s)) => s.as_str(),
+            Some(serde_json::Value::Array(arr)) => arr
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .find(|s| *s != "null")
+                .unwrap_or(""),
+            _ => "",
+        };
+        if schema_ty == "integer" {
+            return Some(match k.as_str() {
+                "errno" | "error_code" | "code" | "status" => serde_json::json!(0),
+                "request_id" => serde_json::json!(1700000000123_i64),
+                "uk" | "uid" => serde_json::json!(1234567890_i64),
+                "fs_id" | "fsid" | "fid" => serde_json::json!(100200300_i64),
+                "size" | "total" => serde_json::json!(1048576_i64),
+                "used" => serde_json::json!(524288_i64),
+                "server_time" | "ctime" | "mtime" | "local_ctime" | "local_mtime" | "time" => {
+                    serde_json::json!(1700000000_i64)
+                }
+                "isdir" => serde_json::json!(0),
+                "count" | "has_more" => serde_json::json!(1),
+                _ => serde_json::json!(0),
+            });
+        }
+        if schema_ty == "string" {
+            return Some(serde_json::Value::String(match k.as_str() {
+                "path" | "server_path" => "/My Docs/report.pdf".to_owned(),
+                "server_filename" | "filename" | "name" => "report.pdf".to_owned(),
+                "md5" => "d41d8cd98f00b204e9800998ecf8427e".to_owned(),
+                "request_id" => "1700000000123".to_owned(),
+                "bdstoken" => "EXAMPLE_BDSTOKEN".to_owned(),
+                "uploadid" => "UPLOAD_ID_123".to_owned(),
+                "cursor" => "cursor_abc123".to_owned(),
+                "msg" | "message" => "ok".to_owned(),
+                "dlink" => "https://d.pcs.baidu.com/file/example".to_owned(),
+                _ if k.contains("url") => "https://pan.baidu.com/s/1abc".to_owned(),
+                _ => "example".to_owned(),
+            }));
+        }
+        let is_untyped_value = schema_ty.is_empty()
+            && schema.get("properties").is_none()
+            && schema.get("$ref").is_none()
+            && schema.get("anyOf").is_none()
+            && schema.get("oneOf").is_none()
+            && schema.get("allOf").is_none();
+        if is_untyped_value {
+            match k.as_str() {
+                "request_id" => return Some(serde_json::json!(1700000000123_i64)),
+                "block_list" => {
+                    return Some(serde_json::json!(["d41d8cd98f00b204e9800998ecf8427e"]));
+                }
+                "errno" | "error_code" | "code" | "status" => return Some(serde_json::json!(0)),
+                "fs_id" | "fsid" | "fid" => return Some(serde_json::json!(100200300_i64)),
+                "uk" | "uid" => return Some(serde_json::json!(1234567890_i64)),
+                "md5" => {
+                    return Some(serde_json::Value::String(
+                        "d41d8cd98f00b204e9800998ecf8427e".to_owned(),
+                    ));
+                }
+                "path" | "server_path" => {
+                    return Some(serde_json::Value::String("/My Docs/report.pdf".to_owned()));
+                }
+                "dlink" => {
+                    return Some(serde_json::Value::String(
+                        "https://pan.baidu.com/s/1abc".to_owned(),
+                    ));
+                }
+                _ if k.contains("url") => {
+                    return Some(serde_json::Value::String(
+                        "https://pan.baidu.com/s/1abc".to_owned(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    synthesize_schema_json_sample(schema, defs, depth + 1, visited, is_response)
 }
 
 fn resolve_template_example(
@@ -2116,7 +2747,7 @@ fn synthesize_responses(schema: Option<&serde_json::Value>) -> Vec<ResponseCodeD
 
 #[allow(clippy::too_many_arguments)]
 fn synthesize_rust_snippet(
-    mod_short: &str,
+    mod_path: &str,
     struct_name: &str,
     fields: &BTreeMap<String, FieldInfo>,
     params: &[ParamSpec],
@@ -2124,6 +2755,7 @@ fn synthesize_rust_snippet(
     is_unit_struct: bool,
     response_schema: Option<&serde_json::Value>,
     consts: &DiscoveredConstants,
+    index: &CrateIndex,
 ) -> String {
     let is_binary = response_schema
         .and_then(|s| s.get("title"))
@@ -2135,35 +2767,80 @@ fn synthesize_rust_snippet(
         "client.execute"
     };
 
+    let req_fields: Vec<&FieldInfo> = fields.values().filter(|f| !f.is_option).collect();
+    let use_default_tail = derives_default && req_fields.len() < fields.len();
+    let chosen: Vec<&FieldInfo> = if is_unit_struct || fields.is_empty() {
+        Vec::new()
+    } else if use_default_tail {
+        req_fields
+    } else {
+        fields.values().collect()
+    };
+
+    let mut imports_by_mod: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    imports_by_mod
+        .entry(mod_path.to_owned())
+        .or_default()
+        .insert(struct_name.to_owned());
+
+    for fi in &chosen {
+        for helper_ty in ["RemotePath", "HexMd5Lower"] {
+            if fi.ty_str.contains(helper_ty)
+                && let Some(st) = index.structs.get(helper_ty)
+            {
+                imports_by_mod
+                    .entry(st.module_path.clone())
+                    .or_default()
+                    .insert(helper_ty.to_owned());
+            }
+        }
+        if let Some(ref ident) = fi.inner_ident
+            && consts.enum_by_name.contains_key(ident)
+            && let Some(en) = index.enums.get(ident)
+        {
+            imports_by_mod
+                .entry(en.module_path.clone())
+                .or_default()
+                .insert(ident.clone());
+        }
+    }
+
+    let imports = imports_by_mod
+        .into_iter()
+        .map(|(path, names)| {
+            if names.len() == 1 {
+                let single = names.into_iter().next().unwrap();
+                format!("use {path}::{single};")
+            } else {
+                let list = names.into_iter().collect::<Vec<_>>().join(", ");
+                format!("use {path}::{{{list}}};")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
     if is_unit_struct {
-        return format!("let res = {call_fn}(&{mod_short}::{struct_name}).await?;");
+        return format!("{imports}\n\nlet res = {call_fn}(&{struct_name}).await?;");
     }
     if fields.is_empty() {
-        return format!("let res = {call_fn}(&{mod_short}::{struct_name} {{}}).await?;");
+        return format!("{imports}\n\nlet res = {call_fn}(&{struct_name} {{}}).await?;");
     }
     if derives_default
         && fields
             .values()
             .all(|f| f.is_option || f.is_vec || f.ty_str.contains("Map"))
     {
-        return format!("let res = {call_fn}(&{mod_short}::{struct_name}::default()).await?;");
+        return format!("{imports}\n\nlet res = {call_fn}(&{struct_name}::default()).await?;");
     }
-
-    let required_fields: Vec<&FieldInfo> = fields.values().filter(|f| !f.is_option).collect();
-    let use_default_tail = derives_default && required_fields.len() < fields.len();
-    let chosen: Vec<&FieldInfo> = if use_default_tail {
-        required_fields
-    } else {
-        fields.values().collect()
-    };
-
     if chosen.is_empty() && derives_default {
-        return format!("let res = {call_fn}(&{mod_short}::{struct_name}::default()).await?;");
+        return format!("{imports}\n\nlet res = {call_fn}(&{struct_name}::default()).await?;");
     }
 
-    let mut lines = vec![format!(
-        "let res = {call_fn}(&{mod_short}::{struct_name} {{"
-    )];
+    let mut lines = vec![
+        imports,
+        String::new(),
+        format!("let res = {call_fn}(&{struct_name} {{"),
+    ];
     for fi in chosen {
         let val = sample_rust_value(fi, params, consts);
         lines.push(format!("    {}: {val},", fi.name));
@@ -2179,7 +2856,27 @@ fn sample_rust_value(fi: &FieldInfo, params: &[ParamSpec], consts: &DiscoveredCo
     if fi.is_option {
         return "None".to_owned();
     }
+    let matching_param = params
+        .iter()
+        .find(|p| p.name == fi.name && !p.example.is_empty());
     if fi.is_vec {
+        if fi.ty_str.contains("RemotePath") {
+            return "vec![RemotePath::new(\"/My Docs/report.pdf\")?]".to_owned();
+        }
+        if fi.ty_str.contains("HexMd5Lower") {
+            return "vec![HexMd5Lower::new(\"d41d8cd98f00b204e9800998ecf8427e\")?]".to_owned();
+        }
+        if let Some(ref ident) = fi.inner_ident
+            && is_int_type_str(ident)
+        {
+            return "vec![100200300]".to_owned();
+        }
+        if fi.inner_ident.as_deref() == Some("String") {
+            return "vec![\"item_1\".into()]".to_owned();
+        }
+        if fi.inner_ident.as_deref() == Some("u8") {
+            return "b\"example\".to_vec()".to_owned();
+        }
         return "vec![]".to_owned();
     }
     let ty = fi.ty_str.as_str();
@@ -2190,9 +2887,8 @@ fn sample_rust_value(fi: &FieldInfo, params: &[ParamSpec], consts: &DiscoveredCo
         return "serde_json::json!({})".to_owned();
     }
     if ty.contains("RemotePath") {
-        let ex = params
-            .iter()
-            .find(|p| p.name == fi.name && p.example.starts_with('/'))
+        let ex = matching_param
+            .filter(|p| p.example.starts_with('/'))
             .map(|p| p.example.as_str())
             .unwrap_or("/My Docs/report.pdf");
         return format!("RemotePath::new(\"{ex}\")?");
@@ -2201,21 +2897,20 @@ fn sample_rust_value(fi: &FieldInfo, params: &[ParamSpec], consts: &DiscoveredCo
         return "HexMd5Lower::new(\"d41d8cd98f00b204e9800998ecf8427e\")?".to_owned();
     }
     if ty == "bool" {
-        return "false".to_owned();
+        return matching_param
+            .map(|p| matches!(p.example.as_str(), "true" | "1"))
+            .unwrap_or(false)
+            .to_string();
     }
-    if matches!(
-        ty,
-        "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize"
-    ) {
-        let ex = params
-            .iter()
-            .find(|p| p.name == fi.name && p.example.parse::<i64>().is_ok())
+    if is_int_type_str(ty) {
+        let ex = matching_param
+            .filter(|p| p.example.parse::<i64>().is_ok())
             .map(|p| p.example.as_str())
-            .unwrap_or("0");
+            .unwrap_or_else(|| semantic_int_example(&fi.name.to_ascii_lowercase()));
         return ex.to_owned();
     }
     if matches!(ty, "f32" | "f64") {
-        return "0.0".to_owned();
+        return "1.0".to_owned();
     }
     if let Some(ref ident) = fi.inner_ident
         && let Some(variants) = consts.enum_by_name.get(ident)
@@ -2231,13 +2926,9 @@ fn sample_rust_value(fi: &FieldInfo, params: &[ParamSpec], consts: &DiscoveredCo
             .doc_example
             .as_deref()
             .filter(|s| !s.is_empty() && !s.contains('\n'))
-            .or_else(|| {
-                params
-                    .iter()
-                    .find(|p| p.name == fi.name && !p.example.is_empty())
-                    .map(|p| p.example.as_str())
-            })
-            .unwrap_or("");
+            .or_else(|| matching_param.map(|p| p.example.as_str()))
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| semantic_string_example(&fi.name.to_ascii_lowercase(), &fi.name));
         let escaped = ex.replace('\\', "\\\\").replace('"', "\\\"");
         return format!("\"{escaped}\".into()");
     }

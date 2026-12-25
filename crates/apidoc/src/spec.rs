@@ -51,6 +51,10 @@ pub struct ProtocolSpec {
     pub ref_aliases: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub var_aliases: BTreeMap<String, String>,
+    #[serde(default)]
+    pub show_typed_status: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored_vars: Vec<String>,
     pub profiles: Vec<ProfileSpec>,
     pub tokens: Vec<TokenSpec>,
     pub constants: Vec<ConstSpec>,
@@ -283,6 +287,8 @@ pub struct EndpointSpec {
     pub params: Vec<ParamSpec>,
     pub response_fields: Vec<String>,
     pub response_schema: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_example: Option<serde_json::Value>,
     pub wire_example: Option<WireExample>,
     pub rust_snippet: Option<String>,
 }

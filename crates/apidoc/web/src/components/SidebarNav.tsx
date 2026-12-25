@@ -12,9 +12,10 @@ import {
   Layers,
   Link2,
   Lock,
+  Rocket,
 } from "lucide-react";
-import type { CategoryGroup, ParsedRoute } from "@/types/spec";
-import type { IndexedSpec } from "@/lib/spec";
+import type { CategoryGroup, EndpointSpec, ParsedRoute } from "@/types/spec";
+import { getDisplayPath, getResourcePrefix, type IndexedSpec } from "@/lib/spec";
 import { cn } from "@/lib/utils";
 
 function methodDotColor(method: string): string {
@@ -25,15 +26,50 @@ function methodDotColor(method: string): string {
   return "bg-zinc-400";
 }
 
+function EndpointTreeRow({
+  ep,
+  active,
+  onNavigate,
+}: {
+  ep: EndpointSpec;
+  active: boolean;
+  onNavigate: () => void;
+}) {
+  return (
+    <a
+      href={`#endpoint/${encodeURIComponent(ep.id)}`}
+      data-nav-active={active ? "true" : undefined}
+      onClick={onNavigate}
+      title={`${ep.method} ${getDisplayPath(ep)}`}
+      className={cn(
+        "flex items-center gap-2 rounded-md px-2 py-1 text-[12.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        active
+          ? "bg-accent font-medium text-foreground"
+          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+      )}
+    >
+      <span
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          methodDotColor(ep.method)
+        )}
+      />
+      <span className="truncate">{ep.status === "typed" ? ep.name : getDisplayPath(ep)}</span>
+    </a>
+  );
+}
+
 function CategoryTreeItem({
   cat,
   route,
   activeCatSlug,
+  showTypedStatus,
   onNavigate,
 }: {
   cat: CategoryGroup;
   route: ParsedRoute;
   activeCatSlug: string;
+  showTypedStatus: boolean;
   onNavigate: () => void;
 }) {
   const isCatActive = route.kind === "category" && route.arg === cat.slug;
@@ -50,6 +86,20 @@ function CategoryTreeItem({
       ? cat.endpoints.find((e) => e.id === route.arg && e.status !== "typed")
       : undefined;
   const hasTree = typedEndpoints.length > 0 || Boolean(activeCatalogEp);
+
+  // Group large categories (>15 endpoints) by resource path prefix
+  const shouldGroup = typedEndpoints.length > 15;
+  const prefixGroups = shouldGroup
+    ? Array.from(
+        typedEndpoints.reduce((map, ep) => {
+          const prefix = getResourcePrefix(ep);
+          const list = map.get(prefix) ?? [];
+          list.push(ep);
+          map.set(prefix, list);
+          return map;
+        }, new Map<string, EndpointSpec[]>())
+      ).sort((a, b) => a[0].localeCompare(b[0]))
+    : [];
 
   return (
     <div>
@@ -88,19 +138,23 @@ function CategoryTreeItem({
             isCatActive || (isContainingActive && !hasTree) ? "true" : undefined
           }
           onClick={onNavigate}
-          title={`${cat.fullLabel} (${cat.typedCount} typed / ${cat.endpoints.length} total)`}
+          title={
+            showTypedStatus
+              ? `${cat.fullLabel} (${cat.typedCount} typed / ${cat.endpoints.length} total)`
+              : `${cat.fullLabel} (${cat.endpoints.length} endpoints)`
+          }
           className="flex min-w-0 flex-1 items-center justify-between gap-2 py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <span className="truncate">{cat.shortLabel}</span>
           <span
             className={cn(
               "shrink-0 font-mono text-[11px] tabular-nums",
-              cat.typedCount > 0
+              showTypedStatus && cat.typedCount > 0
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-muted-foreground/70"
             )}
           >
-            {cat.typedCount > 0
+            {showTypedStatus && cat.typedCount > 0
               ? `${cat.typedCount}/${cat.endpoints.length}`
               : cat.endpoints.length}
           </span>
@@ -109,48 +163,38 @@ function CategoryTreeItem({
 
       {hasTree && expanded ? (
         <div className="ml-3.5 mt-0.5 space-y-0.5 border-l border-border pl-2.5 pb-1">
-          {typedEndpoints.map((ep) => {
-            const active = route.kind === "endpoint" && route.arg === ep.id;
-            return (
-              <a
-                key={ep.id}
-                href={`#endpoint/${encodeURIComponent(ep.id)}`}
-                data-nav-active={active ? "true" : undefined}
-                onClick={onNavigate}
-                title={`${ep.method} ${ep.path}`}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1 text-[12.5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                  active
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                )}
-              >
-                <span
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    methodDotColor(ep.method)
-                  )}
+          {shouldGroup
+            ? prefixGroups.map(([prefix, list]) => (
+                <div key={prefix} className="pt-1 first:pt-0">
+                  <div className="px-2 pb-0.5 font-mono text-[10.5px] font-medium text-muted-foreground/75 truncate">
+                    {prefix}
+                  </div>
+                  <div className="space-y-0.5">
+                    {list.map((ep) => (
+                      <EndpointTreeRow
+                        key={ep.id}
+                        ep={ep}
+                        active={route.kind === "endpoint" && route.arg === ep.id}
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))
+            : typedEndpoints.map((ep) => (
+                <EndpointTreeRow
+                  key={ep.id}
+                  ep={ep}
+                  active={route.kind === "endpoint" && route.arg === ep.id}
+                  onNavigate={onNavigate}
                 />
-                <span className="truncate">{ep.name}</span>
-              </a>
-            );
-          })}
+              ))}
           {activeCatalogEp ? (
-            <a
-              href={`#endpoint/${encodeURIComponent(activeCatalogEp.id)}`}
-              data-nav-active="true"
-              onClick={onNavigate}
-              title={`${activeCatalogEp.method} ${activeCatalogEp.path}`}
-              className="flex items-center gap-2 rounded-md bg-accent px-2 py-1 font-mono text-[12px] font-medium text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full",
-                  methodDotColor(activeCatalogEp.method)
-                )}
-              />
-              <span className="truncate">{activeCatalogEp.path}</span>
-            </a>
+            <EndpointTreeRow
+              ep={activeCatalogEp}
+              active
+              onNavigate={onNavigate}
+            />
           ) : null}
           {cat.endpoints.length > typedEndpoints.length ? (
             <a
@@ -211,8 +255,63 @@ export function SidebarNav({
     });
   };
 
-  const specLinks = [
+  const renderLinks = (
+    items: readonly {
+      kind: string;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      count: number | null;
+    }[]
+  ) => (
+    <div className="space-y-0.5">
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = route.kind === item.kind;
+        return (
+          <a
+            key={item.kind}
+            href={`#${item.kind}`}
+            onClick={onNavigate}
+            className={cn(
+              "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+              active
+                ? "bg-accent font-medium text-foreground"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Icon className="size-3.5 shrink-0 opacity-75" />
+              <span className="truncate">{item.label}</span>
+            </span>
+            {item.count !== null ? (
+              <span className="font-mono text-[11px] text-muted-foreground/80 tabular-nums">
+                {item.count}
+              </span>
+            ) : null}
+          </a>
+        );
+      })}
+    </div>
+  );
+
+  const startLinks = [
     { kind: "overview", label: "Overview", icon: BookOpen, count: null },
+    { kind: "quickstart", label: "Quickstart", icon: Rocket, count: null },
+    {
+      kind: "workflows",
+      label: "Workflows",
+      icon: GitBranch,
+      count: db.spec.workflows.length,
+    },
+  ] as const;
+
+  const protocolLinks = [
+    {
+      kind: "tokens",
+      label: "Tokens & Auth",
+      icon: KeyRound,
+      count: db.spec.tokens.length,
+    },
     {
       kind: "profiles",
       label: "Transport Profiles",
@@ -220,32 +319,19 @@ export function SidebarNav({
       count: db.spec.profiles.length,
     },
     {
-      kind: "tokens",
-      label: "Tokens & Auth",
-      icon: KeyRound,
-      count: db.spec.tokens.length,
+      kind: "algorithms",
+      label: window.APIDOC_CALCULATOR ? "Crypto & Calculator" : "Algorithms",
+      icon: Lock,
+      count: db.spec.algorithms.length,
     },
-    ...(db.sharedVars.length
-      ? [
-          {
-            kind: "variables",
-            label: "Shared Variables",
-            icon: Link2,
-            count: db.sharedVars.filter((v) => v.hasFlow).length,
-          },
-        ]
-      : []),
+  ] as const;
+
+  const referenceLinks = [
     {
       kind: "constants",
       label: "Constants & Enums",
       icon: Hash,
       count: db.spec.constants.length,
-    },
-    {
-      kind: "encodings",
-      label: "Wire Encodings",
-      icon: Code2,
-      count: db.spec.encodings.length,
     },
     ...(db.spec.schemas?.length
       ? [
@@ -258,59 +344,42 @@ export function SidebarNav({
         ]
       : []),
     {
-      kind: "algorithms",
-      label: window.APIDOC_CALCULATOR ? "Crypto & Calculator" : "Algorithms",
-      icon: Lock,
-      count: db.spec.algorithms.length,
+      kind: "encodings",
+      label: "Wire Encodings",
+      icon: Code2,
+      count: db.spec.encodings.length,
     },
-    {
-      kind: "workflows",
-      label: "Workflows",
-      icon: GitBranch,
-      count: db.spec.workflows.length,
-    },
+    ...(db.sharedVars.length
+      ? [
+          {
+            kind: "variables",
+            label: "Shared Variables",
+            icon: Link2,
+            count: db.sharedVars.filter((v) => v.hasFlow).length,
+          },
+        ]
+      : []),
   ] as const;
 
   return (
     <nav ref={navRef} className="flex flex-col gap-5 p-3 pb-10" aria-label="Documentation">
       <div>
         <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-          Specification
+          Start Here
         </div>
-        <div className="space-y-0.5">
-          {specLinks.map((item) => {
-            const Icon = item.icon;
-            const active = route.kind === item.kind;
-            return (
-              <a
-                key={item.kind}
-                href={`#${item.kind}`}
-                onClick={onNavigate}
-                className={cn(
-                  "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
-                  active
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Icon className="size-3.5 shrink-0 opacity-75" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.count !== null ? (
-                  <span className="font-mono text-[11px] text-muted-foreground/80 tabular-nums">
-                    {item.count}
-                  </span>
-                ) : null}
-              </a>
-            );
-          })}
-        </div>
+        {renderLinks(startLinks)}
       </div>
 
       <div>
         <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-          Core APIs
+          Protocol
+        </div>
+        {renderLinks(protocolLinks)}
+      </div>
+
+      <div>
+        <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+          Endpoints
         </div>
         <div className="space-y-0.5">
           <a
@@ -331,24 +400,26 @@ export function SidebarNav({
               {db.spec.endpoints.length}
             </span>
           </a>
-          <a
-            href="#typed"
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
-              route.kind === "typed"
-                ? "bg-accent font-medium text-foreground"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-            )}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="truncate">Typed in Rust</span>
-            </span>
-            <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {db.typedCount}
-            </span>
-          </a>
+          {db.showTypedStatus ? (
+            <a
+              href="#typed"
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                route.kind === "typed"
+                  ? "bg-accent font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="truncate">Typed in Rust</span>
+              </span>
+              <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {db.typedCount}
+              </span>
+            </a>
+          ) : null}
 
           <div className="pt-1.5 space-y-0.5">
             {coreCats.map((cat) => (
@@ -357,6 +428,7 @@ export function SidebarNav({
                 cat={cat}
                 route={route}
                 activeCatSlug={activeCatSlug}
+                showTypedStatus={db.showTypedStatus}
                 onNavigate={onNavigate}
               />
             ))}
@@ -388,6 +460,7 @@ export function SidebarNav({
                   cat={cat}
                   route={route}
                   activeCatSlug={activeCatSlug}
+                  showTypedStatus={db.showTypedStatus}
                   onNavigate={onNavigate}
                 />
               ))}
@@ -395,6 +468,13 @@ export function SidebarNav({
           ) : null}
         </div>
       ) : null}
+
+      <div>
+        <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+          Reference
+        </div>
+        {renderLinks(referenceLinks)}
+      </div>
     </nav>
   );
 }
