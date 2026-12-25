@@ -88,7 +88,7 @@ export function CommandPalette({
 
     for (const c of db.categories) {
       const hay = normalizeSearchText(
-        `${c.num} ${c.fullLabel} ${c.shortLabel} ${c.slug} category`
+        `${c.num} ${c.fullLabel} ${c.shortLabel} ${c.slug} ${c.description} category`
       );
       if (matchesAllTokens(hay, toks)) {
         const exact =

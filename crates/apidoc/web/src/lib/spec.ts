@@ -191,6 +191,9 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
   const catMetaMap = new Map(
     (spec.category_meta || []).map((m) => [String(m.match_key), m])
   );
+  const hasExplicitGroups = (spec.category_meta || []).some((m) =>
+    Boolean(m.group)
+  );
   const catByRaw = new Map<string, CategoryGroup>();
 
   for (const ep of spec.endpoints) {
@@ -201,10 +204,7 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
       const meta =
         (match && catMetaMap.get(match[1])) ||
         catMetaMap.get(ep.category) ||
-        catMetaMap.get(cleanFull) || {
-          short_label: cleanFull,
-          group: catMetaMap.size ? "extra" : "core",
-        };
+        catMetaMap.get(cleanFull);
       const slug = match
         ? `cat-${num}`
         : `cat-${cleanFull.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
@@ -214,8 +214,9 @@ export function buildIndex(spec: ProtocolSpec): IndexedSpec {
         raw: ep.category,
         name: cleanFull,
         fullLabel: match ? `${num}. ${cleanFull}` : cleanFull,
-        shortLabel: meta.short_label,
-        group: meta.group,
+        shortLabel: meta?.short_label || cleanFull,
+        group: meta?.group || (hasExplicitGroups ? "extra" : "core"),
+        description: meta?.description || "",
         endpoints: [],
         typedCount: 0,
       });

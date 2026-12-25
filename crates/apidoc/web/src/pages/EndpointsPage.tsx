@@ -19,11 +19,12 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/radix";
-import { HighlightText, InlineMd, RefHover } from "@/components/RichText";
+import { BlockMd, HighlightText, InlineMd, RefHover } from "@/components/RichText";
 
 export function EndpointsPage({
   db,
   title,
+  description,
   sourceList,
   scopeKey,
   showCategoryCol,
@@ -32,6 +33,7 @@ export function EndpointsPage({
 }: {
   db: IndexedSpec;
   title: string;
+  description?: string;
   sourceList: EndpointSpec[];
   scopeKey: string;
   showCategoryCol: boolean;
@@ -94,7 +96,7 @@ export function EndpointsPage({
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-16">
-      <div className="space-y-1">
+      <div className="space-y-1.5 border-b border-border pb-4">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <a href="#overview" className="hover:text-foreground">
             Overview
@@ -114,6 +116,11 @@ export function EndpointsPage({
               : `${sourceList.length} endpoint${sourceList.length === 1 ? "" : "s"}`}
           </span>
         </div>
+        {description ? (
+          <div className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            <BlockMd db={db} text={description} />
+          </div>
+        ) : null}
       </div>
 
       {/* Filter toolbar */}

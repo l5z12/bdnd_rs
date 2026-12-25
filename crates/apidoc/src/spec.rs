@@ -13,6 +13,9 @@ pub struct CategoryMeta {
     pub short_label: String,
     /// Logical sidebar group (`"core"` or `"extra"`).
     pub group: String,
+    /// Optional category description (auto-populated from module `//!` doc comments when omitted).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 impl CategoryMeta {
@@ -21,6 +24,7 @@ impl CategoryMeta {
             match_key: match_key.into(),
             short_label: short_label.into(),
             group: "core".to_owned(),
+            description: String::new(),
         }
     }
 
@@ -29,6 +33,7 @@ impl CategoryMeta {
             match_key: match_key.into(),
             short_label: short_label.into(),
             group: "extra".to_owned(),
+            description: String::new(),
         }
     }
 }

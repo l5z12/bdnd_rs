@@ -71516,54 +71516,71 @@
   ],
   "tags": [
     {
+      "description": "Authentication, Passport QR login, `STOKEN` exchange, and post-login session bootstrap.",
       "name": "1. Authentication, Session & Anti-Abuse"
     },
     {
+      "description": "Video/audio streaming, media metadata, and VideoWall management endpoints.",
       "name": "10. Video, Audio, Streaming & Subtitles"
     },
     {
+      "description": "AI search, query intent, OCR, screenshot cleanup (`/aipic/online/screenclear/*`), AIGC image editing, document conversion (`/api/img2doc/*`), and enterprise AI image metadata endpoints.",
       "name": "11. AI Features (Photo, Search, OCR, Notes, Translation, Docs)"
     },
     {
+      "description": "Knowledge base and enterprise wiki endpoints (`/knowledge/*`, `/mid_enterprise_v2/api/knowledge/*`, `/klgbase/path_wiki/wiki/*`).",
       "name": "12. Knowledge Base & Wiki"
     },
     {
+      "description": "Enterprise Netdisk (`mid_enterprise_v2`, ACP permissions, and APAAS transcoding) endpoints.",
       "name": "13. Enterprise Netdisk (`mid_enterprise_v2` / `entmain` / ACP)"
     },
     {
+      "description": "OSTP multi-user shared space endpoints (`/api/ostp/*`, `/ostp/sharedspace/*`, `/mid_mucw/*`).",
       "name": "14. OSTP / Multi-User Shared Spaces (`mid_mucw`)"
     },
     {
+      "description": "DSS push, device registration, remote commands, browser invoker (`/api/invoker/*`), and push channel SDK (`/rest/2.0/channel*` on `channel.api.duapp.com`) endpoints.",
       "name": "15. DSS Push, Remote Commands & Browser Invoker"
     },
     {
+      "description": "Promotional activities, channel banners, unread notification counters, coins/check-in, reward center, recommendation suggestions, and template endpoints.",
       "name": "16. Activities, Coins, Notifications & Recommendations"
     },
     {
+      "description": "Client configuration, multi-device checks, XPAN IoT/FX, P2P FGID/IPv6 signaling, HTTPDNS, risk reporting, and telemetry endpoints.",
       "name": "17. Config, Updates, P2P Signaling, Risk & Telemetry"
     },
     {
+      "description": "Acceleration tickets, membership queries, privilege checks, and video overspeed APIs.",
       "name": "2. Acceleration Tickets, Membership & Privileges"
     },
     {
+      "description": "Account settings, sidebar sliders, service agreements, device feature switches, SafeBox (`/sbox/*`), traffic flow quota, enterprise quota, certification/onboarding (`/api/certuser/*`), AI collection (`/api/jiancang/*`), friend/group pan-codes (`/api/mg/pcode/*`), and user profile endpoints.",
       "name": "3. Account, Quota, Settings & Certification"
     },
     {
+      "description": "PCS download URL location (`locatedownload` v4.0) with optional transit encryption metadata.\n\nUpload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` → `partcommit` → `create?a=commit`).\n\nUse [`crate::crypto::compute_upload_chunk_size`], [`crate::crypto::compute_slice_md5`], and [`crate::crypto::compute_part_crc32`] to prepare chunk hashes for uploads.",
       "name": "4. PCS Upload & Download Transfer"
     },
     {
+      "description": "Personal file system, incremental sync (`filediff`), search, metadata, quota, and batch ops. Recent-activity history (`/recent/*`) and duplicate/junk file cleaner (`/api/garbage*`) APIs. Recycle bin endpoints (`/api/recycle/*`).",
       "name": "5. Personal File System, Search, Recycle Bin & Archives"
     },
     {
+      "description": "Sync engine, auto-backup center, differential check, and personal/enterprise workspace revision endpoints.",
       "name": "6. Sync Engine, Auto-Backup & Workspace Revisions"
     },
     {
+      "description": "Sharing, passcode verification, share-to-drive transfer, and async task polling.",
       "name": "7. Sharing & Shared Directories"
     },
     {
+      "description": "IM / Mbox messaging, friends, groups, auto-reply console, shared-transfer info, transfer cards, AI knowledge notifications, and message media streaming endpoints.",
       "name": "8. IM, Friends, Groups & Transfer Cards"
     },
     {
+      "description": "Offline download (`cloud_dl`) endpoints on `/rest/2.0/services/cloud_dl`.",
       "name": "9. Offline Download (Cloud DL)"
     }
   ]

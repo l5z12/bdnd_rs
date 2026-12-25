@@ -179,6 +179,7 @@ export function App({ spec }: { spec: ProtocolSpec }) {
       <EndpointsPage
         db={db}
         title="All Endpoints"
+        description="Browse and filter every documented HTTP endpoint across all transport profiles and categories."
         sourceList={db.spec.endpoints}
         scopeKey="all"
         showCategoryCol
@@ -192,6 +193,7 @@ export function App({ spec }: { spec: ProtocolSpec }) {
         <EndpointsPage
           db={db}
           title="All Endpoints"
+          description="Browse and filter every documented HTTP endpoint across all transport profiles and categories."
           sourceList={db.spec.endpoints}
           scopeKey="all"
           showCategoryCol
@@ -204,6 +206,7 @@ export function App({ spec }: { spec: ProtocolSpec }) {
         <EndpointsPage
           db={db}
           title={`Typed in Rust (${db.crateLabel})`}
+          description={`Endpoints with strongly typed request and response structs in \`${db.crateLabel}\`.`}
           sourceList={db.spec.endpoints.filter((e) => e.status === "typed")}
           scopeKey="typed"
           showCategoryCol
@@ -218,6 +221,7 @@ export function App({ spec }: { spec: ProtocolSpec }) {
       <EndpointsPage
         db={db}
         title={cat.fullLabel}
+        description={cat.description}
         sourceList={cat.endpoints}
         scopeKey={`cat:${cat.slug}`}
         showCategoryCol={false}

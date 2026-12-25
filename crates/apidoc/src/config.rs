@@ -82,7 +82,7 @@ impl ApidocConfig {
         }
         let mut section = Section::Root;
         let mut cur_artifact: Option<(String, String)> = None;
-        let mut cur_cat_meta: Option<(String, String, String)> = None;
+        let mut cur_cat_meta: Option<(String, String, String, String)> = None;
 
         let flush_artifact = |slot: &mut Option<(String, String)>, out: &mut Vec<ArtifactHash>| {
             if let Some((name, sha256)) = slot.take()
@@ -91,9 +91,9 @@ impl ApidocConfig {
                 out.push(ArtifactHash::new(name, sha256));
             }
         };
-        let flush_cat_meta = |slot: &mut Option<(String, String, String)>,
+        let flush_cat_meta = |slot: &mut Option<(String, String, String, String)>,
                               out: &mut Vec<CategoryMeta>| {
-            if let Some((match_key, short_label, group)) = slot.take()
+            if let Some((match_key, short_label, group, description)) = slot.take()
                 && !match_key.is_empty()
             {
                 out.push(CategoryMeta {
@@ -104,6 +104,7 @@ impl ApidocConfig {
                     } else {
                         group
                     },
+                    description,
                 });
             }
         };
@@ -123,7 +124,12 @@ impl ApidocConfig {
                         Section::Artifact
                     }
                     "category_meta" | "categories" => {
-                        cur_cat_meta = Some((String::new(), String::new(), "core".to_owned()));
+                        cur_cat_meta = Some((
+                            String::new(),
+                            String::new(),
+                            "core".to_owned(),
+                            String::new(),
+                        ));
                         Section::CategoryMeta
                     }
                     other => {
@@ -218,13 +224,18 @@ impl ApidocConfig {
                     }
                 }
                 Section::CategoryMeta => {
-                    if let Some((ref mut match_key, ref mut short_label, ref mut group)) =
-                        cur_cat_meta
+                    if let Some((
+                        ref mut match_key,
+                        ref mut short_label,
+                        ref mut group,
+                        ref mut description,
+                    )) = cur_cat_meta
                     {
                         match key.as_str() {
                             "match_key" | "key" => *match_key = val,
                             "short_label" | "label" => *short_label = val,
                             "group" => *group = val,
+                            "description" | "desc" => *description = val,
                             _ => {}
                         }
                     }
@@ -425,6 +436,7 @@ sha256 = "deadbeef"
 match_key = "1"
 short_label = "Auth & Session"
 group = "core"
+description = "Login and session bootstrap."
 
 [var_aliases]
 fs_id = "fsid"
@@ -436,6 +448,10 @@ fs_id = "fsid"
         assert_eq!(cfg.artifacts.len(), 1);
         assert_eq!(cfg.artifacts[0].sha256, "deadbeef");
         assert_eq!(cfg.category_meta.len(), 1);
+        assert_eq!(
+            cfg.category_meta[0].description,
+            "Login and session bootstrap."
+        );
         assert_eq!(
             cfg.var_aliases.get("content-md5").map(String::as_str),
             Some("md5")
