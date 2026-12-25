@@ -56,6 +56,20 @@ cargo run -p bdnd-core --example wire_inspection
 cargo run -p bdnd-core --example upload_plan
 ```
 
+## Fetching Official Client Artifacts
+
+The official release manifest at `https://pan.baidu.com/disk/cmsdata?do=client` lists Windows installer URLs on `issuepcdn.baidupcs.com`, which `302`-redirect to port-`19001` `*.antpcdn.com` PCDN nodes that often stall or fail TLS handshakes. Replace `issuepcdn.baidupcs.com` with `issuecdn.baidupcs.com` (same path) to download directly over standard HTTPS:
+
+```sh
+# BaiduNetdisk_8.11.2.101_x64.exe (SHA-256: 99d79584140bd3a4944d3506e3a7a87ddd7d206887e5569a1b0cf94e7c9fab91)
+curl -fSL --retry 3 -o BaiduNetdisk_8.11.2.101_x64.exe \
+  "https://issuecdn.baidupcs.com/issue/netdisk/yunguanjia/x64/BaiduNetdisk_8.11.2.101_x64.exe"
+
+# Unpack statically without executing the installer
+7z x -y -o extracted BaiduNetdisk_8.11.2.101_x64.exe
+7z x -y -o app_stable 'extracted/$PLUGINSDIR/app_stable.7z'
+```
+
 ## License
 
 - `crates/apidoc` is licensed under the Mozilla Public License 2.0 (`MPL-2.0`); see [crates/apidoc/LICENSE](crates/apidoc/LICENSE).
