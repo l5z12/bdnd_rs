@@ -136,3 +136,71 @@ fn test_cli_completions_powershell() {
     assert!(out.status.success());
     assert!(!out.stdout.is_empty());
 }
+
+#[test]
+fn test_cli_init_non_interactive_with_device_fields_json() {
+    let tmp_dir = std::env::temp_dir().join(format!("bdnd-cli-init-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let cfg_path = tmp_dir.join("config.toml");
+    let sess_path = tmp_dir.join("session.json");
+
+    let help_out = bdnd_bin().args(["init", "--help"]).output().unwrap();
+    assert!(help_out.status.success());
+
+    let out = bdnd_bin()
+        .args([
+            "--config",
+            cfg_path.to_str().unwrap(),
+            "--session",
+            sess_path.to_str().unwrap(),
+            "--platform",
+            "mac",
+            "--eck",
+            "1",
+            "init",
+            "--non-interactive",
+            "--os-ver",
+            "14.6.1",
+            "--pc-code",
+            "A1B2C3D4E5F6478990123456789ABCDE",
+            "--mac",
+            "AABBCCDDEEFF",
+            "--json",
+        ])
+        .output()
+        .expect("run bdnd init");
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let val: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid json");
+    let devuid = val["devuid"].as_str().unwrap();
+    assert!(devuid.starts_with("BDIMXV2-O_"));
+    assert!(devuid.contains("-M_AABBCCDDEEFF-"));
+    assert!(
+        val["user_agent"]
+            .as_str()
+            .unwrap()
+            .contains("PC-Mac;14.6.1")
+    );
+
+    let show_out = bdnd_bin()
+        .args([
+            "--config",
+            cfg_path.to_str().unwrap(),
+            "config",
+            "show",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    assert!(show_out.status.success());
+    let show: serde_json::Value = serde_json::from_slice(&show_out.stdout).unwrap();
+    assert_eq!(show["config"]["platform"], "mac");
+    assert_eq!(show["config"]["os_ver"], "14.6.1");
+    assert_eq!(show["config"]["devuid"], devuid);
+    assert_eq!(show["config"]["eck"], 1);
+}

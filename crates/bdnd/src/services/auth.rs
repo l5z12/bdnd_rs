@@ -119,14 +119,40 @@ impl QrLoginSession {
             if cancel.is_some_and(CancelToken::is_cancelled) {
                 return Err(Error::Cancelled);
             }
-            if Instant::now() >= deadline {
+            let now = Instant::now();
+            if now >= deadline {
                 return Err(Error::QrExpired);
             }
-            let st = self.poll_once().await?;
+            let remaining = deadline - now;
+
+            let st = if let Some(tok) = cancel {
+                tokio::select! {
+                    biased;
+                    _ = tok.cancelled() => return Err(Error::Cancelled),
+                    _ = tokio::time::sleep(remaining) => return Err(Error::QrExpired),
+                    res = self.poll_once() => res?,
+                }
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = tokio::time::sleep(remaining) => return Err(Error::QrExpired),
+                    res = self.poll_once() => res?,
+                }
+            };
+
             on_status(&st);
             match st {
                 QrPollStatus::Confirmed { ticket } => {
-                    let login = self.bdnd.execute(&BdussLogin { bduss: ticket }).await?;
+                    let req = BdussLogin { bduss: ticket };
+                    let login = if let Some(tok) = cancel {
+                        tokio::select! {
+                            biased;
+                            _ = tok.cancelled() => return Err(Error::Cancelled),
+                            res = self.bdnd.execute(&req) => res?,
+                        }
+                    } else {
+                        self.bdnd.execute(&req).await?
+                    };
                     check_errno(
                         "/v2/api/bdusslogin",
                         login.errno.unwrap_or(0),
@@ -139,12 +165,31 @@ impl QrLoginSession {
                         uid: login.uid,
                         username: login.username,
                     };
-                    return self.bdnd.auth().login_with_passport(&creds).await;
+                    let auth_svc = self.bdnd.auth();
+                    return if let Some(tok) = cancel {
+                        tokio::select! {
+                            biased;
+                            _ = tok.cancelled() => Err(Error::Cancelled),
+                            res = auth_svc.login_with_passport(&creds) => res,
+                        }
+                    } else {
+                        auth_svc.login_with_passport(&creds).await
+                    };
                 }
                 QrPollStatus::Expired => return Err(Error::QrExpired),
                 QrPollStatus::Cancelled => return Err(Error::QrCancelled),
                 QrPollStatus::Waiting | QrPollStatus::Scanned => {
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    let sleep_for = Duration::from_millis(500)
+                        .min(deadline.saturating_duration_since(Instant::now()));
+                    if let Some(tok) = cancel {
+                        tokio::select! {
+                            biased;
+                            _ = tok.cancelled() => return Err(Error::Cancelled),
+                            _ = tokio::time::sleep(sleep_for) => {}
+                        }
+                    } else {
+                        tokio::time::sleep(sleep_for).await;
+                    }
                 }
             }
         }

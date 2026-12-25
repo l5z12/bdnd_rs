@@ -938,7 +938,10 @@ fn draw_modal(frame: &mut Frame, app: &AppState, area: Rect) {
                     " Sign in — Scan QR Code ",
                     Style::new().fg(Color::White).add_modifier(Modifier::BOLD),
                 )))
-                .title_bottom(Line::from(" k cookie login · Esc cancel ").centered());
+                .title_bottom(
+                    Line::from(" k cookie · r refresh · o open · Esc dismiss · q / Ctrl-C quit ")
+                        .centered(),
+                );
             let inner = block.inner(popup);
             frame.render_widget(block, popup);
 

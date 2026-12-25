@@ -23,6 +23,8 @@ use state::{
 };
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -60,10 +62,12 @@ async fn event_loop(
 ) -> Result<()> {
     let (app_tx, mut app_rx) = mpsc::unbounded_channel::<AppEvent>();
     let (term_tx, mut term_rx) = mpsc::unbounded_channel::<Event>();
+    let stop_reader = Arc::new(AtomicBool::new(false));
+    let stop_flag = Arc::clone(&stop_reader);
 
     // Dedicated OS thread for crossterm input polling so async runtime never blocks.
     std::thread::spawn(move || {
-        loop {
+        while !stop_flag.load(Ordering::Relaxed) {
             if let Ok(true) = event::poll(Duration::from_millis(50)) {
                 match event::read() {
                     Ok(ev) => {
@@ -100,8 +104,13 @@ async fn event_loop(
         terminal.draw(|f| ui::draw(f, &mut app))?;
 
         tokio::select! {
+            biased;
+            _ = tokio::signal::ctrl_c() => {
+                cancel_active_modals(&app);
+                app.running = false;
+            }
             Some(term_ev) = term_rx.recv() => match term_ev {
-                Event::Key(key) if key.kind == KeyEventKind::Press => {
+                Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                     handle_key(client, &mut app, key, &app_tx);
                 }
                 Event::Mouse(mouse) => {
@@ -125,7 +134,20 @@ async fn event_loop(
         }
     }
 
+    stop_reader.store(true, Ordering::Relaxed);
+    cancel_active_modals(&app);
     Ok(())
+}
+
+fn cancel_active_modals(app: &AppState) {
+    if let Modal::QrLogin { cancel, .. } = &app.modal {
+        cancel.cancel();
+    }
+}
+
+fn is_ctrl_c(key: &KeyEvent) -> bool {
+    (key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c' | 'C')))
+        || key.code == KeyCode::Char('\x03')
 }
 
 fn open_qr_login(client: &Bdnd, app: &mut AppState, tx: &mpsc::UnboundedSender<AppEvent>) {
@@ -245,10 +267,8 @@ fn handle_key(
     key: KeyEvent,
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
-    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-        if let Modal::QrLogin { cancel, .. } = &app.modal {
-            cancel.cancel();
-        }
+    if is_ctrl_c(&key) {
+        cancel_active_modals(app);
         app.running = false;
         return;
     }
@@ -666,6 +686,25 @@ fn handle_modal_key(
             cancel,
         } => match key.code {
             KeyCode::Esc => cancel.cancel(),
+            KeyCode::Char('q') => {
+                cancel.cancel();
+                app.running = false;
+            }
+            KeyCode::Char('r') => {
+                cancel.cancel();
+                open_qr_login(client, app, tx);
+            }
+            KeyCode::Char('o') => {
+                if !img_url.is_empty() {
+                    let _ = open::that(&img_url);
+                }
+                app.modal = Modal::QrLogin {
+                    status,
+                    qr,
+                    img_url,
+                    cancel,
+                };
+            }
             KeyCode::Char('k') => {
                 cancel.cancel();
                 app.modal = Modal::CookieLogin {
@@ -1000,5 +1039,73 @@ fn join_remote(dir: &str, name: &str) -> String {
         format!("/{name}")
     } else {
         format!("{trimmed}/{name}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_client() -> Bdnd {
+        Bdnd::builder().build().unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_qr_modal_ctrl_c_and_shortcuts() {
+        let client = test_client();
+        let (tx, _rx) = mpsc::unbounded_channel();
+
+        for key in [
+            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::Char('C'), KeyModifiers::CONTROL),
+            KeyEvent::new(KeyCode::Char('\x03'), KeyModifiers::NONE),
+        ] {
+            let mut app = AppState::new("/".into());
+            let cancel = CancelToken::new();
+            app.modal = Modal::QrLogin {
+                status: "Waiting".into(),
+                qr: None,
+                img_url: String::new(),
+                cancel: cancel.clone(),
+            };
+            handle_key(&client, &mut app, key, &tx);
+            assert!(cancel.is_cancelled(), "Ctrl-C must cancel QR poll");
+            assert!(!app.running, "Ctrl-C must stop TUI loop");
+        }
+
+        let mut app = AppState::new("/".into());
+        let cancel_q = CancelToken::new();
+        app.modal = Modal::QrLogin {
+            status: "Waiting".into(),
+            qr: None,
+            img_url: String::new(),
+            cancel: cancel_q.clone(),
+        };
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE),
+            &tx,
+        );
+        assert!(cancel_q.is_cancelled());
+        assert!(!app.running);
+
+        let mut app = AppState::new("/".into());
+        let cancel_esc = CancelToken::new();
+        app.modal = Modal::QrLogin {
+            status: "Waiting".into(),
+            qr: None,
+            img_url: String::new(),
+            cancel: cancel_esc.clone(),
+        };
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+            &tx,
+        );
+        assert!(cancel_esc.is_cancelled());
+        assert!(app.running);
+        assert!(matches!(app.modal, Modal::None));
     }
 }

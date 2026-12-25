@@ -32,6 +32,7 @@ let files = client.fs().list_all(&RemotePath::root(), &Default::default()).await
 ```
 
 ```sh
+cargo run -p bdnd-cli -- init                      # interactive device & client setup wizard
 cargo run -p bdnd-cli                              # launch full-screen interactive TUI
 cargo run -p bdnd-cli -- tui /Movies               # launch TUI at a starting path
 cargo run -p bdnd-cli -- auth login                # render scannable QR code in terminal

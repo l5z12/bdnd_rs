@@ -384,3 +384,90 @@ async fn test_share_short_url_info_and_link_parser() {
     assert_eq!(info.uk, Some(222333));
     assert_eq!(info.list.len(), 1);
 }
+
+#[tokio::test]
+async fn test_qr_wait_for_login_cancels_immediately_during_long_poll() {
+    struct HangingPollTransport;
+
+    #[async_trait]
+    impl Transport for HangingPollTransport {
+        async fn send(&self, req: WireRequest) -> Result<TransportResponse> {
+            if req.url.contains("/v2/api/getqrcode") {
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "imgurl": "//example.com/qr.png", "sign": "CHAN_1"}),
+                ))
+            } else if req.url.contains("/channel/unicast") {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(json_resp(200, json!({"errno": 1})))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: &[(String, String)],
+        ) -> Result<TransportResponse> {
+            panic!("unexpected get_range")
+        }
+    }
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport(HangingPollTransport)
+        .build()
+        .unwrap();
+
+    let qr = client.auth().start_qr_login().await.unwrap();
+    let cancel = bdnd::CancelToken::new();
+    let cancel_bg = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        cancel_bg.cancel();
+    });
+
+    let start = Instant::now();
+    let err = qr
+        .wait_for_login(Duration::from_secs(30), Some(&cancel), |_| {})
+        .await
+        .unwrap_err();
+    assert!(matches!(err, bdnd::Error::Cancelled));
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn test_builder_device_overrides_survive_build_and_load() {
+    let store = Arc::new(bdnd::MemorySessionStore::new());
+    let stored = StoredProfile {
+        client_config: ClientConfig::windows_default(test_devuid()),
+        session: Some(test_session()),
+        dss: None,
+    };
+    store.save(&stored).await.unwrap();
+
+    let client = Bdnd::builder()
+        .session_store_arc(store)
+        .transport(MockTransport::new(|_, _| panic!("unused")))
+        .platform(bdnd_core::types::Platform::Mac)
+        .os_ver("14.6.1")
+        .channel_id("1099a")
+        .sdk_ver("1.9.9.9")
+        .build_and_load()
+        .await
+        .unwrap();
+
+    let sess = client.session().await.expect("session preserved");
+    assert_eq!(sess.uk, test_session().uk);
+
+    let cfg = client.config().await;
+    assert_eq!(cfg.platform, bdnd_core::types::Platform::Mac);
+    assert_eq!(cfg.os_ver, "14.6.1");
+    assert_eq!(cfg.channel_id, "1099a");
+    assert_eq!(cfg.sdk_ver, "1.9.9.9");
+    assert_eq!(cfg.devuid, test_devuid());
+}

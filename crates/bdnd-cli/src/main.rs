@@ -83,6 +83,17 @@ async fn dispatch(mut cli: Cli) -> bdnd::Result<()> {
     cfg.merge_cli(&cli);
 
     match command {
+        Command::Init(args) => {
+            Box::pin(commands::init::run(
+                args,
+                &cfg_path,
+                cfg,
+                cli.yes,
+                cli.verbose,
+                cli.json,
+            ))
+            .await
+        }
         Command::Crypto { action } => commands::crypto::run(action, cli.json),
         Command::Config { action } => commands::config::run(action, &cfg_path, &cfg, cli.json),
         other => {
@@ -227,7 +238,10 @@ async fn dispatch(mut cli: Cli) -> bdnd::Result<()> {
                 Command::Tickets { action } => {
                     commands::tickets::run(&client, action, cli.json).await
                 }
-                Command::Crypto { .. } | Command::Config { .. } | Command::Completions { .. } => {
+                Command::Init(_)
+                | Command::Crypto { .. }
+                | Command::Config { .. }
+                | Command::Completions { .. } => {
                     unreachable!()
                 }
             }

@@ -6,7 +6,7 @@ use inquire::ui::{Color, RenderConfig, Styled};
 use inquire::{Confirm, Password, PasswordDisplayMode, Select, Text};
 use std::io::IsTerminal;
 
-fn render_config() -> RenderConfig<'static> {
+pub(crate) fn render_config() -> RenderConfig<'static> {
     RenderConfig {
         prompt_prefix: Styled::new("?").with_fg(Color::LightCyan),
         answered_prompt_prefix: Styled::new("✓").with_fg(Color::LightGreen),

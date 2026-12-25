@@ -3,6 +3,7 @@ pub mod cloud_dl;
 pub mod config;
 pub mod crypto;
 pub mod fs;
+pub mod init;
 pub mod recycle;
 pub mod share;
 pub mod tickets;
