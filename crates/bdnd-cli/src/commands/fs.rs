@@ -1,6 +1,8 @@
 use crate::ui::progress::spinner;
 use crate::ui::prompts::prompt_confirm;
-use crate::ui::table::{right_cell, styled_table};
+use crate::ui::table::{
+    accent_cell, dir_badge_cell, file_badge_cell, right_cell, right_muted_cell, styled_table,
+};
 use crate::ui::theme::{
     accent, badge_dir, badge_file, format_bytes, format_quota_bar, format_timestamp, muted,
     print_json, print_kv_card, success, warn,
@@ -41,28 +43,28 @@ fn print_metas(items: &[FileMeta]) {
     let mut table = styled_table(&["TYPE", "NAME / PATH", "SIZE", "MODIFIED", "FS_ID"]);
     for m in items {
         let kind = if m.isdir == 1 {
-            badge_dir()
+            dir_badge_cell()
         } else {
-            badge_file()
+            file_badge_cell()
         };
         let label = if m.isdir == 1 {
-            accent(&format!("{}/", m.path))
+            accent_cell(format!("{}/", m.path))
         } else {
-            m.path.clone()
+            comfy_table::Cell::new(&m.path)
         };
         let size = if m.isdir == 1 {
-            muted("-")
+            right_muted_cell("-")
         } else {
-            format_bytes(m.size)
+            right_cell(format_bytes(m.size))
         };
         let mtime = m
             .server_mtime
             .map(format_timestamp)
             .unwrap_or_else(|| "-".into());
         table.add_row(vec![
-            comfy_table::Cell::new(kind),
-            comfy_table::Cell::new(label),
-            right_cell(size),
+            kind,
+            label,
+            size,
             comfy_table::Cell::new(mtime),
             right_cell(m.fs_id),
         ]);

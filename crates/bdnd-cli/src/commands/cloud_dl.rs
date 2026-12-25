@@ -1,27 +1,27 @@
 use crate::cli::{CloudDlCommand, CloudDlFilter};
 use crate::ui::prompts::prompt_confirm;
-use crate::ui::table::{right_cell, styled_table};
-use crate::ui::theme::{
-    error, format_bytes, info, muted, print_json, print_kv_card, success, warn,
+use crate::ui::table::{
+    error_cell, info_cell, muted_cell, right_cell, styled_table, success_cell, warn_cell,
 };
+use crate::ui::theme::{format_bytes, muted, print_json, print_kv_card, success};
 use bdnd::{Bdnd, Result};
 use bdnd_core::api::cloud_dl::CloudDlTaskStatus;
 use bdnd_core::types::RemotePath;
 
-fn status_badge(code: i64) -> String {
+fn status_badge(code: i64) -> comfy_table::Cell {
     match code {
-        0 => success("finished"),
-        1 => info("downloading"),
-        2 => error("system error"),
-        3 => error("missing resource"),
-        4 => warn("timeout"),
-        5 => error("failed"),
-        6 => warn("quota full"),
-        7 => muted("cancelled"),
-        8 => warn("exists"),
-        9 => muted("deleted"),
-        10 => warn("partial"),
-        other => muted(&format!("code {other}")),
+        0 => success_cell("finished"),
+        1 => info_cell("downloading"),
+        2 => error_cell("system error"),
+        3 => error_cell("missing resource"),
+        4 => warn_cell("timeout"),
+        5 => error_cell("failed"),
+        6 => warn_cell("quota full"),
+        7 => muted_cell("cancelled"),
+        8 => warn_cell("exists"),
+        9 => muted_cell("deleted"),
+        10 => warn_cell("partial"),
+        other => muted_cell(format!("code {other}")),
     }
 }
 
@@ -63,7 +63,7 @@ fn format_task_row(id: &str, v: &serde_json::Value) -> Vec<comfy_table::Cell> {
     vec![
         right_cell(id),
         comfy_table::Cell::new(name),
-        comfy_table::Cell::new(status_badge(st)),
+        status_badge(st),
         right_cell(if total > 0 {
             format_bytes(total)
         } else {

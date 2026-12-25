@@ -1,11 +1,11 @@
 use crate::cli::ShareCommand;
 use crate::ui::progress::spinner;
 use crate::ui::prompts::prompt_text;
-use crate::ui::table::{right_cell, styled_table};
-use crate::ui::theme::{
-    accent, badge_dir, badge_file, format_bytes, format_timestamp, muted, print_json,
-    print_kv_card, success,
+use crate::ui::table::{
+    accent_cell, dir_badge_cell, file_badge_cell, muted_cell, right_cell, right_muted_cell,
+    styled_table, success_cell,
 };
+use crate::ui::theme::{format_bytes, format_timestamp, muted, print_json, print_kv_card, success};
 use bdnd::{Bdnd, Error, PollOptions, Result, parse_share_link};
 use bdnd_core::types::{OnDup, RemotePath, SharePeriod};
 
@@ -42,17 +42,21 @@ fn print_share_entries(items: &[serde_json::Value]) {
             .unwrap_or_else(|| "-".into());
         let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
         table.add_row(vec![
-            comfy_table::Cell::new(if isdir { badge_dir() } else { badge_file() }),
-            comfy_table::Cell::new(if isdir {
-                accent(&format!("{path}/"))
+            if isdir {
+                dir_badge_cell()
             } else {
-                path.to_owned()
-            }),
-            right_cell(if isdir {
-                muted("-")
+                file_badge_cell()
+            },
+            if isdir {
+                accent_cell(format!("{path}/"))
             } else {
-                format_bytes(size)
-            }),
+                comfy_table::Cell::new(path)
+            },
+            if isdir {
+                right_muted_cell("-")
+            } else {
+                right_cell(format_bytes(size))
+            },
             comfy_table::Cell::new(mtime),
             right_cell(fs_id),
         ]);
@@ -300,8 +304,8 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
                         .unwrap_or_else(|| "-".into());
                     let status = item.get("status").and_then(|v| v.as_i64()).unwrap_or(0);
                     let status_label = match status {
-                        0 => success("active"),
-                        _ => muted(&format!("code {status}")),
+                        0 => success_cell("active"),
+                        _ => muted_cell(format!("code {status}")),
                     };
                     table.add_row(vec![
                         right_cell(sid),
@@ -309,7 +313,7 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
                         comfy_table::Cell::new(pwd),
                         right_cell(views),
                         comfy_table::Cell::new(ctime),
-                        comfy_table::Cell::new(status_label),
+                        status_label,
                     ]);
                 }
                 println!("{table}");

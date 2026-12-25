@@ -1,9 +1,9 @@
 use crate::cli::RecycleCommand;
 use crate::ui::prompts::prompt_confirm;
-use crate::ui::table::{right_cell, styled_table};
-use crate::ui::theme::{
-    accent, badge_dir, badge_file, format_bytes, format_timestamp, muted, print_json, success,
+use crate::ui::table::{
+    accent_cell, dir_badge_cell, file_badge_cell, right_cell, right_muted_cell, styled_table,
 };
+use crate::ui::theme::{format_bytes, format_timestamp, muted, print_json, success};
 use bdnd::{Bdnd, Result};
 use bdnd_core::types::RemotePath;
 
@@ -43,17 +43,21 @@ fn print_recycle_table(items: &[serde_json::Value]) {
             .unwrap_or_else(|| "-".into());
         let fs_id = json_u64(item.get("fs_id")).unwrap_or(0);
         table.add_row(vec![
-            comfy_table::Cell::new(if isdir { badge_dir() } else { badge_file() }),
-            comfy_table::Cell::new(if isdir {
-                accent(&format!("{path}/"))
+            if isdir {
+                dir_badge_cell()
             } else {
-                path.to_owned()
-            }),
-            right_cell(if isdir {
-                muted("-")
+                file_badge_cell()
+            },
+            if isdir {
+                accent_cell(format!("{path}/"))
             } else {
-                format_bytes(size)
-            }),
+                comfy_table::Cell::new(path)
+            },
+            if isdir {
+                right_muted_cell("-")
+            } else {
+                right_cell(format_bytes(size))
+            },
             comfy_table::Cell::new(del_time),
             right_cell(left),
             right_cell(fs_id),
