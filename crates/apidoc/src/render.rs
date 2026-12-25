@@ -1447,6 +1447,18 @@ fn nav_link(href: &str, label: &str, count: Option<usize>, active: bool) -> Stri
     )
 }
 
+fn logo_mime(path: &str) -> Option<&'static str> {
+    let ext = Path::new(path).extension()?.to_str()?;
+    match ext.to_ascii_lowercase().as_str() {
+        "svg" => Some("image/svg+xml"),
+        "png" => Some("image/png"),
+        "ico" => Some("image/x-icon"),
+        "webp" => Some("image/webp"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_page(
     idx: &StaticIndex<'_>,
@@ -1459,8 +1471,28 @@ fn render_page(
     has_extra_js: bool,
     main_html: &str,
 ) -> String {
-    let brand_mark: String = idx.brand.chars().take(2).collect();
     let sidebar = render_sidebar_inner(idx, base, route, active_cat_slug, active_ep_id);
+    let (favicon_tag, brand_icon_html) = if let Some(ref logo) = idx.spec.logo {
+        let escaped_logo = escape_html(&format!("{base}/{logo}"));
+        let type_attr = logo_mime(logo)
+            .map(|m| format!(" type=\"{m}\""))
+            .unwrap_or_default();
+        (
+            format!("<link rel=\"icon\"{type_attr} href=\"{escaped_logo}\" />\n    "),
+            format!(
+                "<img src=\"{escaped_logo}\" alt=\"\" class=\"ssg-brand-logo\" width=\"24\" height=\"24\" />"
+            ),
+        )
+    } else {
+        let brand_mark: String = idx.brand.chars().take(2).collect();
+        (
+            String::new(),
+            format!(
+                "<span class=\"ssg-brand-mark\">{}</span>",
+                escape_html(&brand_mark)
+            ),
+        )
+    };
     let extra_script_tag = if has_extra_js {
         format!("<script defer src=\"{base}/assets/extra.js\"></script>\n    ")
     } else {
@@ -1488,7 +1520,7 @@ fn render_page(
     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n\
     <title>{}</title>\n\
     <meta name=\"description\" content=\"{}\" />\n\
-    <link rel=\"stylesheet\" href=\"{base}/assets/app.css\" />\n\
+    {favicon_tag}<link rel=\"stylesheet\" href=\"{base}/assets/app.css\" />\n\
     <script>(function(){{try{{var t=localStorage.getItem(\"apidoc_theme\");if(t===\"dark\"||t===\"light\"){{document.documentElement.setAttribute(\"data-theme\",t);if(t===\"dark\")document.documentElement.classList.add(\"dark\");}}}}catch(e){{}}}})();</script>\n\
     {extra_script_tag}<script type=\"module\" src=\"{base}/assets/app.js\"></script>\n\
   </head>\n\
@@ -1500,7 +1532,7 @@ fn render_page(
           <div class=\"ssg-header-left\">\n\
             <label for=\"ssg-nav-toggle\" class=\"ssg-nav-btn\" aria-label=\"Toggle navigation\">☰</label>\n\
             <a href=\"{base}/index.html\" class=\"ssg-brand\">\n\
-              <span class=\"ssg-brand-mark\">{}</span>\n\
+              {brand_icon_html}\n\
               <span>{}</span>\n\
             </a>\n\
             {ver_badge}\n\
@@ -1525,7 +1557,6 @@ fn render_page(
         escape_html(&page_title),
         escape_html(description),
         escape_html(route),
-        escape_html(&brand_mark),
         escape_html(&idx.brand),
     )
 }

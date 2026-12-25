@@ -2,7 +2,7 @@
 //! zero-JS readability, syntax highlighting, pure-CSS tabs, link/anchor integrity,
 //! and byte-for-byte determinism.
 
-use apidoc::{ApidocConfig, generate_from_config, write_site_with_script};
+use apidoc::{ApidocConfig, generate_from_config, write_site_with_assets};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -84,10 +84,18 @@ fn test_static_site_nojs_integrity_and_determinism() {
     let spec = generate_from_config(&cfg).expect("generate spec");
     let calc_js =
         fs::read_to_string(repo_root.join("assets/calculator.js")).expect("calculator.js");
+    let logo_path = cfg.logo.as_ref().expect("logo configured in apidoc.toml");
+    let logo_bytes = fs::read(logo_path).expect("logo.svg");
 
     let out_dir = std::env::temp_dir().join(format!("apidoc-nojs-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out_dir);
-    write_site_with_script(&spec, &out_dir, Some(&calc_js)).expect("write static site");
+    write_site_with_assets(
+        &spec,
+        &out_dir,
+        Some(&calc_js),
+        Some(("logo.svg", &logo_bytes)),
+    )
+    .expect("write static site");
 
     // 1. Core pages and shared assets must exist.
     for rel in [
@@ -97,6 +105,7 @@ fn test_static_site_nojs_integrity_and_determinism() {
         "assets/app.css",
         "assets/app.js",
         "assets/extra.js",
+        "assets/logo.svg",
         "quickstart/index.html",
         "workflows/index.html",
         "profiles/index.html",
@@ -162,6 +171,16 @@ fn test_static_site_nojs_integrity_and_determinism() {
             "missing stylesheet link in {}",
             file.display()
         );
+        assert!(
+            content.contains("<link rel=\"icon\" type=\"image/svg+xml\""),
+            "missing SVG favicon link in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("class=\"ssg-brand-logo\""),
+            "missing brand logo img in {}",
+            file.display()
+        );
         let root_start = content.find("<div id=\"root\"").expect("root div");
         assert!(
             content[root_start..].contains("<header class=\"ssg-header\">"),
@@ -200,7 +219,7 @@ fn test_static_site_nojs_integrity_and_determinism() {
     assert!(algo_page.contains("<noscript>"));
     assert!(algo_page.contains("syn-key"));
 
-    // 4. Full internal link & anchor validation across EVERY generated HTML file.
+    // 4. Full internal link, anchor, and src asset validation across EVERY generated HTML file.
     let mut broken_links = Vec::new();
     for (file, content) in &page_contents {
         for href in extract_attr_values(content, "href") {
@@ -239,6 +258,20 @@ fn test_static_site_nojs_integrity_and_determinism() {
                 ));
             }
         }
+        for src in extract_attr_values(content, "src") {
+            if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:")
+            {
+                continue;
+            }
+            let target_file = normalize_path(file, src);
+            if !target_file.is_file() {
+                broken_links.push(format!(
+                    "{} -> src={} (missing asset)",
+                    file.strip_prefix(&out_dir).unwrap().display(),
+                    src
+                ));
+            }
+        }
     }
     assert!(
         broken_links.is_empty(),
@@ -263,7 +296,13 @@ fn test_static_site_nojs_integrity_and_determinism() {
         .iter()
         .map(|r| fs::read(out_dir.join(r)).unwrap())
         .collect();
-    write_site_with_script(&spec, &out_dir, Some(&calc_js)).expect("second emit");
+    write_site_with_assets(
+        &spec,
+        &out_dir,
+        Some(&calc_js),
+        Some(("logo.svg", &logo_bytes)),
+    )
+    .expect("second emit");
     for (rel, expected) in sample_rels.iter().zip(first_pass) {
         let actual = fs::read(out_dir.join(rel)).unwrap();
         assert_eq!(actual, expected, "non-deterministic output on {rel}");

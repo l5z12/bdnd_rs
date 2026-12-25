@@ -37,6 +37,8 @@ pub struct ApidocConfig {
     pub catalog: Option<PathBuf>,
     /// Optional path to a standalone JavaScript plugin appended to `index.html`.
     pub extra_script: Option<PathBuf>,
+    /// Optional path to a brand logo image (SVG, PNG, ICO, WebP, or JPEG) emitted under `assets/`.
+    pub logo: Option<PathBuf>,
     /// Controls visibility of typed-vs-cataloged status badges, tabs, and sidebar links.
     pub show_typed_status: TypedStatusMode,
     /// Optional comma-separated list of protocol-generic parameter names hidden from the Shared Variables page.
@@ -188,6 +190,7 @@ impl ApidocConfig {
                     "out_dir" | "out" => cfg.out_dir = Some(resolve_rel(base_dir, &val)),
                     "catalog" => cfg.catalog = Some(resolve_rel(base_dir, &val)),
                     "extra_script" => cfg.extra_script = Some(resolve_rel(base_dir, &val)),
+                    "logo" => cfg.logo = Some(resolve_rel(base_dir, &val)),
                     "show_typed_status" => {
                         cfg.show_typed_status = parse_typed_status_mode(&val)
                             .map_err(|msg| format!("line {}: {msg}", line_no + 1))?;
@@ -427,6 +430,7 @@ crate_path = "crates/bdnd-core"
 title = "bdnd_rs - Protocol Reference"
 brand = "bdnd_rs"
 catalog = "docs/ENDPOINTS_CATALOG.md"
+logo = "assets/logo.svg"
 
 [[artifacts]]
 name = "app.exe"
@@ -445,6 +449,7 @@ fs_id = "fsid"
         let cfg = ApidocConfig::parse(sample, Path::new(".")).expect("parse config");
         assert_eq!(cfg.crate_path, PathBuf::from("./crates/bdnd-core"));
         assert_eq!(cfg.title.as_deref(), Some("bdnd_rs - Protocol Reference"));
+        assert_eq!(cfg.logo, Some(PathBuf::from("./assets/logo.svg")));
         assert_eq!(cfg.artifacts.len(), 1);
         assert_eq!(cfg.artifacts[0].sha256, "deadbeef");
         assert_eq!(cfg.category_meta.len(), 1);

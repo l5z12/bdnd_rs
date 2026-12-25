@@ -44,6 +44,8 @@ pub struct ProtocolSpec {
     pub title: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub brand: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub crate_name: String,
     pub client_version: String,

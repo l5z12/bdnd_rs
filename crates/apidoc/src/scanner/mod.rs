@@ -105,6 +105,7 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
     let mut spec = ProtocolSpec {
         title,
         brand,
+        logo: None,
         crate_name,
         client_version,
         sdk_version,
