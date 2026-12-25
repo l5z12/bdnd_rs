@@ -40,6 +40,27 @@ fn normalize_path(base_file: &Path, rel: &str) -> PathBuf {
     result
 }
 
+fn has_nested_anchor(html: &str) -> bool {
+    let mut depth = 0usize;
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let rest = &html[i + 1..];
+            if rest.starts_with("a ") || rest.starts_with("a>") {
+                if depth > 0 {
+                    return true;
+                }
+                depth += 1;
+            } else if rest.starts_with("/a>") {
+                depth = depth.saturating_sub(1);
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn extract_attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
     let needle = format!("{attr}=\"");
     let mut values = Vec::new();
@@ -99,6 +120,12 @@ fn test_static_site_nojs_integrity_and_determinism() {
         html_files.len()
     );
 
+    let css = fs::read_to_string(out_dir.join("assets/app.css")).expect("read app.css");
+    assert!(
+        css.contains(":where(.ssg-shell a)"),
+        "app.css must use zero-specificity :where(.ssg-shell a) so button colors are not overridden"
+    );
+
     let mut page_contents: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut page_ids: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
     for file in &html_files {
@@ -138,6 +165,12 @@ fn test_static_site_nojs_integrity_and_determinism() {
         assert!(
             content[root_start..].contains("<header class=\"ssg-header\">"),
             "empty root fallback in {}",
+            file.display()
+        );
+
+        assert!(
+            !has_nested_anchor(&content),
+            "nested <a> tag found in {}",
             file.display()
         );
 
