@@ -1,0 +1,239 @@
+//! Integration tests verifying Astro-style multi-page static HTML generation,
+//! zero-JS readability, syntax highlighting, pure-CSS tabs, link/anchor integrity,
+//! and byte-for-byte determinism.
+
+use apidoc::{ApidocConfig, generate_from_config, write_site_with_script};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+fn collect_html_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_html_files(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("html") {
+            out.push(path);
+        }
+    }
+}
+
+fn normalize_path(base_file: &Path, rel: &str) -> PathBuf {
+    let mut stack = Vec::new();
+    let parent = base_file.parent().unwrap_or_else(|| Path::new("."));
+    for comp in parent.join(rel).components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                stack.pop();
+            }
+            other => stack.push(other.as_os_str().to_owned()),
+        }
+    }
+    let mut result = PathBuf::new();
+    for s in stack {
+        result.push(s);
+    }
+    result
+}
+
+fn extract_attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
+    let needle = format!("{attr}=\"");
+    let mut values = Vec::new();
+    let mut rest = html;
+    while let Some(idx) = rest.find(&needle) {
+        let after = &rest[idx + needle.len()..];
+        if let Some(end) = after.find('"') {
+            values.push(&after[..end]);
+            rest = &after[end + 1..];
+        } else {
+            break;
+        }
+    }
+    values
+}
+
+#[test]
+fn test_static_site_nojs_integrity_and_determinism() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cfg = ApidocConfig::load(repo_root.join("apidoc.toml")).expect("load apidoc.toml");
+    let spec = generate_from_config(&cfg).expect("generate spec");
+    let calc_js = fs::read_to_string(repo_root.join("docs/calculator.js")).expect("calculator.js");
+
+    let out_dir = std::env::temp_dir().join(format!("apidoc-nojs-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&out_dir);
+    write_site_with_script(&spec, &out_dir, Some(&calc_js)).expect("write static site");
+
+    // 1. Core pages and shared assets must exist.
+    for rel in [
+        "index.html",
+        "spec.json",
+        "openapi.json",
+        "assets/app.css",
+        "assets/app.js",
+        "assets/extra.js",
+        "quickstart/index.html",
+        "workflows/index.html",
+        "profiles/index.html",
+        "tokens/index.html",
+        "variables/index.html",
+        "constants/index.html",
+        "encodings/index.html",
+        "schemas/index.html",
+        "algorithms/index.html",
+        "endpoints/index.html",
+    ] {
+        assert!(out_dir.join(rel).is_file(), "missing expected file: {rel}");
+    }
+
+    // 2. Collect all generated HTML files and verify zero-JS structure & LF endings.
+    let mut html_files = Vec::new();
+    collect_html_files(&out_dir, &mut html_files);
+    html_files.sort();
+    assert!(
+        html_files.len() >= 10 + 17 + 710,
+        "expected >= 737 HTML files, got {}",
+        html_files.len()
+    );
+
+    let mut page_contents: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut page_ids: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for file in &html_files {
+        let content = fs::read_to_string(file).expect("read html");
+        assert!(
+            !content.contains("\r\n"),
+            "CRLF found in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("<main class=\"ssg-main\">"),
+            "missing <main> in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("<aside class=\"ssg-sidebar\">"),
+            "missing <aside> in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("id=\"ssg-nav-toggle\""),
+            "missing mobile nav toggle in {}",
+            file.display()
+        );
+        assert_eq!(
+            content.matches("<nav class=\"ssg-nav\"").count(),
+            1,
+            "expected exactly one <nav class=\"ssg-nav\"> in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("/assets/app.css\""),
+            "missing stylesheet link in {}",
+            file.display()
+        );
+        let root_start = content.find("<div id=\"root\"").expect("root div");
+        assert!(
+            content[root_start..].contains("<header class=\"ssg-header\">"),
+            "empty root fallback in {}",
+            file.display()
+        );
+
+        let ids: BTreeSet<String> = extract_attr_values(&content, "id")
+            .into_iter()
+            .map(ToOwned::to_owned)
+            .collect();
+        page_ids.insert(file.clone(), ids);
+        page_contents.insert(file.clone(), content);
+    }
+
+    // 3. Check pure-CSS tabs, syntax highlighting, and <details> on representative pages.
+    let qr_page = &page_contents[&out_dir.join("endpoint/auth.get_qr_code/index.html")];
+    assert!(
+        qr_page.contains("type=\"radio\""),
+        "missing pure-CSS radio tabs"
+    );
+    assert!(qr_page.contains("syn-kw"), "missing syntax highlight spans");
+    assert!(qr_page.contains("ssg-pager"), "missing prev/next pager");
+
+    let qs_page = &page_contents[&out_dir.join("quickstart/index.html")];
+    assert!(qs_page.contains("<details class=\"ssg-details\">"));
+    assert!(qs_page.contains("type=\"radio\""));
+
+    let algo_page = &page_contents[&out_dir.join("algorithms/index.html")];
+    assert!(algo_page.contains("<noscript>"));
+    assert!(algo_page.contains("syn-key"));
+
+    // 4. Full internal link & anchor validation across EVERY generated HTML file.
+    let mut broken_links = Vec::new();
+    for (file, content) in &page_contents {
+        for href in extract_attr_values(content, "href") {
+            if href.starts_with("http://")
+                || href.starts_with("https://")
+                || href.starts_with("mailto:")
+            {
+                continue;
+            }
+            let (path_part, anchor_part) = match href.split_once('#') {
+                Some((p, a)) => (p, Some(a)),
+                None => (href, None),
+            };
+            let target_file = if path_part.is_empty() {
+                file.clone()
+            } else {
+                normalize_path(file, path_part)
+            };
+            if !target_file.is_file() {
+                broken_links.push(format!(
+                    "{} -> {} (missing file)",
+                    file.strip_prefix(&out_dir).unwrap().display(),
+                    href
+                ));
+                continue;
+            }
+            if let Some(anchor) = anchor_part
+                && !anchor.is_empty()
+                && let Some(ids) = page_ids.get(&target_file)
+                && !ids.contains(anchor)
+            {
+                broken_links.push(format!(
+                    "{} -> {} (missing id=\"{anchor}\")",
+                    file.strip_prefix(&out_dir).unwrap().display(),
+                    href
+                ));
+            }
+        }
+    }
+    assert!(
+        broken_links.is_empty(),
+        "found {} broken internal links/anchors:\n{}",
+        broken_links.len(),
+        broken_links
+            .iter()
+            .take(20)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+
+    // 5. Determinism check: re-emit and verify byte-for-byte identity on key pages.
+    let sample_rels = [
+        "index.html",
+        "quickstart/index.html",
+        "algorithms/index.html",
+        "endpoint/auth.get_qr_code/index.html",
+    ];
+    let first_pass: Vec<Vec<u8>> = sample_rels
+        .iter()
+        .map(|r| fs::read(out_dir.join(r)).unwrap())
+        .collect();
+    write_site_with_script(&spec, &out_dir, Some(&calc_js)).expect("second emit");
+    for (rel, expected) in sample_rels.iter().zip(first_pass) {
+        let actual = fs::read(out_dir.join(rel)).unwrap();
+        assert_eq!(actual, expected, "non-deterministic output on {rel}");
+    }
+
+    let _ = fs::remove_dir_all(&out_dir);
+}

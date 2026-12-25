@@ -7,7 +7,9 @@
 pub mod catalog;
 pub mod config;
 pub mod docparse;
+mod highlight;
 pub mod openapi;
+mod render;
 pub mod scanner;
 pub mod site;
 pub mod spec;
