@@ -32,7 +32,9 @@ pub struct TransferDefaults {
     pub download_concurrency: usize,
     /// Range size for downloads (bytes; default `2 MiB`).
     pub download_chunk_size: u64,
-    /// Whether to commit upload chunks via `/api/batch/partcommit` (with IEEE CRC-32).
+    /// Whether to recover full staged chunks reported by `/api/batch/getpartlist` via
+    /// `/api/batch/partcommit` when resuming an upload (non-fatal fallback to `superfile2`
+    /// re-upload; normal uploads finalize chunks directly via `superfile2`).
     pub use_part_commit: bool,
     /// Whether to verify server-returned chunk MD5 on uploads.
     pub verify_part_md5: bool,

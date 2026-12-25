@@ -8199,11 +8199,11 @@
         "type": "object"
       },
       "PartCommitEntry": {
-        "description": "Single uploaded chunk entry submitted inside `part_info` for [`PartCommit`].",
+        "description": "Single staged chunk entry submitted inside `part_info` for [`PartCommit`].",
         "properties": {
           "part_crc32": {
-            "description": "Unsigned 32-bit IEEE 802.3 CRC-32 of the chunk bytes (`part_crc32`).",
-            "format": "uint32",
+            "description": "64-bit `part_crc32` integer passed through verbatim from [`GetPartList`].",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
@@ -8214,7 +8214,7 @@
             "type": "integer"
           },
           "part_md5": {
-            "description": "32-char lowercase hex MD5 returned by [`Superfile2Upload`] (`part_md5`).",
+            "description": "32-char lowercase hex MD5 reported by [`GetPartList`] (`part_md5`).",
             "type": "string"
           },
           "part_size": {
@@ -8237,8 +8237,19 @@
         "additionalProperties": true,
         "description": "Response returned by [`PartCommit`].",
         "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartCommitData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Promoted part list returned by the server (`data.part_list`)."
+          },
           "errno": {
-            "description": "API status code (`0` = chunk checkpoint recorded).",
+            "description": "API status code (`0` = success; non-zero is non-fatal — fall back to [`Superfile2Upload`]).",
             "format": "int64",
             "type": "integer"
           },
@@ -15794,7 +15805,7 @@
     },
     "/api/batch/getpartlist": {
       "post": {
-        "description": "Enterprise uploads use `/mid_enterprise_v2/api/getpartlist`. The response `part_list[]` array\ncontains objects with `part_id`, `part_md5`, `part_crc32`, and `part_size`.",
+        "description": "Enterprise uploads use `/mid_enterprise_v2/api/getpartlist`. Only entries where `part_size`\nequals the full expected chunk length and `part_md5` matches the local chunk MD5 can be\npromoted via [`PartCommit`] (passing the server-returned `part_crc32` verbatim); partial\nentries must be re-uploaded via [`Superfile2Upload`].",
         "operationId": "upload.get_part_list",
         "parameters": [],
         "requestBody": {
@@ -15854,11 +15865,11 @@
             "description": "0: Success — returns committed `part_list[]` entries (`part_id`, `part_md5`, `part_crc32`, `part_size`)."
           }
         },
-        "summary": "Queries already-committed chunk descriptors (`part_id`, `part_md5`, `part_crc32`, `part_size`) for resuming an interrupted upload.",
+        "summary": "Queries staged/uncommitted chunk descriptors (`part_id`, `part_md5`, `part_crc32`, `part_size`) for resuming an interrupted `x-enable-resume=1` upload.",
         "tags": [
           "4. PCS Upload & Download Transfer"
         ],
-        "x-binary-ref": "bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10",
+        "x-binary-ref": "bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10, 0x180229430",
         "x-profile": "bnusdk-pan",
         "x-required-tokens": [
           "bduss",
@@ -15882,7 +15893,7 @@
     },
     "/api/batch/partcommit": {
       "post": {
-        "description": "Serializes `part_info={\"part_info\":[{\"part_id\":...,\"part_size\":...,\"part_md5\":\"...\",\"part_crc32\":...}]}`.\nEnterprise uploads use `/mid_enterprise_v2/api/partcommit`.",
+        "description": "Do **not** call this endpoint after a normal HTTP `200` [`Superfile2Upload`] — PCS already\ncommits chunks uploaded through `superfile2`. Use this strictly during resume recovery when\n[`GetPartList`] returns an uncommitted entry whose `part_size` equals the full expected chunk\nlength and whose `part_md5` matches the local chunk MD5, forwarding the server-supplied\n`part_crc32`. Errors (including `31359`) are non-fatal: fall back to re-uploading the chunk\nvia [`Superfile2Upload`].\nSerializes `part_info={\"part_info\":[{\"part_id\":...,\"part_size\":...,\"part_md5\":\"...\",\"part_crc32\":...}]}`.\nEnterprise uploads use `/mid_enterprise_v2/api/partcommit`.",
         "operationId": "upload.part_commit",
         "parameters": [
           {
@@ -15923,7 +15934,7 @@
               "schema": {
                 "properties": {
                   "part_info": {
-                    "description": "Batch of uploaded chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{\"part_info\":[...]}`.",
+                    "description": "Batch of staged chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{\"part_info\":[...]}`.",
                     "example": "[{\"part_crc32\":0,\"part_id\":0,\"part_md5\":\"example\",\"part_size\":0}]",
                     "type": "string"
                   }
@@ -15942,6 +15953,11 @@
             "content": {
               "application/json": {
                 "example": {
+                  "data": {
+                    "part_list": [
+                      {}
+                    ]
+                  },
                   "errno": 0,
                   "request_id": 1700000000123
                 },
@@ -15950,14 +15966,14 @@
                 }
               }
             },
-            "description": "0: Success — chunk checkpoint recorded."
+            "description": "0: Success — check `data.part_list[]` for promoted part IDs."
           }
         },
-        "summary": "Registers one or more completed `superfile2` chunks with their size, MD5, and IEEE CRC-32.",
+        "summary": "Promotes one or more complete staged resume chunks (reported by [`GetPartList`]) into the upload session without re-uploading them via [`Superfile2Upload`].",
         "tags": [
           "4. PCS Upload & Download Transfer"
         ],
-        "x-binary-ref": "bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0",
+        "x-binary-ref": "bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0, 0x1802264a0",
         "x-profile": "bnusdk-pan",
         "x-required-tokens": [
           "bduss",
@@ -15969,11 +15985,11 @@
         "x-responses": [
           {
             "code": "0",
-            "description": "Success — chunk checkpoint recorded."
+            "description": "Success — check `data.part_list[]` for promoted part IDs."
           },
           {
             "code": "!= 0",
-            "description": "Checksum mismatch or expired `uploadid`."
+            "description": "Non-fatal (e.g. `31359`, checksum mismatch, or expired staged buffer); re-upload via [`Superfile2Upload`]."
           }
         ],
         "x-status": "typed"
@@ -60391,7 +60407,7 @@
         "x-binary-ref": "bnusdk.dll @ 0x18028a6d0, 0x1801df650",
         "x-multiplexed-operations": [
           {
-            "description": "Accepts either `multipart/form-data` (`name=\"filename\"`, `filename=\"name\"`, part\n`Content-Type: application/octet-stream`) or a raw `application/octet-stream` body. Enterprise\nuploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. Record\nthe returned `md5` into [`PartCommit`] (with `part_crc32`) and into the final `block_list`\npassed to [`CreateCommit`].",
+            "description": "Accepts either `multipart/form-data` (`name=\"filename\"`, `filename=\"name\"`, part\n`Content-Type: application/octet-stream`) or a raw `application/octet-stream` body. Enterprise\nuploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. When\n`superfile2` succeeds with HTTP `200`, PCS has already committed the chunk—record the returned\n`md5` into the final `block_list` passed to [`CreateCommit`], and do not call [`PartCommit`]\nafter a normal upload. [`PartCommit`] is only for promoting full staged chunks reported by\n[`GetPartList`] during resume recovery.",
             "operationId": "upload.superfile2_upload",
             "parameters": [
               {
@@ -71965,7 +71981,7 @@
       "name": "3. Account, Quota, Settings & Certification"
     },
     {
-      "description": "PCS download URL location (`locatedownload` v4.0) with optional transit encryption metadata.\n\nUpload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` → `partcommit` → `create?a=commit`).\n\nUse [`crate::crypto::compute_upload_chunk_size`], [`crate::crypto::compute_slice_md5`], and [`crate::crypto::compute_part_crc32`] to prepare chunk hashes for uploads.",
+      "description": "PCS download URL location (`locatedownload` v4.0) with optional transit encryption metadata.\n\nUpload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` → `create?a=commit`, with `getpartlist` → `partcommit` strictly for resume recovery).\n\nUse [`crate::crypto::compute_upload_chunk_size`] and [`crate::crypto::compute_slice_md5`] to prepare chunk hashes for uploads.",
       "name": "4. PCS Upload & Download Transfer"
     },
     {

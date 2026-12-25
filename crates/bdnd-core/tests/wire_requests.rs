@@ -550,7 +550,7 @@ fn test_ida_verified_signing_and_wire_framing() {
             part_id: 1,
             part_size: 4_194_304,
             part_md5: md5,
-            part_crc32: 123_456_789,
+            part_crc32: 123_456_789u64,
         }],
     };
     let w_pc = pc
@@ -564,6 +564,13 @@ fn test_ida_verified_signing_and_wire_framing() {
     let pc_body_str = String::from_utf8(pc_body).unwrap();
     assert!(pc_body_str.starts_with("part_info="));
     assert!(pc_body_str.contains("part_crc32"));
+    let pc_resp: bdnd_core::api::upload::PartCommitResponse =
+        serde_json::from_str(r#"{"errno":0,"data":{"part_list":[1]}}"#).unwrap();
+    assert_eq!(pc_resp.errno, 0);
+    assert_eq!(
+        pc_resp.data.as_ref().map(|d| d.part_list.as_slice()),
+        Some(&[1][..])
+    );
 
     let gpl = GetPartList {
         path: RemotePath::new("/My Docs/report.pdf").unwrap(),

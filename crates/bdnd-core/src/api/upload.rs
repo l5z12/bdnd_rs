@@ -1,19 +1,25 @@
 //! Upload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` →
-//! `partcommit` → `create?a=commit`).
+//! `create?a=commit`, with `getpartlist` → `partcommit` strictly for resume recovery).
 //!
-//! Use [`crate::crypto::compute_upload_chunk_size`], [`crate::crypto::compute_slice_md5`], and
-//! [`crate::crypto::compute_part_crc32`] to prepare chunk hashes for uploads.
+//! Use [`crate::crypto::compute_upload_chunk_size`] and [`crate::crypto::compute_slice_md5`] to
+//! prepare chunk hashes for uploads.
 //!
 //! # Workflow: File Upload Pipeline (Rapid -> Chunked)
 //!
-//! Deduplicated `rapidupload` attempt followed by chunked `precreate` → `superfile2` → `partcommit` → `commit`.
+//! Deduplicated `rapidupload` attempt followed by chunked `precreate` → `locateupload` → `superfile2` → `commit`.
 //!
 //! 1. **Compute Hashes & Block Size**: Compute `upload_chunk_size(file_size)`, `content-md5`, `256 KiB` `slice-md5`, and per-chunk MD5 `block_list`. Produces: `block_list`, `slice-md5`.
 //! 2. **Attempt Rapid Upload** ([`RapidUpload`]): If `errno == 0`, file is instantly deduplicated and upload is done. Produces: `fs_id`.
 //! 3. **Initialize Session (Precreate)** ([`Precreate`]): Obtain `uploadid` and list of missing chunk indices. Produces: `uploadid`.
 //! 4. **Resolve Edge Upload Servers** ([`LocateUpload`]): Fetch nearest PCS upload server origin. Produces: `server_origin`.
-//! 5. **Upload Chunks & Commit Parts** ([`Superfile2Upload`]): POST each chunk with `partseq` + `partoffset` to `superfile2`, then checkpoint via `/api/batch/partcommit` with `part_crc32`. Produces: `part_md5`.
+//! 5. **Upload Chunks** ([`Superfile2Upload`]): POST each chunk with `partseq` + `partoffset` to `superfile2` (HTTP `200` returns the committed chunk `md5`; do not call `partcommit` after a normal `superfile2` upload). Produces: `part_md5`.
 //! 6. **Finalize File** ([`CreateCommit`]): POST `/api/create?a=commit` with `uploadid` and full `block_list`. Produces: `fs_id`.
+//!
+//! When resuming an interrupted `x-enable-resume=1` upload session, [`GetPartList`] can inspect
+//! staged uncommitted chunks on the server; only full staged chunks (`part_size == chunk_size`
+//! and `part_md5 == expected_md5`) are promoted via [`PartCommit`] using the server-returned
+//! `part_crc32`. [`PartCommit`] failures are non-fatal—fall back to re-uploading the chunk via
+//! [`Superfile2Upload`].
 
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
@@ -325,9 +331,11 @@ impl Endpoint for LocateUpload {
 ///
 /// Accepts either `multipart/form-data` (`name="filename"`, `filename="name"`, part
 /// `Content-Type: application/octet-stream`) or a raw `application/octet-stream` body. Enterprise
-/// uploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. Record
-/// the returned `md5` into [`PartCommit`] (with `part_crc32`) and into the final `block_list`
-/// passed to [`CreateCommit`].
+/// uploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. When
+/// `superfile2` succeeds with HTTP `200`, PCS has already committed the chunk—record the returned
+/// `md5` into the final `block_list` passed to [`CreateCommit`], and do not call [`PartCommit`]
+/// after a normal upload. [`PartCommit`] is only for promoting full staged chunks reported by
+/// [`GetPartList`] during resume recovery.
 ///
 /// Ref: `bnusdk.dll @ 0x18028f970, 0x1800852e0`.
 ///
@@ -350,6 +358,8 @@ impl Endpoint for LocateUpload {
 /// ```
 ///
 /// # See also
+/// - [`CreateCommit`]
+/// - [`GetPartList`]
 /// - [`PartCommit`]
 #[derive(Debug, Clone)]
 pub struct Superfile2Upload {
@@ -432,17 +442,17 @@ impl Endpoint for Superfile2Upload {
     }
 }
 
-/// Single uploaded chunk entry submitted inside `part_info` for [`PartCommit`].
+/// Single staged chunk entry submitted inside `part_info` for [`PartCommit`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PartCommitEntry {
     /// 0-based chunk index (`part_id`).
     pub part_id: u32,
     /// Exact chunk byte length (`part_size`).
     pub part_size: u64,
-    /// 32-char lowercase hex MD5 returned by [`Superfile2Upload`] (`part_md5`).
+    /// 32-char lowercase hex MD5 reported by [`GetPartList`] (`part_md5`).
     pub part_md5: HexMd5Lower,
-    /// Unsigned 32-bit IEEE 802.3 CRC-32 of the chunk bytes (`part_crc32`).
-    pub part_crc32: u32,
+    /// 64-bit `part_crc32` integer passed through verbatim from [`GetPartList`].
+    pub part_crc32: u64,
 }
 
 #[derive(Serialize)]
@@ -450,20 +460,30 @@ struct PartInfoEnvelope<'a> {
     part_info: &'a [PartCommitEntry],
 }
 
-/// Registers one or more completed `superfile2` chunks with their size, MD5, and IEEE CRC-32.
+/// Promotes one or more complete staged resume chunks (reported by [`GetPartList`]) into the
+/// upload session without re-uploading them via [`Superfile2Upload`].
+///
+/// Do **not** call this endpoint after a normal HTTP `200` [`Superfile2Upload`] — PCS already
+/// commits chunks uploaded through `superfile2`. Use this strictly during resume recovery when
+/// [`GetPartList`] returns an uncommitted entry whose `part_size` equals the full expected chunk
+/// length and whose `part_md5` matches the local chunk MD5, forwarding the server-supplied
+/// `part_crc32`. Errors (including `31359`) are non-fatal: fall back to re-uploading the chunk
+/// via [`Superfile2Upload`].
 ///
 /// Serializes `part_info={"part_info":[{"part_id":...,"part_size":...,"part_md5":"...","part_crc32":...}]}`.
 /// Enterprise uploads use `/mid_enterprise_v2/api/partcommit`.
 ///
-/// Ref: `bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0`.
+/// Ref: `bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0, 0x1802264a0`.
 ///
 /// # Responses
-/// - `0`: Success — chunk checkpoint recorded.
-/// - `!= 0`: Checksum mismatch or expired `uploadid`.
+/// - `0`: Success — check `data.part_list[]` for promoted part IDs.
+/// - `!= 0`: Non-fatal (e.g. `31359`, checksum mismatch, or expired staged buffer); re-upload via [`Superfile2Upload`].
 ///
 /// # Example
 /// ```ignore
 /// client.execute(&upload::PartCommit {
+///     path,
+///     uploadid,
 ///     part_info: vec![upload::PartCommitEntry {
 ///         part_id: 0,
 ///         part_size: 4_194_304,
@@ -474,6 +494,8 @@ struct PartInfoEnvelope<'a> {
 /// ```
 ///
 /// # See also
+/// - [`GetPartList`]
+/// - [`Superfile2Upload`]
 /// - [`CreateCommit`]
 #[derive(Debug, Clone)]
 pub struct PartCommit {
@@ -481,16 +503,27 @@ pub struct PartCommit {
     pub path: RemotePath,
     /// Upload session ID from [`Precreate`] (`uploadid` query parameter).
     pub uploadid: String,
-    /// Batch of uploaded chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{"part_info":[...]}`.
+    /// Batch of staged chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{"part_info":[...]}`.
     pub part_info: Vec<PartCommitEntry>,
+}
+
+/// Committed part IDs returned inside [`PartCommitResponse::data`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PartCommitData {
+    /// Zero-based indices of staged parts successfully finalized on the server (`part_list`).
+    #[serde(default, deserialize_with = "deserialize_u32_vec_or_null")]
+    pub part_list: Vec<u32>,
 }
 
 /// Response returned by [`PartCommit`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PartCommitResponse {
-    /// API status code (`0` = chunk checkpoint recorded).
+    /// API status code (`0` = success; non-zero is non-fatal — fall back to [`Superfile2Upload`]).
     #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
+    /// Promoted part list returned by the server (`data.part_list`).
+    #[serde(default)]
+    pub data: Option<PartCommitData>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
     pub request_id: Option<serde_json::Value>,
@@ -526,13 +559,15 @@ impl Endpoint for PartCommit {
     }
 }
 
-/// Queries already-committed chunk descriptors (`part_id`, `part_md5`, `part_crc32`, `part_size`)
-/// for resuming an interrupted upload.
+/// Queries staged/uncommitted chunk descriptors (`part_id`, `part_md5`, `part_crc32`, `part_size`)
+/// for resuming an interrupted `x-enable-resume=1` upload.
 ///
-/// Enterprise uploads use `/mid_enterprise_v2/api/getpartlist`. The response `part_list[]` array
-/// contains objects with `part_id`, `part_md5`, `part_crc32`, and `part_size`.
+/// Enterprise uploads use `/mid_enterprise_v2/api/getpartlist`. Only entries where `part_size`
+/// equals the full expected chunk length and `part_md5` matches the local chunk MD5 can be
+/// promoted via [`PartCommit`] (passing the server-returned `part_crc32` verbatim); partial
+/// entries must be re-uploaded via [`Superfile2Upload`].
 ///
-/// Ref: `bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10`.
+/// Ref: `bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10, 0x180229430`.
 ///
 /// # Responses
 /// - `0`: Success — returns committed `part_list[]` entries (`part_id`, `part_md5`, `part_crc32`, `part_size`).

@@ -18,8 +18,7 @@ use bdnd_core::api::upload::{
     Superfile2Upload, Superfile2UploadResponse,
 };
 use bdnd_core::crypto::{
-    compute_part_crc32, compute_rapid_checkout_offset, compute_slice_md5,
-    compute_upload_chunk_size, md5_hex_lower,
+    compute_rapid_checkout_offset, compute_slice_md5, compute_upload_chunk_size, md5_hex_lower,
 };
 use bdnd_core::transit::{TransitDecryptor, align_to_slice};
 use bdnd_core::types::{AppId, HexMd5Lower, RemotePath, UploadRtype};
@@ -423,6 +422,9 @@ impl TransferService {
             }
         }
 
+        let defaults = self.bdnd.transfer_defaults();
+        let use_part_commit = opts.use_part_commit.unwrap_or(defaults.use_part_commit);
+
         let cp_key = format!("{}:{}", remote.as_str(), hashes.content_md5);
         let checkpointer = self.bdnd.checkpointer();
         let total_parts = hashes.block_list.len();
@@ -445,24 +447,85 @@ impl TransferService {
 
         let missing_indices: Vec<u32>;
         if let Some(ref uid) = upload_id {
-            // Confirm already committed parts with the server when available.
-            let all_idx: Vec<u32> = (0..total_parts as u32).collect();
-            if let Ok(parts_resp) = self
-                .bdnd
-                .execute(&GetPartList {
-                    path: remote.clone(),
-                    uploadid: uid.clone(),
-                    part_list: all_idx,
-                })
-                .await
+            // Query staged uncommitted chunks on the server and promote only full verified ones
+            // via PartCommit (bnusdk.dll @ 0x180227a10, 0x180224fa0, 0x1802264a0).
+            let remaining: Vec<u32> = (0..total_parts as u32)
+                .filter(|idx| !completed_parts.contains_key(idx))
+                .collect();
+            if !remaining.is_empty()
+                && use_part_commit
+                && let Ok(parts_resp) = self
+                    .bdnd
+                    .execute(&GetPartList {
+                        path: remote.clone(),
+                        uploadid: uid.clone(),
+                        part_list: remaining.clone(),
+                    })
+                    .await
                 && parts_resp.errno == 0
             {
-                for entry in parts_resp.part_list {
-                    if let (Some(pid), Some(pmd5)) = (
-                        entry.get("part_id").and_then(serde_json::Value::as_u64),
-                        entry.get("part_md5").and_then(serde_json::Value::as_str),
-                    ) {
-                        completed_parts.insert(pid as u32, pmd5.to_owned());
+                let mut staged_to_commit = Vec::new();
+                let remaining_set: BTreeSet<u32> = remaining.iter().copied().collect();
+                for entry in &parts_resp.part_list {
+                    let Some(pid_u64) = entry.get("part_id").and_then(json_as_u64) else {
+                        continue;
+                    };
+                    let Ok(pid) = u32::try_from(pid_u64) else {
+                        continue;
+                    };
+                    if !remaining_set.contains(&pid) || (pid as usize) >= total_parts {
+                        continue;
+                    }
+                    let expected_len = part_len(pid, hashes.chunk_size, hashes.file_size);
+                    let Some(part_size) = entry.get("part_size").and_then(json_as_u64) else {
+                        continue;
+                    };
+                    if part_size != expected_len {
+                        continue;
+                    }
+                    let Some(pmd5) = entry.get("part_md5").and_then(serde_json::Value::as_str)
+                    else {
+                        continue;
+                    };
+                    let expected_md5 = &hashes.block_list[pid as usize];
+                    if !pmd5.eq_ignore_ascii_case(expected_md5.as_str()) {
+                        continue;
+                    }
+                    let Ok(parsed_md5) = HexMd5Lower::new(pmd5) else {
+                        continue;
+                    };
+                    let part_crc32 = entry.get("part_crc32").and_then(json_as_u64).unwrap_or(0);
+                    staged_to_commit.push(PartCommitEntry {
+                        part_id: pid,
+                        part_size,
+                        part_md5: parsed_md5,
+                        part_crc32,
+                    });
+                }
+                if !staged_to_commit.is_empty()
+                    && let Ok(pc) = self
+                        .bdnd
+                        .execute(&PartCommit {
+                            path: remote.clone(),
+                            uploadid: uid.clone(),
+                            part_info: staged_to_commit.clone(),
+                        })
+                        .await
+                    && pc.errno == 0
+                {
+                    let committed_ids: Option<BTreeSet<u32>> = pc
+                        .data
+                        .as_ref()
+                        .filter(|d| !d.part_list.is_empty())
+                        .map(|d| d.part_list.iter().copied().collect());
+                    for entry in staged_to_commit {
+                        if committed_ids
+                            .as_ref()
+                            .is_none_or(|ids| ids.contains(&entry.part_id))
+                        {
+                            completed_parts
+                                .insert(entry.part_id, entry.part_md5.as_str().to_owned());
+                        }
                     }
                 }
             }
@@ -590,12 +653,10 @@ impl TransferService {
         let loc_resp = Arc::new(loc_resp);
 
         // 4. Upload missing chunks concurrently.
-        let defaults = self.bdnd.transfer_defaults();
         let concurrency = opts
             .concurrency
             .unwrap_or(defaults.upload_concurrency)
             .max(1);
-        let use_part_commit = opts.use_part_commit.unwrap_or(defaults.use_part_commit);
         let verify_part_md5 = opts.verify_part_md5.unwrap_or(defaults.verify_part_md5);
 
         let sem = Arc::new(Semaphore::new(concurrency));
@@ -641,7 +702,6 @@ impl TransferService {
                     return Err(Error::Cancelled);
                 }
                 let chunk_bytes = reader(part_offset, len).await?;
-                let part_crc32 = compute_part_crc32(&chunk_bytes);
                 let part_size = chunk_bytes.len() as u64;
 
                 let mut last_err = None;
@@ -724,23 +784,6 @@ impl TransferService {
                     })
                 })?;
 
-                if use_part_commit {
-                    let parsed_md5 = HexMd5Lower::new(&part_md5_str)?;
-                    let pc = bdnd
-                        .execute(&PartCommit {
-                            path: remote.clone(),
-                            uploadid: upload_id.clone(),
-                            part_info: vec![PartCommitEntry {
-                                part_id: part_seq,
-                                part_md5: parsed_md5,
-                                part_crc32,
-                                part_size,
-                            }],
-                        })
-                        .await?;
-                    check_errno("/api/batch/partcommit", pc.errno, "partcommit failed")?;
-                }
-
                 let new_done = done_bytes.fetch_add(part_size, Ordering::Relaxed) + part_size;
                 {
                     let mut st = state.lock().await;
@@ -774,6 +817,19 @@ impl TransferService {
         }
 
         // 5. Finalize file via CreateCommit.
+        let final_block_list = {
+            let st = state.lock().await;
+            hashes
+                .block_list
+                .iter()
+                .enumerate()
+                .map(|(idx, fallback)| {
+                    st.get(&(idx as u32))
+                        .and_then(|s| HexMd5Lower::new(s).ok())
+                        .unwrap_or_else(|| fallback.clone())
+                })
+                .collect::<Vec<_>>()
+        };
         let commit = self
             .bdnd
             .execute(&CreateCommit {
@@ -782,7 +838,7 @@ impl TransferService {
                 size: hashes.file_size,
                 isdir: false,
                 uploadid: Some(upload_id),
-                block_list: hashes.block_list,
+                block_list: final_block_list,
                 rtype: opts.rtype,
                 local_ctime: hashes.local_ctime,
                 local_mtime: hashes.local_mtime,
@@ -793,8 +849,14 @@ impl TransferService {
             let _ = checkpointer.remove_upload(&cp_key).await;
         }
 
+        let committed_path = if commit.path.is_empty() {
+            remote.to_string()
+        } else {
+            commit.path
+        };
+
         opts.observer.on_event(TransferEvent::UploadCompleted {
-            remote_path: commit.path.clone(),
+            remote_path: committed_path.clone(),
             fs_id: commit.fs_id,
             total_bytes: hashes.file_size,
             rapid: false,
@@ -802,7 +864,7 @@ impl TransferService {
 
         Ok(UploadReport {
             fs_id: commit.fs_id,
-            path: commit.path,
+            path: committed_path,
             size: hashes.file_size,
             md5: commit.md5.unwrap_or_else(|| hashes.content_md5.to_string()),
             rapid: false,
@@ -1185,6 +1247,11 @@ impl TransferService {
             .ok_or_else(|| Error::Transfer(format!("remote file not found: {remote}")))?;
         Ok((meta.size, opts.expected_md5.clone().or(meta.md5)))
     }
+}
+
+fn json_as_u64(v: &serde_json::Value) -> Option<u64> {
+    v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
 }
 
 fn part_len(part_seq: u32, chunk_size: u64, file_size: u64) -> u64 {
