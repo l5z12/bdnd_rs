@@ -5,9 +5,9 @@ use crate::commands::auth;
 use crate::config::{CliConfig, parse_platform};
 use crate::ui::prompts::render_config;
 use crate::ui::theme::{
-    accent, info, muted, parse_byte_size, print_json, print_kv_card, success, warn,
+    accent, badge_vip, info, muted, parse_byte_size, print_json, print_kv_card, success, warn,
 };
-use bdnd::{Error, JsonFileSessionStore, Result, SessionStore, generate_random_devuid};
+use bdnd::{Bdnd, Error, JsonFileSessionStore, Result, SessionStore, generate_random_devuid};
 use bdnd_core::crypto::{DevUid, PcGuid};
 use bdnd_core::profile::TransportProfile;
 use bdnd_core::types::Platform;
@@ -72,6 +72,74 @@ async fn sync_existing_session_config(
     profile.client_config = new_cfg.clone();
     store.save(&profile).await?;
     Ok(true)
+}
+
+async fn prompt_sign_in(
+    client: &Bdnd,
+    has_session: bool,
+    rc: inquire::ui::RenderConfig<'static>,
+) -> Result<()> {
+    let choices = if has_session {
+        vec![
+            "Skip for now",
+            "QR code login",
+            "Cookie login",
+            "Passport (BDUSS + ptoken) login",
+            "Refresh current session",
+        ]
+    } else {
+        vec![
+            "QR code login",
+            "Cookie login",
+            "Passport (BDUSS + ptoken) login",
+            "Skip for now",
+        ]
+    };
+    let choice = Select::new("Sign in now?", choices)
+        .without_filtering()
+        .with_render_config(rc)
+        .prompt()
+        .map_err(|_| Error::Cancelled)?;
+
+    match choice {
+        "QR code login" => {
+            auth::run(
+                client,
+                AuthCommand::Login {
+                    save_qr: None,
+                    open: false,
+                    no_qr: false,
+                    timeout: 180,
+                },
+                false,
+            )
+            .await
+        }
+        "Cookie login" => {
+            auth::run(
+                client,
+                AuthCommand::Cookies {
+                    bduss: None,
+                    stoken: None,
+                },
+                false,
+            )
+            .await
+        }
+        "Passport (BDUSS + ptoken) login" => {
+            auth::run(
+                client,
+                AuthCommand::Passport {
+                    bduss: None,
+                    ptoken: None,
+                },
+                false,
+            )
+            .await
+        }
+        "Refresh current session" => auth::run(client, AuthCommand::Refresh, false).await,
+        _ => Ok(()),
+    }
 }
 
 pub async fn run(
@@ -202,19 +270,77 @@ pub async fn run(
 
     // Interactive setup wizard
     let rc = render_config();
+    let existing_session = JsonFileSessionStore::new(session_path.clone())
+        .load()
+        .await?
+        .and_then(|p| p.session);
+
+    let cfg_state = if cfg_path.exists() {
+        info("exists")
+    } else {
+        muted("not created yet")
+    };
+    let sess_state = match existing_session {
+        Some(ref s) => format!("uk={}, {}", s.uk, badge_vip(s.vip, s.vip_level)),
+        None => muted("not signed in yet"),
+    };
+
     println!("\n{}", accent("Baidu Netdisk CLI — Device & Client Setup"));
-    println!("{} {}", muted("Config:"), cfg_path.display());
-    println!("{} {}\n", muted("Session:"), session_path.display());
+    println!(
+        "{} {}  ({})",
+        muted("Config: "),
+        cfg_path.display(),
+        cfg_state
+    );
+    println!(
+        "{} {}  ({})\n",
+        muted("Session:"),
+        session_path.display(),
+        sess_state
+    );
 
     if cfg_path.exists() && !args.force {
-        let proceed = Confirm::new("config.toml already exists. Update it?")
-            .with_default(true)
-            .with_render_config(rc)
-            .prompt()
-            .map_err(|_| Error::Cancelled)?;
-        if !proceed {
-            println!("{}", muted("Aborted."));
-            return Ok(());
+        let choices = if existing_session.is_none() {
+            vec![
+                "Sign in now (keep existing config.toml)",
+                "Update device & client config",
+                "Cancel",
+            ]
+        } else {
+            vec![
+                "Update device & client config",
+                "Sign in / switch account (keep existing config.toml)",
+                "Refresh current session tokens",
+                "Cancel",
+            ]
+        };
+        let action = Select::new(
+            "config.toml already exists. What would you like to do?",
+            choices,
+        )
+        .without_filtering()
+        .with_render_config(rc)
+        .prompt()
+        .map_err(|_| Error::Cancelled)?;
+
+        match action {
+            "Sign in now (keep existing config.toml)" => {
+                let client = cfg.to_builder(verbose)?.build_and_load().await?;
+                return prompt_sign_in(&client, false, rc).await;
+            }
+            "Sign in / switch account (keep existing config.toml)" => {
+                let client = cfg.to_builder(verbose)?.build_and_load().await?;
+                return prompt_sign_in(&client, true, rc).await;
+            }
+            "Refresh current session tokens" => {
+                let client = cfg.to_builder(verbose)?.build_and_load().await?;
+                return auth::run(&client, AuthCommand::Refresh, false).await;
+            }
+            "Update device & client config" => {}
+            _ => {
+                println!("{}", muted("Aborted."));
+                return Ok(());
+            }
         }
     }
 
@@ -547,42 +673,5 @@ pub async fn run(
 
     // 8. Optional immediate sign-in
     println!();
-    let sign_in_choices = if synced {
-        vec!["Skip for now", "QR code login", "Cookie login"]
-    } else {
-        vec!["QR code login", "Cookie login", "Skip for now"]
-    };
-    let choice = Select::new("Sign in now?", sign_in_choices)
-        .without_filtering()
-        .with_render_config(rc)
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-
-    match choice {
-        "QR code login" => {
-            auth::run(
-                &client,
-                AuthCommand::Login {
-                    save_qr: None,
-                    open: false,
-                    no_qr: false,
-                    timeout: 180,
-                },
-                false,
-            )
-            .await
-        }
-        "Cookie login" => {
-            auth::run(
-                &client,
-                AuthCommand::Cookies {
-                    bduss: None,
-                    stoken: None,
-                },
-                false,
-            )
-            .await
-        }
-        _ => Ok(()),
-    }
+    prompt_sign_in(&client, synced, rc).await
 }
