@@ -3,7 +3,7 @@
 use crate::cli::{AuthCommand, InitArgs};
 use crate::commands::auth;
 use crate::config::{CliConfig, parse_platform};
-use crate::ui::prompts::render_config;
+use crate::ui::prompts::{render_config, select};
 use crate::ui::theme::{
     accent, badge_vip, info, muted, parse_byte_size, print_json, print_kv_card, success, warn,
 };
@@ -11,7 +11,7 @@ use bdnd::{Bdnd, Error, JsonFileSessionStore, Result, SessionStore, generate_ran
 use bdnd_core::crypto::{DevUid, PcGuid};
 use bdnd_core::profile::TransportProfile;
 use bdnd_core::types::Platform;
-use inquire::{Confirm, Select, Text};
+use inquire::{Confirm, Text};
 use serde_json::json;
 use std::io::IsTerminal;
 use std::path::Path;
@@ -74,11 +74,7 @@ async fn sync_existing_session_config(
     Ok(true)
 }
 
-async fn prompt_sign_in(
-    client: &Bdnd,
-    has_session: bool,
-    rc: inquire::ui::RenderConfig<'static>,
-) -> Result<()> {
+async fn prompt_sign_in(client: &Bdnd, has_session: bool) -> Result<()> {
     let choices = if has_session {
         vec![
             "Skip for now",
@@ -95,9 +91,7 @@ async fn prompt_sign_in(
             "Skip for now",
         ]
     };
-    let choice = Select::new("Sign in now?", choices)
-        .without_filtering()
-        .with_render_config(rc)
+    let choice = select("Sign in now?", choices)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
 
@@ -314,23 +308,21 @@ pub async fn run(
                 "Cancel",
             ]
         };
-        let action = Select::new(
+        let action = select(
             "config.toml already exists. What would you like to do?",
             choices,
         )
-        .without_filtering()
-        .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
 
         match action {
             "Sign in now (keep existing config.toml)" => {
                 let client = cfg.to_builder(verbose)?.build_and_load().await?;
-                return prompt_sign_in(&client, false, rc).await;
+                return prompt_sign_in(&client, false).await;
             }
             "Sign in / switch account (keep existing config.toml)" => {
                 let client = cfg.to_builder(verbose)?.build_and_load().await?;
-                return prompt_sign_in(&client, true, rc).await;
+                return prompt_sign_in(&client, true).await;
             }
             "Refresh current session tokens" => {
                 let client = cfg.to_builder(verbose)?.build_and_load().await?;
@@ -359,10 +351,8 @@ pub async fn run(
         | Platform::LinuxLoong64
         | Platform::LinuxMips64el => 2,
     };
-    let plat_sel = Select::new("Desktop platform to emulate:", plat_choices)
+    let plat_sel = select("Desktop platform to emulate:", plat_choices)
         .with_starting_cursor(plat_default)
-        .without_filtering()
-        .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
     let platform = match plat_sel {
@@ -411,9 +401,7 @@ pub async fn run(
     dev_choices.push("Generate from hardware fingerprint (pc_code / CPU / disk / MAC / vol)");
     dev_choices.push("Paste existing devuid (BDIMXV2-O_...)");
 
-    let dev_choice = Select::new("Device identifier (devuid):", dev_choices)
-        .without_filtering()
-        .with_render_config(rc)
+    let dev_choice = select("Device identifier (devuid):", dev_choices)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
 
@@ -558,10 +546,8 @@ pub async fn run(
         "0 — Plaintext CDN URLs",
         "1 — Transit-encrypted CDN URLs (AES decrypted locally)",
     ];
-    let eck_sel = Select::new("CDN transit encryption (eck):", eck_choices)
+    let eck_sel = select("CDN transit encryption (eck):", eck_choices)
         .with_starting_cursor(usize::from(cfg.eck.unwrap_or(0) == 1))
-        .without_filtering()
-        .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
     cfg.eck = Some(u8::from(eck_sel.starts_with('1')));
@@ -570,10 +556,8 @@ pub async fn run(
         "0 — Default HTTP/CDN locate",
         "1 — Prefer HTTPS locate (ehps=1)",
     ];
-    let ehps_sel = Select::new("PCS locate HTTPS flag (ehps):", ehps_choices)
+    let ehps_sel = select("PCS locate HTTPS flag (ehps):", ehps_choices)
         .with_starting_cursor(usize::from(args.ehps.or(cfg.ehps).unwrap_or(0) == 1))
-        .without_filtering()
-        .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
     cfg.ehps = Some(u8::from(ehps_sel.starts_with('1')));
@@ -673,5 +657,5 @@ pub async fn run(
 
     // 8. Optional immediate sign-in
     println!();
-    prompt_sign_in(&client, synced, rc).await
+    prompt_sign_in(&client, synced).await
 }

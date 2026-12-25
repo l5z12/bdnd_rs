@@ -15,6 +15,15 @@ pub(crate) fn render_config() -> RenderConfig<'static> {
     }
 }
 
+/// Build a fixed-choice [`Select`] menu with filtering disabled and a matching help message
+/// (`inquire 0.9.5` keeps `"type to filter"` in `DEFAULT_HELP_MESSAGE` even when disabled).
+pub(crate) fn select<'a, T: std::fmt::Display>(message: &'a str, options: Vec<T>) -> Select<'a, T> {
+    Select::new(message, options)
+        .without_filtering()
+        .with_help_message("↑↓ to move, enter to select")
+        .with_render_config(render_config())
+}
+
 /// Prompt for confirmation unless `yes_flag` is set. Never hangs in non-TTY scripts.
 pub fn prompt_confirm(message: &str, yes_flag: bool, as_json: bool) -> Result<bool> {
     if yes_flag {
@@ -57,9 +66,7 @@ pub fn prompt_cookies() -> Result<(String, String)> {
         "Enter BDUSS and STOKEN separately (masked)",
         "Paste full browser Cookie header",
     ];
-    let choice = Select::new("How would you like to provide cookies?", choices)
-        .without_filtering()
-        .with_render_config(render_config())
+    let choice = select("How would you like to provide cookies?", choices)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
 
