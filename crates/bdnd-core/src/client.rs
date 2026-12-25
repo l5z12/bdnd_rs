@@ -224,7 +224,7 @@ impl BdndClient {
         if uinfo.errno != 0 {
             return Err(Error::Api {
                 code: uinfo.errno,
-                message: "account uinfo failed".to_owned(),
+                message: uinfo.error_message().to_owned(),
             });
         }
         let uk = uinfo.uk;
@@ -233,7 +233,7 @@ impl BdndClient {
         if status.errno != 0 {
             return Err(Error::Api {
                 code: status.errno,
-                message: "login status failed".to_owned(),
+                message: status.error_message().to_owned(),
             });
         }
         let bdstoken = status
@@ -249,7 +249,7 @@ impl BdndClient {
         if report.errno != 0 {
             return Err(Error::Api {
                 code: report.errno,
-                message: "report user failed".to_owned(),
+                message: report.error_message().to_owned(),
             });
         }
         let sign_key = decrypt_sign_key(uk, &report.uinfo)?;
@@ -268,28 +268,10 @@ impl BdndClient {
         if membership.error_code != 0 {
             return Err(Error::Api {
                 code: membership.error_code,
-                message: "membership user query failed".to_owned(),
+                message: membership.error_message().to_owned(),
             });
         }
-        let now = membership.currenttime;
-        let mut vip = VipType::Normal;
-        for info in &membership.product_infos {
-            if info.status == 0 && info.end_time >= now {
-                if info.product_name.starts_with("svip") {
-                    vip = VipType::Svip;
-                    break;
-                } else if info.product_name.starts_with("vip") {
-                    vip = VipType::Vip;
-                }
-            }
-        }
-        let vip_level = membership
-            .level_info
-            .as_ref()
-            .and_then(|v| v.get("current_level"))
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(0);
+        let (vip, vip_level) = membership.resolve_vip_tier();
 
         let session = SessionState::personal(cookies, uk, bdstoken, sign_key, vip, vip_level);
         self.session = Some(session.clone());

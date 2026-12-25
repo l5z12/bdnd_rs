@@ -290,11 +290,11 @@ impl AuthService {
             .await;
 
         let uinfo = self.bdnd.execute(&AccountUinfo).await?;
-        check_errno("/api/account/uinfo", uinfo.errno, "account uinfo failed")?;
+        check_errno("/api/account/uinfo", uinfo.errno, uinfo.error_message())?;
         let uk = uinfo.uk;
 
         let status = self.bdnd.execute(&LoginStatus).await?;
-        check_errno("/api/loginStatus", status.errno, "login status failed")?;
+        check_errno("/api/loginStatus", status.errno, status.error_message())?;
         let bdstoken = status
             .login_info
             .map(|info| info.bdstoken)
@@ -308,7 +308,7 @@ impl AuthService {
                 action: ReportUserAction::PcDesktopLogin,
             })
             .await?;
-        check_errno("/api/report/user", report.errno, "report user failed")?;
+        check_errno("/api/report/user", report.errno, report.error_message())?;
         let sign_key = decrypt_sign_key(uk, &report.uinfo)?;
 
         // Install base signed session before querying membership tier.
@@ -327,27 +327,9 @@ impl AuthService {
         check_errno(
             "/rest/2.0/membership/user",
             membership.error_code,
-            "membership query failed",
+            membership.error_message(),
         )?;
-        let now = membership.currenttime;
-        let mut vip = VipType::Normal;
-        for info in &membership.product_infos {
-            if info.status == 0 && info.end_time >= now {
-                if info.product_name.starts_with("svip") {
-                    vip = VipType::Svip;
-                    break;
-                } else if info.product_name.starts_with("vip") {
-                    vip = VipType::Vip;
-                }
-            }
-        }
-        let vip_level = membership
-            .level_info
-            .as_ref()
-            .and_then(|v| v.get("current_level"))
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(0);
+        let (vip, vip_level) = membership.resolve_vip_tier();
 
         let session = SessionState::personal(cookies, uk, bdstoken, sign_key, vip, vip_level);
         self.bdnd.set_session(session.clone()).await;

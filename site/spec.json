@@ -275,9 +275,18 @@
       "host": "https://pan.baidu.com",
       "user_agent_example": "netdisk;8.11.2.101;PC;PC-Windows;10.0.22631;WindowsBaiduYunGuanJia",
       "cookies": "Cookie: BDUSS=<bduss>;STOKEN=<stoken>",
-      "signing_scheme": "None (used before uk and sign_key exist)",
-      "auto_query_params": [],
-      "description": "`https://pan.baidu.com` with Desktop UA and `BDUSS` + `STOKEN` cookies, without `rand`/`rand2` (used during initial post-login bootstrap before `uk` and `sign_key` are obtained)."
+      "signing_scheme": "PanDesktopCommon (unsigned desktop common suffix before sign_key exists)",
+      "auto_query_params": [
+        "clienttype=8",
+        "channel=<platform>_<os_ver>_Uniyunguanjia_netdisk_<channel_id>",
+        "version=8.11.2.101",
+        "devuid=<devuid>",
+        "win64=1",
+        "vip=<vip>",
+        "vip_level=<vip_level>",
+        "logid=<logid>"
+      ],
+      "description": "`https://pan.baidu.com` with Desktop UA, `BDUSS` + `STOKEN` cookies, and the unsigned desktop common suffix (`clienttype`, `channel`, `version`, `devuid`, `win64`, `vip`, `vip_level`, `logid`) without `rand`/`rand2` (used during initial post-login bootstrap before `uk` and `sign_key` are obtained; `browserengine.dll @ 0x1805c39a0`)."
     },
     {
       "id": "bnusdk-pan",
@@ -385,6 +394,7 @@
       "produced_by_endpoint": null,
       "consumed_by": [
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "dss-push"
       ],
@@ -405,6 +415,7 @@
         "desktop_rand2",
         "kernel_rand",
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "pcs-kernel",
         "dss-push",
@@ -1085,6 +1096,7 @@
       "produced_by_endpoint": null,
       "consumed_by": [
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "dss-push"
       ],
@@ -1117,6 +1129,7 @@
       "produced_by_endpoint": null,
       "consumed_by": [
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "dss-push"
       ],
@@ -3273,6 +3286,7 @@
       "produced_by_endpoint": "tickets.membership_user_query",
       "consumed_by": [
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "dss-push",
         "tickets.freq_ctrl_get",
@@ -3296,6 +3310,7 @@
       "produced_by_endpoint": "tickets.membership_user_query",
       "consumed_by": [
         "pan-desktop",
+        "pan-bootstrap",
         "bnusdk-pan",
         "dss-push"
       ],
@@ -6732,6 +6747,7 @@
       "response_fields": [
         "avatar_url",
         "baidu_name",
+        "errmsg",
         "errno",
         "netdisk_name",
         "uk",
@@ -6749,6 +6765,13 @@
           },
           "baidu_name": {
             "description": "Baidu Passport display name (`baidu_name`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errmsg": {
+            "description": "Optional server error message when `errno != 0` (`errmsg`).",
             "type": [
               "string",
               "null"
@@ -6794,7 +6817,7 @@
       "wire_example": {
         "method": "POST",
         "logical_url": "https://pan.baidu.com/api/account/uinfo?udr=1",
-        "full_url": "https://pan.baidu.com/api/account/uinfo?udr=1",
+        "full_url": "https://pan.baidu.com/api/account/uinfo?udr=1&clienttype=8&channel=Windows_10.0.22631_Uniyunguanjia_netdisk_00000000000000000000000040000001&version=8.11.2.101&devuid=BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D&win64=1&vip=0&vip_level=0&logid=MTcwMDAwMDAwMCwxMjM0NTY%3D",
         "headers": [
           [
             "User-Agent",
@@ -7594,7 +7617,8 @@
       "params": [],
       "response_fields": [
         "errno",
-        "login_info"
+        "login_info",
+        "show_msg"
       ],
       "response_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -7643,6 +7667,13 @@
               }
             ],
             "description": "Active session identity and `bdstoken` details (`login_info`)."
+          },
+          "show_msg": {
+            "description": "Optional server error message when `errno != 0` (`show_msg`).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "title": "LoginStatusResponse",
@@ -7660,7 +7691,7 @@
       "wire_example": {
         "method": "POST",
         "logical_url": "https://pan.baidu.com/api/loginStatus",
-        "full_url": "https://pan.baidu.com/api/loginStatus",
+        "full_url": "https://pan.baidu.com/api/loginStatus?clienttype=8&channel=Windows_10.0.22631_Uniyunguanjia_netdisk_00000000000000000000000040000001&version=8.11.2.101&devuid=BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D&win64=1&vip=0&vip_level=0&logid=MTcwMDAwMDAwMCwxMjM0NTY%3D",
         "headers": [
           [
             "User-Agent",
@@ -8291,15 +8322,36 @@
           },
           "example": "web_login",
           "description": "Login event action label."
+        },
+        {
+          "name": "need_boardinfo",
+          "location": "form",
+          "ty": "str",
+          "encoding": "plain",
+          "required": true,
+          "source": {
+            "kind": "constant",
+            "value": "1"
+          },
+          "example": "1",
+          "description": "Include desktop announcement/board metadata alongside encrypted `uinfo` (`need_boardinfo=1`, `core.asar @ 94690930`)."
         }
       ],
       "response_fields": [
+        "errmsg",
         "errno",
         "uinfo"
       ],
       "response_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "errmsg": {
+            "description": "Optional server error message when `errno != 0` (`errmsg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "errno": {
             "description": "API status code (`0` = success).",
             "format": "int64",
@@ -8320,7 +8372,7 @@
       "wire_example": {
         "method": "POST",
         "logical_url": "https://pan.baidu.com/api/report/user",
-        "full_url": "https://pan.baidu.com/api/report/user",
+        "full_url": "https://pan.baidu.com/api/report/user?clienttype=8&channel=Windows_10.0.22631_Uniyunguanjia_netdisk_00000000000000000000000040000001&version=8.11.2.101&devuid=BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D&win64=1&vip=0&vip_level=0&logid=MTcwMDAwMDAwMCwxMjM0NTY%3D",
         "headers": [
           [
             "User-Agent",
@@ -8344,7 +8396,7 @@
           ]
         ],
         "body_content_type": "application/x-www-form-urlencoded",
-        "body_preview": "action=web_login"
+        "body_preview": "action=web_login&need_boardinfo=1"
       },
       "rust_snippet": "let r = client.execute(&auth::ReportUser::default()).await?;\nlet sign_key = bdnd_core::crypto::decrypt_sign_key(uk, &r.uinfo)?;"
     },
@@ -10349,7 +10401,7 @@
       "wire_example": {
         "method": "GET",
         "logical_url": "https://pan.baidu.com/api/wechat/qrcode?width=150&clienttype=1&shorturl=https%3A%2F%2Fpan.baidu.com%2Fs%2F1abc",
-        "full_url": "https://pan.baidu.com/api/wechat/qrcode?width=150&clienttype=1&shorturl=https%3A%2F%2Fpan.baidu.com%2Fs%2F1abc",
+        "full_url": "https://pan.baidu.com/api/wechat/qrcode?width=150&clienttype=1&shorturl=https%3A%2F%2Fpan.baidu.com%2Fs%2F1abc&clienttype=8&channel=Windows_10.0.22631_Uniyunguanjia_netdisk_00000000000000000000000040000001&version=8.11.2.101&devuid=BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D&win64=1&vip=0&vip_level=0&logid=MTcwMDAwMDAwMCwxMjM0NTY%3D",
         "headers": [
           [
             "User-Agent",
@@ -72806,6 +72858,7 @@
       "response_fields": [
         "currenttime",
         "error_code",
+        "error_msg",
         "level_info",
         "product_infos"
       ],
@@ -72814,6 +72867,20 @@
         "definitions": {
           "MembershipProductInfo": {
             "properties": {
+              "cluster": {
+                "description": "Product cluster category (e.g. `\"vip\"`, `\"contentvip\"`).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detail_cluster": {
+                "description": "Detailed product sub-cluster (e.g. `\"svip\"` for Super VIP).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "end_time": {
                 "description": "Subscription expiration Unix timestamp in seconds (`end_time`).",
                 "format": "uint64",
@@ -72859,6 +72926,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "error_msg": {
+            "description": "Optional membership error message when `error_code != 0` (`error_msg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "level_info": {
             "description": "VIP growth level metadata (`level_info.current_level` supplies `vip_level`)."
           },
@@ -72879,6 +72953,8 @@
         "level_info": {},
         "product_infos": [
           {
+            "cluster": "example",
+            "detail_cluster": "example",
             "end_time": 0,
             "product_id": "example",
             "product_name": "example",
@@ -106655,7 +106731,7 @@
       "wire_example": {
         "method": "GET",
         "logical_url": "https://pan.baidu.com/api/getaddfriendqrcode?web=1&clienttype=0",
-        "full_url": "https://pan.baidu.com/api/getaddfriendqrcode?web=1&clienttype=0",
+        "full_url": "https://pan.baidu.com/api/getaddfriendqrcode?web=1&clienttype=0&clienttype=8&channel=Windows_10.0.22631_Uniyunguanjia_netdisk_00000000000000000000000040000001&version=8.11.2.101&devuid=BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D&win64=1&vip=0&vip_level=0&logid=MTcwMDAwMDAwMCwxMjM0NTY%3D",
         "headers": [
           [
             "User-Agent",
