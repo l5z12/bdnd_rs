@@ -3,7 +3,7 @@
 use crate::cli::{AuthCommand, InitArgs};
 use crate::commands::auth;
 use crate::config::{CliConfig, parse_platform};
-use crate::ui::prompts::{render_config, select};
+use crate::ui::prompts::{confirm, render_config, select, select_with_default};
 use crate::ui::theme::{
     accent, badge_vip, info, muted, parse_byte_size, print_json, print_kv_card, success, warn,
 };
@@ -11,7 +11,7 @@ use bdnd::{Bdnd, Error, JsonFileSessionStore, Result, SessionStore, generate_ran
 use bdnd_core::crypto::{DevUid, PcGuid};
 use bdnd_core::profile::TransportProfile;
 use bdnd_core::types::Platform;
-use inquire::{Confirm, Text};
+use inquire::Text;
 use serde_json::json;
 use std::io::IsTerminal;
 use std::path::Path;
@@ -91,11 +91,8 @@ async fn prompt_sign_in(client: &Bdnd, has_session: bool) -> Result<()> {
             "Skip for now",
         ]
     };
-    let choice = select("Sign in now?", choices)
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-
-    match choice {
+    let idx = select("Sign in now?", &choices)?;
+    match choices[idx] {
         "QR code login" => {
             auth::run(
                 client,
@@ -308,14 +305,11 @@ pub async fn run(
                 "Cancel",
             ]
         };
-        let action = select(
+        let idx = select(
             "config.toml already exists. What would you like to do?",
-            choices,
-        )
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-
-        match action {
+            &choices,
+        )?;
+        match choices[idx] {
             "Sign in now (keep existing config.toml)" => {
                 let client = cfg.to_builder(verbose)?.build_and_load().await?;
                 return prompt_sign_in(&client, false).await;
@@ -351,11 +345,9 @@ pub async fn run(
         | Platform::LinuxLoong64
         | Platform::LinuxMips64el => 2,
     };
-    let plat_sel = select("Desktop platform to emulate:", plat_choices)
-        .with_starting_cursor(plat_default)
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-    let platform = match plat_sel {
+    let plat_idx =
+        select_with_default("Desktop platform to emulate:", &plat_choices, plat_default)?;
+    let platform = match plat_choices[plat_idx] {
         "macOS" => Platform::Mac,
         "Linux" => Platform::Linux,
         _ => Platform::Windows,
@@ -383,11 +375,10 @@ pub async fn run(
 
     // 3. 64-bit Windows flag
     if platform == Platform::Windows {
-        let win64 = Confirm::new("Report 64-bit Windows (win64=1)?")
-            .with_default(args.win64.or(cfg.win64).unwrap_or(true))
-            .with_render_config(rc)
-            .prompt()
-            .map_err(|_| Error::Cancelled)?;
+        let win64 = confirm(
+            "Report 64-bit Windows (win64=1)?",
+            args.win64.or(cfg.win64).unwrap_or(true),
+        )?;
         cfg.win64 = Some(win64);
     }
 
@@ -401,9 +392,8 @@ pub async fn run(
     dev_choices.push("Generate from hardware fingerprint (pc_code / CPU / disk / MAC / vol)");
     dev_choices.push("Paste existing devuid (BDIMXV2-O_...)");
 
-    let dev_choice = select("Device identifier (devuid):", dev_choices)
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
+    let dev_idx = select("Device identifier (devuid):", &dev_choices)?;
+    let dev_choice = dev_choices[dev_idx];
 
     if dev_choice.starts_with("Keep") {
         // leave cfg.devuid intact
@@ -460,11 +450,7 @@ pub async fn run(
                 "{} CRC-32 checksum did not verify against the BDIMXV2-O_ format.",
                 warn("warn:")
             );
-            let keep = Confirm::new("Save this devuid anyway?")
-                .with_default(false)
-                .with_render_config(rc)
-                .prompt()
-                .map_err(|_| Error::Cancelled)?;
+            let keep = confirm("Save this devuid anyway?", false)?;
             if !keep {
                 return Err(Error::Cancelled);
             }
@@ -473,11 +459,7 @@ pub async fn run(
     }
 
     // 5. Optional advanced client version fields
-    let customize_adv = Confirm::new("Customize client versions & channel_id (advanced)?")
-        .with_default(false)
-        .with_render_config(rc)
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
+    let customize_adv = confirm("Customize client versions & channel_id (advanced)?", false)?;
     if customize_adv {
         let app_ver = Text::new("app_ver:")
             .with_default(
@@ -546,21 +528,23 @@ pub async fn run(
         "0 — Plaintext CDN URLs",
         "1 — Transit-encrypted CDN URLs (AES decrypted locally)",
     ];
-    let eck_sel = select("CDN transit encryption (eck):", eck_choices)
-        .with_starting_cursor(usize::from(cfg.eck.unwrap_or(0) == 1))
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-    cfg.eck = Some(u8::from(eck_sel.starts_with('1')));
+    let eck_idx = select_with_default(
+        "CDN transit encryption (eck):",
+        &eck_choices,
+        usize::from(cfg.eck.unwrap_or(0) == 1),
+    )?;
+    cfg.eck = Some(eck_idx as u8);
 
     let ehps_choices = vec![
         "0 — Default HTTP/CDN locate",
         "1 — Prefer HTTPS locate (ehps=1)",
     ];
-    let ehps_sel = select("PCS locate HTTPS flag (ehps):", ehps_choices)
-        .with_starting_cursor(usize::from(args.ehps.or(cfg.ehps).unwrap_or(0) == 1))
-        .prompt()
-        .map_err(|_| Error::Cancelled)?;
-    cfg.ehps = Some(u8::from(ehps_sel.starts_with('1')));
+    let ehps_idx = select_with_default(
+        "PCS locate HTTPS flag (ehps):",
+        &ehps_choices,
+        usize::from(args.ehps.or(cfg.ehps).unwrap_or(0) == 1),
+    )?;
+    cfg.ehps = Some(ehps_idx as u8);
 
     // 7. Transfer concurrency, proxy & bandwidth cap
     let up_default = args
