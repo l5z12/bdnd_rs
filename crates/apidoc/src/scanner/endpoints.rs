@@ -942,13 +942,13 @@ impl<'a> ExtractCtx<'a> {
 
     fn handle_ok_return(&mut self, expr: &Expr, is_query: bool, out: &mut Vec<RawParam>) {
         let Expr::Call(call) = expr else {
-            // `Ok(RequestBody::RawBytes { ... })`
+            // `Ok(RequestBody::RawBytes { ... })` or `Ok(RequestBody::MultipartFile { ... })`
             if let Expr::Struct(es) = expr
                 && es
                     .path
                     .segments
                     .last()
-                    .is_some_and(|s| s.ident == "RawBytes")
+                    .is_some_and(|s| s.ident == "RawBytes" || s.ident == "MultipartFile")
             {
                 self.handle_raw_bytes(out);
             }
@@ -964,7 +964,7 @@ impl<'a> ExtractCtx<'a> {
                     self.handle_json_body(arg, out);
                 }
             }
-            Some("RawBytes") if !is_query => {
+            Some("RawBytes" | "MultipartFile") if !is_query => {
                 self.handle_raw_bytes(out);
             }
             Some(other) if !is_query => {
@@ -1720,6 +1720,29 @@ fn default_param_description(rp: &RawParam) -> String {
         ("scene", val) if !val.is_empty() => {
             format!("Fixed UI/feature invocation scene (`scene={val}`).")
         }
+        ("business_channel", val) if !val.is_empty() => {
+            format!("Target Baidu Netdisk business channel (`business_channel={val}`).")
+        }
+        ("need_privilege", val) if !val.is_empty() => {
+            format!(
+                "Include active membership privilege entitlements in response (`need_privilege={val}`)."
+            )
+        }
+        ("is_batch", val) if !val.is_empty() => {
+            format!("Enable batch share metadata fields including `passwd` (`is_batch={val}`).")
+        }
+        ("order", val) if !val.is_empty() => {
+            format!("Result sort field (`order={val}`).")
+        }
+        ("desc", val) if !val.is_empty() => {
+            format!("Sort direction (`desc={val}`, `1` = descending).")
+        }
+        ("x-enable-resume", val) if !val.is_empty() => {
+            format!("Enable resumable multipart chunk upload tracking (`x-enable-resume={val}`).")
+        }
+        ("Cookie", _) => "HTTP Cookie header attached to this request.".to_owned(),
+        ("Referer", _) => "HTTP Referer header expected by the endpoint.".to_owned(),
+        ("Host", _) => "Optional HTTP Host header override for IP-based edge servers.".to_owned(),
         (name, val) if !val.is_empty() && matches!(rp.source, ValueSource::Constant { .. }) => {
             format!("Fixed parameter (`{name}={val}`).")
         }

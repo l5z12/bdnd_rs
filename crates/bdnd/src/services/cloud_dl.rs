@@ -10,6 +10,18 @@ use bdnd_core::api::cloud_dl::{
 };
 use bdnd_core::types::RemotePath;
 
+fn extract_error_code(
+    extra: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Option<i64> {
+    extra
+        .get("error_code")
+        .or_else(|| extra.get("errno"))
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+        })
+}
+
 /// High-level offline download (`cloud_dl`) service.
 #[derive(Debug, Clone)]
 pub struct CloudDlService {
@@ -36,11 +48,7 @@ impl CloudDlService {
                 file_sha1: None,
             })
             .await?;
-        if let Some(code) = resp
-            .extra
-            .get("error_code")
-            .and_then(serde_json::Value::as_i64)
-        {
+        if let Some(code) = extract_error_code(&resp.extra) {
             check_errno("/rest/2.0/services/cloud_dl", code, "add_task failed")?;
         }
         Ok(resp)
@@ -62,11 +70,7 @@ impl CloudDlService {
                 need_task_info: true,
             })
             .await?;
-        if let Some(code) = resp
-            .extra
-            .get("error_code")
-            .and_then(serde_json::Value::as_i64)
-        {
+        if let Some(code) = extract_error_code(&resp.extra) {
             check_errno("/rest/2.0/services/cloud_dl", code, "list_task failed")?;
         }
         Ok(resp)
@@ -81,11 +85,7 @@ impl CloudDlService {
                 op_type: CloudDlQueryOpType::Full,
             })
             .await?;
-        if let Some(code) = resp
-            .extra
-            .get("error_code")
-            .and_then(serde_json::Value::as_i64)
-        {
+        if let Some(code) = extract_error_code(&resp.extra) {
             check_errno("/rest/2.0/services/cloud_dl", code, "query_task failed")?;
         }
         Ok(resp)

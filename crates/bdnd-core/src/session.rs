@@ -44,12 +44,30 @@ pub struct NetdiskCookies {
 impl NetdiskCookies {
     /// Format `Cookie` header value for `pan.baidu.com` (`BDUSS=<bduss>;STOKEN=<stoken>`).
     pub fn to_pan_cookie_header(&self) -> String {
-        format!("BDUSS={};STOKEN={}", self.bduss, self.stoken)
+        if self.stoken.is_empty() {
+            format!("BDUSS={}", self.bduss)
+        } else {
+            format!("BDUSS={};STOKEN={}", self.bduss, self.stoken)
+        }
     }
 
-    /// Format `Cookie` header value for `d.pcs.baidu.com` (`BDUSS=<bduss>`).
+    /// Format `Cookie` header value for `d.pcs.baidu.com` (`BDUSS=<bduss>;STOKEN=<stoken>`).
+    ///
+    /// Ref: `bnusdk.dll @ 0x180105500, kernel.dll @ 0x1800c88e0`.
     pub fn to_pcs_cookie_header(&self) -> String {
-        format!("BDUSS={}", self.bduss)
+        self.to_pan_cookie_header()
+    }
+
+    /// Format `Cookie` header value including optional `;ndut_fmt=<val>` when non-empty.
+    ///
+    /// Ref: `YunLogic.dll @ 0x1800ab2b0`.
+    pub fn to_cookie_header_with_ndut(&self, ndut_fmt: Option<&str>) -> String {
+        let mut cookie = self.to_pan_cookie_header();
+        if let Some(ndut) = ndut_fmt.filter(|s| !s.is_empty()) {
+            cookie.push_str(";ndut_fmt=");
+            cookie.push_str(ndut);
+        }
+        cookie
     }
 }
 
@@ -59,9 +77,12 @@ impl NetdiskCookies {
 pub struct SessionState {
     /// Active `BDUSS` + `STOKEN` cookies.
     pub cookies: NetdiskCookies,
-    /// 64-bit numeric Baidu Netdisk user ID (`uk`) from [`crate::api::auth::AccountUinfo`];
-    /// also used as the ASCII RC4 key to decrypt `uinfo` → `sign_key`.
+    /// 64-bit numeric Baidu Netdisk user ID (`uk`) from [`crate::api::auth::AccountUinfo`].
     pub uk: u64,
+    /// 64-bit Passport user ID (`uid = uk_to_uid(uk)`) used as the ASCII RC4 key to decrypt
+    /// `uinfo` → `sign_key` and mixed into `rand`, `rand2`, and `kernel_rand`.
+    #[serde(default)]
+    pub uid: u64,
     /// Session CSRF / action token (`bdstoken`) from [`crate::api::auth::LoginStatus`],
     /// required by DSS and mutating web APIs.
     pub bdstoken: String,
@@ -79,7 +100,7 @@ pub struct SessionState {
 }
 
 impl SessionState {
-    /// Construct a personal-account session state (`cid = "0"`).
+    /// Construct a personal-account session state (`cid = "0"`), deriving `uid = uk_to_uid(uk)`.
     pub fn personal(
         cookies: NetdiskCookies,
         uk: u64,
@@ -88,14 +109,47 @@ impl SessionState {
         vip: VipType,
         vip_level: u32,
     ) -> Self {
+        Self::personal_with_uid(cookies, uk, 0, bdstoken, sign_key, vip, vip_level)
+    }
+
+    /// Construct a personal-account session state (`cid = "0"`) with an explicit Passport `uid`
+    /// (falling back to `uk_to_uid(uk)` when `uid == 0 && uk != 0`).
+    pub fn personal_with_uid(
+        cookies: NetdiskCookies,
+        uk: u64,
+        uid: u64,
+        bdstoken: impl Into<String>,
+        sign_key: impl Into<String>,
+        vip: VipType,
+        vip_level: u32,
+    ) -> Self {
+        let resolved_uid = if uid != 0 {
+            uid
+        } else if uk != 0 {
+            crate::crypto::uk_to_uid(uk)
+        } else {
+            0
+        };
         Self {
             cookies,
             uk,
+            uid: resolved_uid,
             bdstoken: bdstoken.into(),
             sign_key: sign_key.into(),
             vip,
             vip_level,
             cid: "0".to_owned(),
+        }
+    }
+
+    /// Return the effective Passport `uid` (`self.uid` if non-zero, otherwise `uk_to_uid(self.uk)`).
+    pub fn effective_uid(&self) -> u64 {
+        if self.uid != 0 {
+            self.uid
+        } else if self.uk != 0 {
+            crate::crypto::uk_to_uid(self.uk)
+        } else {
+            0
         }
     }
 }

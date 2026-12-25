@@ -12,7 +12,12 @@ use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::transit::EncryptKey;
-use crate::types::{AppId, BinaryStreamResponse, RemotePath, VipType};
+use crate::types::{
+    AppId, BinaryStreamResponse, RemotePath, VipType, deserialize_i32_or_string_or_null,
+    deserialize_opt_i64_or_string, deserialize_opt_u8_or_string, deserialize_opt_u32_or_string,
+    deserialize_opt_u64_or_string, deserialize_opt_usize_or_string,
+    deserialize_u8_or_string_or_null, deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -52,6 +57,8 @@ pub struct LocateDownload {
     pub vip: VipType,
     /// P2P/proxy mode flag (`0` default).
     pub open_pflag: u8,
+    /// Optional target file size in bytes (`dsize`) sent by P2SP kernel when known.
+    pub dsize: Option<u64>,
 }
 
 impl LocateDownload {
@@ -63,6 +70,7 @@ impl LocateDownload {
             ehps: 0,
             vip: VipType::Normal,
             open_pflag: 0,
+            dsize: None,
         }
     }
 }
@@ -73,65 +81,75 @@ pub struct LocateDownloadUrl {
     /// Signed CDN download URL (preserve `User-Agent` and `Range` across `302` redirects).
     pub url: String,
     /// Server-assigned priority rank (lower is preferred).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i32_or_string_or_null")]
     pub rank: i32,
     /// `1` if the byte stream is per-slice AES encrypted (see [`crate::transit::TransitDecryptor`]).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub encrypt: u8,
 }
 
 /// Response payload from [`LocateDownload`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LocateDownloadResponse {
+    /// Optional PCS error code (`0` or absent on success).
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
+    pub error_code: Option<i64>,
+    /// Optional PCS error message when `locatedownload` fails.
+    #[serde(default, alias = "errmsg")]
+    pub error_msg: Option<String>,
     /// Ranked primary CDN download URLs.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub urls: Vec<LocateDownloadUrl>,
     /// Backup CDN download URLs (append `&antdown=ssl` for SSL backup downloads when used).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub bakurls: Vec<LocateDownloadUrl>,
-    /// Optional per-slice AES encryption key metadata (`eck=1`), containing `key`, `algorithm_iv`, `algorithm_mode`, `slice_size`, `algorithm_bit`, `padding`, and `key_version`.
+    /// Optional per-slice AES encryption key metadata (`eck=1`), containing `key`, `algorithm_iv`, `algorithm_mode`, `slice_size`, `algorithm_bit`, `padding`, and `version`.
     #[serde(default)]
     pub encrypt_key: Option<EncryptKey>,
     /// Optional multi-key list for slice decryption; entries include `key_index` alongside the same cipher fields as `encrypt_key`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub encrypt_key_list: Vec<EncryptKey>,
     /// Slice alignment boundary in bytes (typically `262144` = 256 KiB).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_usize_or_string")]
     pub slice_size: Option<usize>,
     /// Caller's public IP address observed by the PCS edge server.
     #[serde(default)]
     pub client_ip: Option<String>,
     /// Server-provided download rate hint.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub sl: Option<u64>,
     /// Recommended concurrent HTTP connection count.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u32_or_string")]
     pub max_conn: Option<u32>,
     /// Server-provided URL ranking and retry tuning object (includes `max_continuous_failure` and `bak_rank_slice_num`).
     #[serde(default)]
     pub rank_param: Option<serde_json::Value>,
     /// Fallback/secondary download speed limit hint.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub fsl: Option<u64>,
     /// Rate-restriction ratio.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub sr: Option<u64>,
     /// Minimum CDN request timeout hint.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub min_timeout: Option<u64>,
     /// Maximum CDN request timeout hint.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub max_timeout: Option<u64>,
     /// Server Unix timestamp.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub timestamp: Option<u64>,
     /// Enterprise organization-scoped P2P flag (`0` when absent).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u8_or_string")]
     pub cid_p2p: Option<u8>,
 }
 
 impl Endpoint for LocateDownload {
-    const METHOD: Method = Method::GET;
+    const METHOD: Method = Method::POST;
     const PROFILE: TransportProfile = TransportProfile::PcsKernel;
     const PATH: &'static str = "/rest/2.0/pcs/file";
     type Response = LocateDownloadResponse;
@@ -152,8 +170,16 @@ impl Endpoint for LocateDownload {
             .push("ehps", self.ehps)
             .push("eck", self.eck)
             .push("vip", self.vip)
-            .push("open_pflag", self.open_pflag);
+            .push("open_pflag", self.open_pflag)
+            .push_opt("dsize", self.dsize);
         Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        Ok(RequestBody::RawBytes {
+            content_type: "application/x-www-form-urlencoded",
+            bytes: b" ".to_vec(),
+        })
     }
 }
 

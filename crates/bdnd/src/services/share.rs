@@ -117,7 +117,7 @@ impl ShareService {
                 view_cnt: None,
             })
             .await?;
-        check_errno("/share/set", resp.errno, "share creation failed")?;
+        check_errno("/share/pset", resp.errno, "share creation failed")?;
         Ok(resp)
     }
 

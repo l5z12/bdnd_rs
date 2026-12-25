@@ -195,6 +195,18 @@ impl ServerSelector for DefaultServerSelector {
     }
 }
 
+/// Look up the optional HTTP `Host` header override matching `server_origin` inside `locate`.
+pub fn server_host_header(locate: &LocateUploadResponse, server_origin: &str) -> Option<String> {
+    let target = normalize_origin(server_origin);
+    locate.servers.iter().find_map(|s| {
+        if normalize_origin(&s.server) == target {
+            s.host.clone().filter(|h| !h.is_empty())
+        } else {
+            None
+        }
+    })
+}
+
 fn normalize_origin(raw: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {

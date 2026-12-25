@@ -175,6 +175,12 @@ async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
                     json!({"host": "c3.pcs.baidu.com", "servers": [{"server": "https://c3.pcs.baidu.com"}]}),
                 ))
             } else if req.url.contains("method=upload") {
+                let (ct, body) = req.body_bytes().unwrap();
+                assert!(ct.starts_with("multipart/form-data; boundary="), "ct={ct}");
+                assert!(
+                    String::from_utf8_lossy(&body).contains("name=\"filename\"; filename=\"name\"")
+                );
+                assert!(req.url.contains("&rand=") && req.url.contains("&rand2="));
                 let seq = if req.url.contains("partseq=0") {
                     "0"
                 } else {
@@ -191,6 +197,8 @@ async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
                 };
                 Ok(json_resp(200, json!({"md5": md5})))
             } else if req.url.contains("/api/batch/partcommit") {
+                assert!(req.url.contains("uploadid=UP_999"), "url={}", req.url);
+                assert!(req.url.contains("path=%2Fbig.bin"), "url={}", req.url);
                 self.part_commits.fetch_add(1, Ordering::SeqCst);
                 Ok(json_resp(200, json!({"errno": 0})))
             } else if req.url.contains("/api/create") {
@@ -317,6 +325,8 @@ async fn test_encrypted_download_with_mirror_fallback_and_unaligned_range() {
                     }),
                 ))
             } else if req.url.contains("method=locatedownload") {
+                assert!(req.url.contains("dsize="), "url={}", req.url);
+                assert!(req.url.contains("psign="), "url={}", req.url);
                 Ok(json_resp(
                     200,
                     json!({
@@ -324,12 +334,12 @@ async fn test_encrypted_download_with_mirror_fallback_and_unaligned_range() {
                             {"url": "https://dead-mirror.example/file", "rank": 0, "encrypt": 1},
                             {"url": "https://good-mirror.example/file", "rank": 1, "encrypt": 1}
                         ],
-                        "slice_size": self.slice_size,
                         "encrypt_key": {
                             "key": self.key_seed,
                             "algorithm_iv": self.iv_seed,
                             "algorithm_mode": "CTR",
-                            "algorithm_bit": 128
+                            "algorithm_bit": 128,
+                            "slice_size": self.slice_size
                         }
                     }),
                 ))
@@ -411,4 +421,66 @@ async fn test_encrypted_download_with_mirror_fallback_and_unaligned_range() {
     assert_eq!(partial, &plain[50..110]);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_precreate_return_type_2_skips_create_commit() {
+    struct PrecreateRapidMock;
+    #[async_trait]
+    impl Transport for PrecreateRapidMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/rapidupload") {
+                let (_, body) = req.body_bytes().unwrap();
+                let s = String::from_utf8_lossy(&body);
+                assert!(s.contains("data_time="), "body={s}");
+                assert!(s.contains("data_offset="), "body={s}");
+                assert!(s.contains("data_length="), "body={s}");
+                assert!(s.contains("data_content="), "body={s}");
+                Ok(json_resp(200, json!({"errno": 404})))
+            } else if req.url.contains("/api/precreate") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "errno": 0,
+                        "return_type": 2,
+                        "block_list": null,
+                        "info": {"fs_id": "7777", "path": "/instant.bin", "md5": "00112233445566778899aabbccddeeff"}
+                    }),
+                ))
+            } else {
+                panic!("unexpected URL (should skip /api/create): {}", req.url)
+            }
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            panic!("unexpected get_range")
+        }
+    }
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport(PrecreateRapidMock)
+        .build()
+        .unwrap();
+
+    let report = client
+        .transfer()
+        .upload_bytes(
+            b"precreate rapid payload",
+            &RemotePath::new("/instant.bin").unwrap(),
+            &UploadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert!(report.rapid);
+    assert_eq!(report.fs_id, 7777);
+    assert_eq!(report.path, "/instant.bin");
+    assert_eq!(report.parts_uploaded, 0);
 }

@@ -6,7 +6,7 @@
 use crate::error::{Error, Result};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 fn parse_i64_value(value: serde_json::Value) -> std::result::Result<i64, String> {
@@ -134,6 +134,255 @@ where
 {
     let opt = Option::<Vec<T>>::deserialize(deserializer)?;
     Ok(opt.unwrap_or_default())
+}
+
+fn parse_u64_value(value: serde_json::Value) -> std::result::Result<Option<u64>, String> {
+    match value {
+        serde_json::Value::Null => Ok(None),
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| format!("expected u64 number, got {n}")),
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                trimmed
+                    .parse::<u64>()
+                    .map(Some)
+                    .map_err(|e| format!("invalid u64 `{s}`: {e}"))
+            }
+        }
+        other => Err(format!(
+            "expected u64, numeric string, or null, got {other}"
+        )),
+    }
+}
+
+pub(crate) fn deserialize_opt_u64_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<u64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(v) => parse_u64_value(v).map_err(serde::de::Error::custom),
+    }
+}
+
+pub(crate) fn deserialize_opt_u32_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<u32>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = deserialize_opt_u64_or_string(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(v) => u32::try_from(v)
+            .map(Some)
+            .map_err(|_| serde::de::Error::custom(format!("u32 overflow: {v}"))),
+    }
+}
+
+pub(crate) fn deserialize_opt_u8_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<u8>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = deserialize_opt_u64_or_string(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(v) => u8::try_from(v)
+            .map(Some)
+            .map_err(|_| serde::de::Error::custom(format!("u8 overflow: {v}"))),
+    }
+}
+
+pub(crate) fn deserialize_opt_usize_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<usize>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = deserialize_opt_u64_or_string(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(v) => usize::try_from(v)
+            .map(Some)
+            .map_err(|_| serde::de::Error::custom(format!("usize overflow: {v}"))),
+    }
+}
+
+pub(crate) fn deserialize_u16_or_string_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<u16, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = deserialize_opt_u64_or_string(deserializer)?;
+    match opt {
+        None => Ok(0),
+        Some(v) => {
+            u16::try_from(v).map_err(|_| serde::de::Error::custom(format!("u16 overflow: {v}")))
+        }
+    }
+}
+
+pub(crate) fn deserialize_u8_or_string_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<u8, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = deserialize_opt_u64_or_string(deserializer)?;
+    match opt {
+        None => Ok(0),
+        Some(v) => {
+            u8::try_from(v).map_err(|_| serde::de::Error::custom(format!("u8 overflow: {v}")))
+        }
+    }
+}
+
+pub(crate) fn deserialize_bool_or_int_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(serde_json::Value::Bool(b)) => Ok(b),
+        Some(serde_json::Value::Number(n)) => Ok(n.as_i64().unwrap_or(0) != 0),
+        Some(serde_json::Value::String(s)) => {
+            let t = s.trim();
+            Ok(matches!(t, "1" | "true" | "TRUE" | "True"))
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected bool, int, string, or null, got {other}"
+        ))),
+    }
+}
+
+pub(crate) fn deserialize_u32_vec_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Vec<u32>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<Vec<serde_json::Value>>::deserialize(deserializer)?;
+    let Some(items) = opt else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        if let Some(v) = parse_u64_value(item).map_err(serde::de::Error::custom)? {
+            let n = u32::try_from(v)
+                .map_err(|_| serde::de::Error::custom(format!("u32 overflow: {v}")))?;
+            out.push(n);
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn deserialize_string_map_or_empty_seq_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<HashMap<String, String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Array(arr)) if arr.is_empty() => Ok(Some(HashMap::new())),
+        Some(serde_json::Value::Object(map)) => {
+            let mut out = HashMap::with_capacity(map.len());
+            for (k, v) in map {
+                let s = match v {
+                    serde_json::Value::String(s) => s,
+                    serde_json::Value::Number(n) => n.to_string(),
+                    serde_json::Value::Bool(b) => b.to_string(),
+                    serde_json::Value::Null => String::new(),
+                    other => other.to_string(),
+                };
+                out.insert(k, s);
+            }
+            Ok(Some(out))
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected string map, empty array, or null, got {other}"
+        ))),
+    }
+}
+
+pub(crate) fn deserialize_value_map_or_empty_seq_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<BTreeMap<String, serde_json::Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(BTreeMap::new()),
+        Some(serde_json::Value::Array(arr)) if arr.is_empty() => Ok(BTreeMap::new()),
+        Some(serde_json::Value::Object(map)) => Ok(map.into_iter().collect()),
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected object map, empty array, or null, got {other}"
+        ))),
+    }
+}
+
+pub(crate) fn deserialize_opt_string_vec_or_json_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let extract_vec = |arr: Vec<serde_json::Value>| -> Vec<String> {
+        arr.into_iter()
+            .filter_map(|item| match item {
+                serde_json::Value::String(s) => Some(s),
+                serde_json::Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Array(arr)) => Ok(Some(extract_vec(arr))),
+        Some(serde_json::Value::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            let parsed: serde_json::Value =
+                serde_json::from_str(trimmed).map_err(serde::de::Error::custom)?;
+            match parsed {
+                serde_json::Value::Array(arr) => Ok(Some(extract_vec(arr))),
+                serde_json::Value::Null => Ok(None),
+                other => Err(serde::de::Error::custom(format!(
+                    "expected JSON array string for string vec, got {other}"
+                ))),
+            }
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected string array, JSON array string, or null, got {other}"
+        ))),
+    }
+}
+
+/// Percent-decode a string once (leaving invalid `%` sequences intact) so server-supplied
+/// pre-encoded tokens like `randsk`/`sekey` are not double-encoded when added to query params.
+pub(crate) fn percent_decode_once(input: &str) -> String {
+    percent_encoding::percent_decode_str(input)
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 /// RFC 3986 unreserved character set (`ALPHA / DIGIT / "-" / "." / "_" / "~"`).
@@ -367,6 +616,18 @@ impl Platform {
             Self::Mac => "1099a",
             Self::Linux | Self::LinuxAarch64 | Self::LinuxMips64el => "00000000",
             Self::LinuxLoong64 => "00000011",
+        }
+    }
+
+    /// Product suffix appended to `User-Agent` headers (`core.asar @ 78886361`).
+    pub const fn product_tag(self) -> &'static str {
+        match self {
+            Self::Windows => "WindowsBaiduYunGuanJia",
+            Self::Mac
+            | Self::Linux
+            | Self::LinuxAarch64
+            | Self::LinuxLoong64
+            | Self::LinuxMips64el => "UniBaiduYunGuanJia",
         }
     }
 }
@@ -628,7 +889,12 @@ impl fmt::Display for SortDirection {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GenericPanResponse {
     /// API status code (`0` = success; non-zero = error code).
-    #[serde(default, alias = "error_code", alias = "err_no")]
+    #[serde(
+        default,
+        alias = "error_code",
+        alias = "err_no",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional human-readable error message when `errno != 0`.
     #[serde(default, alias = "error_msg", alias = "err_msg", alias = "errormsg")]
@@ -650,7 +916,11 @@ pub struct GenericPanResponse {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BinaryStreamResponse {
     /// PCS error code returned as JSON when the binary download/stream fails (`0` or absent on success).
-    #[serde(default, alias = "errno")]
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
     pub error_code: Option<i64>,
     /// PCS error message returned as JSON on failure.
     #[serde(default, alias = "errmsg")]
@@ -667,7 +937,7 @@ pub struct BinaryStreamResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PanEnvelope<T> {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Optional error message when `errno != 0`.
     #[serde(default)]

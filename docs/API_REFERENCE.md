@@ -62,11 +62,12 @@ How every client parameter, header token, and session variable is obtained or ge
 | `BDUSS` | Passport session cookie from `GET /v2/api/bdusslogin` (§5.1) | `logonbd.dll @ 0x1803792e0` |
 | `ptoken` | Passport token from `GET /v2/api/bdusslogin` (§5.1) | `logonbd.dll @ 0x1803792e0` |
 | `PASS_STOKEN` | Passport-scoped `stoken` from `GET /v2/api/bdusslogin` (§5.1) | `logonbd.dll @ 0x1803792e0` |
-| `STOKEN` | Product-scoped (`netdisk`) `stoken` from `POST /v3/login/api/auth/` (§5.2) | `logonbd.dll @ 0x180492528`, `browserengine.dll @ 0x180296160` |
-| `uk` | 64-bit user ID from `POST /api/account/uinfo?udr=1` (or `login_info.uk` in `/api/loginStatus`) | `core.asar @ 827167` |
+| `STOKEN` | Product-scoped (`netdisk`) `stoken` from `POST /v3/login/api/auth` (§5.2) | `YunLogic.dll @ 0x1800c8830`, `logonbd.dll @ 0x180397b70` |
+| `uk` | 64-bit Netdisk user key from `POST /api/account/uinfo?udr=1` (or `login_info.uk` in `/api/loginStatus`) | `core.asar @ 827167` |
+| `uid` | 64-bit Passport user ID (`uk_to_uid(uk)` exact bijection; §3.2) used for RC4 `uinfo` decryption and `rand`/`rand2`/`kernel_rand` | `kernel.dll @ 0x1800c4060`, `0x180450380` |
 | `bdstoken` | CSRF/action token from `POST /api/loginStatus` (`login_info.bdstoken`) or `GET /api/gettemplatevariable?fields=["bdstoken"]` | `core.asar @ 26343919`, `app.asar @ 91117013` |
 | `uinfo` | Base64+RC4-encrypted session signing key returned by `POST /api/report/user` (§5.3) | `core.asar @ 26343919` |
-| `sign_key` | Plaintext session signing key decrypted from `uinfo` with RC4 key `str(uk)` (§3.2) | `browserengine.dll @ 0x1805bd940` |
+| `sign_key` | Plaintext session signing key decrypted from `uinfo` with RC4 key `str(uid)` (NOT `str(uk)`; §3.2) | `browserengine.dll @ 0x1805bd940` |
 | `vip` / `vip_flag` | `0` (normal), `1` (VIP), `2` (SVIP); computed from `GET /rest/2.0/membership/user?method=query` (§5.3) | `core.asar @ 2217878`, `78755100` |
 | `vip_level` | Integer VIP level from `level_info` in membership/user info (default `0`) | `core.asar @ 13317051`, `13657374` |
 | `time` | Current Unix timestamp in whole seconds (base-10 ASCII) | `browserengine.dll @ 0x1805c39a0` |
@@ -127,69 +128,88 @@ Ref: `AppUtil.dll @ 0x180039220`, `0x18003bfe0`, `0x180053080`; `browserengine.d
 - `crc32_val   = 0x7AE1AFD8`
 - `devuid      = "BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D"`
 
-### 3.2 Session `sign_key` Decryption (`uinfo` -> `sign_key`)
+### 3.2 `uid` ↔ `uk` Bijection & Session `sign_key` Decryption (`uinfo` -> `sign_key`)
 
-Ref: `browserengine.dll @ 0x1805bd940`, `0x18027e5f0` (Base64), `0x1811275b0` (`RC4_set_key`), `0x181127760` (`RC4`).
+Ref: `kernel.dll @ 0x1800c4060`, `0x180450380`; `browserengine.dll @ 0x1805bd940`, `0x18027e5f0` (Base64), `0x1811275b0` (`RC4_set_key`), `0x181127760` (`RC4`).
+
+All four native DLLs (`YunLogic.dll`, `browserengine.dll`, `bnusdk.dll`, `kernel.dll`) maintain two distinct 64-bit IDs (`uid` = Passport UID, `uk` = Netdisk user key) and use **`uid`** (NOT `uk`) for RC4 `uinfo` decryption and SHA-1 `rand`/`rand2`/`kernel_rand` signing.
+
+```text
+u   = uid.to_le_bytes()
+uk  = u64::from_le_bytes([u[2]^0xDF, u[0]^0x4E, u[3]^0x04, u[1], u[6], u[4], u[5], u[7]&0x7F])
+
+k   = uk.to_le_bytes()
+uid = u64::from_le_bytes([k[1]^0x4E, k[3], k[0]^0xDF, k[2]^0x04, k[5], k[6], k[4], k[7]&0x7F])
+```
 
 1. Read `uinfo` string from `POST https://pan.baidu.com/api/report/user` (§5.3).
 2. Standard RFC 4648 Base64 decode (`+`, `/`, `=` padding) -> `ciphertext`.
-3. `rc4_key = ascii(str(uk))`.
+3. `rc4_key = ascii(str(uid))` (from `bdusslogin.res.uid` or `uk_to_uid(uk)`).
 4. Standard RC4 (no drop-N):
    - **KSA:** `S[0..255] = 0..255`, `j = 0`. For `i = 0..255`: `j = (j + S[i] + rc4_key[i % len(rc4_key)]) & 0xFF`; swap `S[i], S[j]`.
    - **PRGA:** `i = j = 0`. For each byte `c` of `ciphertext`: `i = (i + 1) & 0xFF`; `j = (j + S[i]) & 0xFF`; swap `S[i], S[j]`; emit `c ^ S[(S[i] + S[j]) & 0xFF]`.
 5. Interpret output bytes as ASCII `sign_key`.
 
 **Test Vector:**
-- `uk = "1234567890"`, `uinfo = "r1SUbCg2dx637GoaYd61fmMXwVgR8aXO"` -> `sign_key = "example_session_sign_key"`
+- `uid = "1234567890"` (`uk = "38640713"`), `uinfo = "r1SUbCg2dx637GoaYd61fmMXwVgR8aXO"` -> `sign_key = "example_session_sign_key"`
 
-### 3.3 Desktop API Common Query Suffix (`rand`, `rand2`, `logid`)
+### 3.3 Desktop & `bnusdk` Common Query Suffix (`rand`, `rand2`, `logid`)
 
-Ref: `browserengine.dll @ 0x1805f5550`, `0x1805c39a0`, `0x180298bb0`, `0x1805dffe0`; `bnusdk.dll @ 0x18028ac20`.
+Ref: `browserengine.dll @ 0x1805f5550`, `0x1805c39a0`, `0x180298bb0`, `0x1805dffe0`; `bnusdk.dll @ 0x18028fe30`, `0x18028ac20`.
 
-Appended to `pan.baidu.com` and `bnusdk` requests:
+Appended to `pan.baidu.com` desktop requests (`PanDesktopRand2`):
 ```text
 clienttype=8&channel=<channel>&version=<app_ver>&devuid=<devuid>&win64=1&rand=<rand>&time=<time>&rand2=<rand2>&vip=<vip_flag>&vip_level=<vip_level>&logid=<logid>
 ```
+Appended to `bnusdk` `pan.baidu.com` and `d.pcs.baidu.com` requests (`BnusdkRand2`, including `locateupload` and `superfile2`):
+```text
+[app_id=250528&]clienttype=8&version=<app_ver>&devuid=<devuid>&channel=<channel>&rand=<rand>&time=<time>&rand2=<rand2>&vip=<vip_flag>&logid=<logid>
+```
+- `User-Agent` uses `WindowsBaiduYunGuanJia` on Windows and `UniBaiduYunGuanJia` on macOS/Linux (`core.asar @ 78886361`).
+- `superfile2` sends `POST multipart/form-data` (`name="filename"; filename="name"`, `Content-Type: application/octet-stream`), NOT raw bytes (`bnusdk.dll @ 0x180201290 -> 0x1800852e0`).
+- `/api/batch/partcommit` sends `uploadid`, `path`, and `x-enable-resume=1` in the query string (`bnusdk.dll @ 0x180220400, 0x1802284d0`).
+- `/share/pset` creates shares; mutating share/recycle endpoints attach `bdstoken`; `cloud_dl` requests attach `app_id=250528`.
 
-Formulas:
+Formulas (using Passport `uid = uk_to_uid(uk)`):
 ```text
 bduss_sha1 = hex_lower(SHA1(ascii(BDUSS)))
-rand       = hex_lower(SHA1(ascii(bduss_sha1 + str(uk) + sign_key + str(time) + devuid)))
+rand       = hex_lower(SHA1(ascii(bduss_sha1 + str(uid) + sign_key + str(time) + devuid)))
 rand2      = hex_lower(SHA1(ascii(
-                 bduss_sha1 + str(uk) + sign_key + str(time) + devuid
+                 bduss_sha1 + str(uid) + sign_key + str(time) + devuid
                  + str(clienttype) + "Nd2lU17rnks8U0A3YK5xScrE8PC7Vwhv" + app_ver
              )))
 logid      = percent_encode(base64_std(ascii(f"{time},{rand_u32}")))
 ```
 
-**Test Vector** (`BDUSS="EXAMPLE_BDUSS_VALUE"`, `uk="1234567890"`, `sign_key="example_session_sign_key"`, `time="1700000000"`, `devuid="BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D"`, `clienttype="8"`, `app_ver="8.11.2.101"`, `rand_u32=123456`):
+**Test Vector** (`BDUSS="EXAMPLE_BDUSS_VALUE"`, `uid="1234567890"`, `sign_key="example_session_sign_key"`, `time="1700000000"`, `devuid="BDIMXV2-O_A1B2C3D4E5F64789901234567AE1AFD8-C_0-D_0-M_001122334455-V_1A2B3C4D"`, `clienttype="8"`, `app_ver="8.11.2.101"`, `rand_u32=123456`):
 - `bduss_sha1 = "2c8117d3d9f8fe559d00cf7c5654f91c0e71f3f9"`
 - `rand       = "fe41e1f626ddd73b6b1a354f4ea5ecbafa8b6c99"`
 - `rand2      = "e31df5cc884c567c96cf01334821a2d871e20703"`
 - `logid      = "MTcwMDAwMDAwMCwxMjM0NTY%3D"`
 
-### 3.4 PCS Kernel Query Suffix (`kernel_rand`)
+### 3.4 PCS Kernel Query Suffix (`kernel_rand` & `psign`)
 
-Ref: `kernel.dll @ 0x1807e3a80`, `0x1800c7b50`, `0x18140496b`.
+Ref: `kernel.dll @ 0x1807e3a80`, `0x1800c7b50`, `0x1800be910`, `0x1807e58e0`, `0x180755130`, `0x1807554e0`.
 
-Appended to `d.pcs.baidu.com` download/locate requests:
+`locatedownload` sends `POST` with a 1-byte `" "` `application/x-www-form-urlencoded` body, `Cookie: BDUSS=<bduss>;STOKEN=<stoken>`, sorted percent-encoded query keys, optional `rand=<kernel_rand>` (when `sign_key` is non-empty), and trailing `psign=<psign>`:
 ```text
-&clienttype=8&version=3.0.20.234&time=<time>&rand=<kernel_rand>&devuid=<devuid>[&ndut_fmt=<sec_cookie>][&channel=0]&version_app=8.11.2.101
+&channel=0&clienttype=8&devuid=<devuid>[&ndut_fmt=<sec_cookie>][&rand=<kernel_rand>]&time=<time>&version=3.0.20.234&version_app=8.11.2.101&psign=<psign>
 ```
 
-Formula:
+Formulas:
 ```text
-KERNEL_DEFAULT_SK = "P7Fs7XWt0G1G0ZqmSVAXfYqt4K87xWnz"   // kernel.dll @ 0x18140496b
-sk                = sign_key if non-empty else KERNEL_DEFAULT_SK
-kernel_rand       = hex_lower(SHA1(ascii(bduss_sha1 + str(uk) + sk + str(time) + devuid)))
+KERNEL_DEFAULT_PSIGN_SK = "P7Fs7XWt0G1G0ZqmSVAXfYqt4K87xWnz"   // kernel.dll @ 0x1800be910
+kernel_rand = hex_lower(SHA1(ascii(bduss_sha1 + str(uid) + sign_key + str(time) + devuid)))
+param_md5   = hex_lower(MD5("".join(enc_v for (k, enc_v) in sorted_by_key(encoded_pairs) if k != "psign")))
+psign       = hex_lower(MD5(param_md5 + KERNEL_DEFAULT_PSIGN_SK))
 ```
+- Transit encryption `slice_size` is carried inside `encrypt_key.slice_size` (`kernel.dll @ 0x1807554e0`).
+- Transit `CFB` mode uses OpenSSL **AES CFB-1** (`CRYPTO_cfb128_1_encrypt`, `kernel.dll @ 0x1800ea0e0`), not CFB-128.
 - Secondary `c_pcs_host` `pcs_sk`: `"4b46bd51702ba7473f2bcf906519e013"` (`kernel.dll @ 0x180818680`).
-- **Test Vector** (same inputs as §3.3 using `KERNEL_DEFAULT_SK`):
-  - `kernel_rand = "e1d9c7826be9d9bbb033d4db78702ac4b37e3e6b"`
 
-### 3.5 Passport `/v3/login/api/auth/` Signature (`sig`)
+### 3.5 Passport `/v3/login/api/auth` Signature (`sig`)
 
-Ref: `browserengine.dll @ 0x180296160`, `0x1802964bd`; `logonbd.dll @ 0x180492528`.
+Ref: `YunLogic.dll @ 0x1800c8830`, `0x1800cfea0`; `logonbd.dll @ 0x180397b70`.
 
 ```text
 PASSPORT_SIGN_KEY = "0c2d71b9d3aee3947c59a7480df05e85"

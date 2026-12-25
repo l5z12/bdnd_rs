@@ -1488,6 +1488,12 @@ fn build_channel_id_wire_request<E: Endpoint>(
         RequestBody::RawBytes { content_type, .. } => {
             headers.push(("Content-Type".to_owned(), (*content_type).to_owned()));
         }
+        RequestBody::MultipartFile { .. } => {
+            headers.push((
+                "Content-Type".to_owned(),
+                crate::endpoint::MULTIPART_CONTENT_TYPE.to_owned(),
+            ));
+        }
     }
     headers.extend(endpoint.extra_headers());
 

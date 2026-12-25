@@ -25,7 +25,7 @@ Unless overridden by an endpoint's `TransportProfile` (`PanBootstrap`, `BnusdkPc
 | `priviledge_id` | Ticket/privilege identifier returned in `priviledge_list[]` by `POST /rest/2.0/membership/priviledge?method=query&type=16` |
 | `device_id` / `device_token` | DSS push device credentials returned by `POST /rest/2.0/dss/device?method=register` |
 | `sharedSpaceId` / `space_id` | OSTP / `mid_mucw` shared space identifier from `/ostp/sharedspace/member/getallsharedspaceinfo` |
-| `shareid` / `surl` / `sekey` | Share ID, short URL slug, and passcode token `randsk` from `/share/set` & `/share/verify` |
+| `shareid` / `surl` / `sekey` | Share ID, short URL slug, and passcode token `randsk` from `/share/pset` & `/share/verify` |
 | `uploadid` | Per-file multipart upload session ID returned by `POST /api/precreate` |
 | `cursor` / `page` / `num` / `start` / `limit` | Pagination tokens (`cursor="null"` for initial `/api/filediff`; 1-based `page` or 0-based `start` offset) |
 
@@ -335,7 +335,7 @@ Unless overridden by an endpoint's `TransportProfile` (`PanBootstrap`, `BnusdkPc
 | `/share/pset` | POST | `SharePset` | `pan-desktop` | Form `fid_list`, Form `schannel`, Form `channel_list`, Form `pwd`, Form `period`, Form `shorturl` | `errno`, `link`, `shorturl` | `core.asar/main.js @ 69314, core.asar/renderer.js @ 6308228, video_player.asar/main.js @ 94445` |
 | `/share/record` | GET | `ShareRecord` | `pan-desktop` | `page`, `num` | `errno`, `list` | `core.asar @ 94674931` |
 | `/share/risklabel` | GET | `ShareRiskLabel` | `pan-desktop` | `uk`, `share_id`, `pwd` | `errno`, `hit_risklabel` | `core.asar/main.js @ 77691, core.asar/renderer.js @ 6314664, core.asar/1468.js @ 375918` |
-| `/share/set` | POST | `ShareSet` | `pan-desktop` | Form `fid_list`, Form `schannel`, Form `channel_list`, Form `pwd`, Form `period`, Form `shorturl`, Form `public`, Form `eflag_disable`, Form `view_cnt` | `ctime`, `errno`, `link`, `shareid`, `shorturl` | `core.asar @ 28545055, 78730908` |
+| `/share/pset` | POST | `ShareSet` | `pan-desktop` | Form `fid_list`, Form `schannel`, Form `channel_list`, Form `pwd`, Form `period`, Form `shorturl`, Form `public`, Form `eflag_disable`, Form `view_cnt` | `ctime`, `errno`, `link`, `shareid`, `shorturl` | `core.asar @ 28545055, 78730908` |
 | `/share/streaming` | GET | `ShareStreaming` | `pan-desktop` | `app_id=250528`, `ehps=0`, `isplayer=1`, `type`, `uk`, `fid`, `shareid`, `stream_type`, `timestamp`, `sign`, `bdstoken` | `data`, `errno` | `browserengine.dll @ 0x1805e31a0, 0x180a35110, 0x180a4a950` |
 | `/share/subscribe` | POST | `ShareSubscribe` | `pan-desktop` | `method`, Form `list`, Form `transfer_path` | `errno`, `error_code` | `browserengine.dll @ 0x180e42c90, 0x180e43e10` |
 | `/share/taskquery` | GET | `ShareTaskQuery` | `pan-desktop` | `taskid` | `errno`, `status`, `task_errno` | `core.asar @ 88255877` |

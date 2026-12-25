@@ -18,7 +18,12 @@
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{AppId, HexMd5Lower, RemotePath, UploadRtype};
+use crate::types::{
+    AppId, HexMd5Lower, RemotePath, UploadRtype, deserialize_i64_or_string,
+    deserialize_opt_i64_or_string, deserialize_opt_u64_or_string, deserialize_string_or_null,
+    deserialize_u8_or_string_or_null, deserialize_u32_vec_or_null,
+    deserialize_u64_or_string_or_null, deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -56,6 +61,8 @@ use std::collections::BTreeMap;
 pub struct RapidUpload {
     /// Target remote path.
     pub path: RemotePath,
+    /// Optional target directory/path alias sent when specified (`target_path`).
+    pub target_path: Option<RemotePath>,
     /// Exact file size in bytes.
     pub content_length: u64,
     /// MD5 of complete file.
@@ -64,6 +71,16 @@ pub struct RapidUpload {
     pub slice_md5: HexMd5Lower,
     /// Duplicate policy: `0`=fail, `1`=rename, `2`=rename-on-diff, `3`=overwrite.
     pub rtype: UploadRtype,
+    /// Optional ordered chunk MD5 array serialized as JSON (`block_list`).
+    pub block_list: Option<Vec<HexMd5Lower>>,
+    /// Optional proof-of-possession checkout Unix timestamp (`data_time`).
+    pub data_time: Option<u64>,
+    /// Optional proof-of-possession byte offset (`data_offset`, from `compute_rapid_checkout_offset`).
+    pub data_offset: Option<u64>,
+    /// Optional proof-of-possession slice length in bytes (`data_length`, up to `4096`).
+    pub data_length: Option<usize>,
+    /// Optional Base64-encoded proof-of-possession file slice (`data_content`).
+    pub data_content: Option<String>,
     /// Optional local creation Unix timestamp.
     pub local_ctime: Option<u64>,
     /// Optional local modification Unix timestamp.
@@ -73,6 +90,7 @@ pub struct RapidUpload {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RapidUploadResponse {
     /// API status code (`0` = instant rapid-upload hit; `404` = miss, proceed to [`Precreate`]).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Created file metadata (`fs_id`, `path`, `size`, `md5`) when `errno == 0`.
     #[serde(default)]
@@ -88,14 +106,22 @@ impl Endpoint for RapidUpload {
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
         form.push("path", &self.path)
+            .push_opt("target_path", self.target_path.as_ref())
             .push("content-length", self.content_length)
             .push("autoinit", 1)
             .push("method", "post")
             .push("rtype", self.rtype)
             .push("content-md5", &self.content_md5)
             .push("slice-md5", &self.slice_md5)
+            .push_opt("data_time", self.data_time)
+            .push_opt("data_offset", self.data_offset)
+            .push_opt("data_length", self.data_length)
+            .push_opt("data_content", self.data_content.as_deref())
             .push_opt("local_ctime", self.local_ctime)
             .push_opt("local_mtime", self.local_mtime);
+        if let Some(ref bl) = self.block_list {
+            form.push_json("block_list", bl)?;
+        }
         Ok(form.into_form())
     }
 }
@@ -133,6 +159,8 @@ impl Endpoint for RapidUpload {
 pub struct Precreate {
     /// Target remote file path.
     pub path: RemotePath,
+    /// Optional destination path alias (`target_path`).
+    pub target_path: Option<RemotePath>,
     /// File size in bytes.
     pub size: u64,
     /// `0`=file, `1`=directory.
@@ -154,16 +182,20 @@ pub struct Precreate {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PrecreateResponse {
     /// API status code (`0` = upload session allocated).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Per-file multipart upload session identifier.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub uploadid: String,
     /// `1` = chunked upload required, `2` = rapid upload succeeded directly.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub return_type: u8,
     /// Zero-based indices of chunks the server still needs uploaded.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u32_vec_or_null")]
     pub block_list: Vec<u32>,
+    /// Created file metadata returned directly when `return_type == 2`.
+    #[serde(default)]
+    pub info: Option<serde_json::Value>,
 }
 
 impl Endpoint for Precreate {
@@ -175,6 +207,7 @@ impl Endpoint for Precreate {
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
         form.push("path", &self.path)
+            .push_opt("target_path", self.target_path.as_ref())
             .push("size", self.size)
             .push_bool("isdir", self.isdir)
             .push("autoinit", 1)
@@ -194,7 +227,7 @@ impl Endpoint for Precreate {
 /// Defaults to `esl=1`, `ehps=0`, `upload_version=2.0`, and `x-enable-resume=1`; workspace uploads
 /// also pass `product_type=workspace`.
 ///
-/// Ref: `bnusdk.dll @ 0x18028ce30, 0x180220400`.
+/// Ref: `bnusdk.dll @ 0x18028ce30, 0x180198d10`.
 ///
 /// # Responses
 ///
@@ -229,20 +262,39 @@ pub struct LocateUpload {
 pub struct LocateUploadServer {
     /// PCS edge server origin URL (e.g. `https://c3.pcs.baidu.com`).
     pub server: String,
+    /// Optional HTTP `Host` header override paired with IP-based `server` origins.
+    #[serde(default)]
+    pub host: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LocateUploadResponse {
+    /// Optional PCS error code (`0` or absent on success).
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
+    pub error_code: Option<i64>,
     /// Primary recommended PCS upload hostname.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub host: String,
-    /// Ranked list of candidate PCS upload edge servers (`servers[]`).
+    /// Caller's public IP address observed by the PCS edge server.
     #[serde(default)]
+    pub client_ip: Option<String>,
+    /// Unix timestamp when this server list expires.
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
+    pub expire: Option<u64>,
+    /// Server-assigned upload rate hint in bytes/sec.
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
+    pub sl: Option<u64>,
+    /// Ranked list of candidate PCS upload edge servers (`servers[]`).
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub servers: Vec<LocateUploadServer>,
 }
 
 impl Endpoint for LocateUpload {
-    const METHOD: Method = Method::GET;
+    const METHOD: Method = Method::POST;
     const PROFILE: TransportProfile = TransportProfile::BnusdkPcs;
     const PATH: &'static str = "/rest/2.0/pcs/file";
     type Response = LocateUploadResponse;
@@ -259,6 +311,13 @@ impl Endpoint for LocateUpload {
             .push("path", &self.path)
             .push("x-enable-resume", 1);
         Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        Ok(RequestBody::RawBytes {
+            content_type: "application/x-www-form-urlencoded",
+            bytes: b" ".to_vec(),
+        })
     }
 }
 
@@ -297,6 +356,8 @@ pub struct Superfile2Upload {
     /// Edge server origin from [`LocateUpload`] (e.g. `"https://c3.pcs.baidu.com"`), or `None`
     /// for `d.pcs.baidu.com`.
     pub server_origin: Option<String>,
+    /// Optional HTTP `Host` header override supplied by [`LocateUploadServer::host`].
+    pub host_header: Option<String>,
     /// Personal/Enterprise/OSTP `app_id`.
     pub app_id: AppId,
     /// Target remote path.
@@ -307,14 +368,25 @@ pub struct Superfile2Upload {
     pub partseq: u32,
     /// Byte offset of this chunk within the source file (`partseq * block_size`).
     pub partoffset: u64,
-    /// Raw file chunk bytes (`application/octet-stream`).
+    /// Raw file chunk bytes uploaded as `multipart/form-data` (`name="filename"; filename="name"`).
     pub chunk_bytes: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Superfile2UploadResponse {
     /// Server-verified 32-char lowercase hex MD5 of the uploaded chunk (collect into `block_list` for [`CreateCommit`]).
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub md5: String,
+    /// Optional PCS error code on chunk upload failure.
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
+    pub error_code: Option<i64>,
+    /// Optional PCS error message on chunk upload failure.
+    #[serde(default, alias = "errmsg")]
+    pub error_msg: Option<String>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
     pub request_id: Option<serde_json::Value>,
@@ -328,6 +400,13 @@ impl Endpoint for Superfile2Upload {
 
     fn host_override(&self) -> Option<&str> {
         self.server_origin.as_deref()
+    }
+
+    fn extra_headers(&self) -> Vec<(String, String)> {
+        match &self.host_header {
+            Some(h) if !h.is_empty() => vec![("Host".to_owned(), h.clone())],
+            _ => Vec::new(),
+        }
     }
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
@@ -344,7 +423,9 @@ impl Endpoint for Superfile2Upload {
     }
 
     fn body(&self) -> Result<RequestBody> {
-        Ok(RequestBody::RawBytes {
+        Ok(RequestBody::MultipartFile {
+            field_name: "filename",
+            file_name: "name",
             content_type: "application/octet-stream",
             bytes: self.chunk_bytes.clone(),
         })
@@ -396,6 +477,10 @@ struct PartInfoEnvelope<'a> {
 /// - [`CreateCommit`]
 #[derive(Debug, Clone)]
 pub struct PartCommit {
+    /// Target remote path (`path` query parameter).
+    pub path: RemotePath,
+    /// Upload session ID from [`Precreate`] (`uploadid` query parameter).
+    pub uploadid: String,
     /// Batch of uploaded chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{"part_info":[...]}`.
     pub part_info: Vec<PartCommitEntry>,
 }
@@ -404,7 +489,7 @@ pub struct PartCommit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PartCommitResponse {
     /// API status code (`0` = chunk checkpoint recorded).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
@@ -419,6 +504,15 @@ impl Endpoint for PartCommit {
     const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
     const PATH: &'static str = "/api/batch/partcommit";
     type Response = PartCommitResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query
+            .push("uploadid", &self.uploadid)
+            .push("path", &self.path)
+            .push("x-enable-resume", 1);
+        Ok(query.into_vec())
+    }
 
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
@@ -462,10 +556,10 @@ pub struct GetPartList {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GetPartListResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Committed chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) for resume.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub part_list: Vec<serde_json::Value>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
@@ -526,6 +620,8 @@ impl Endpoint for GetPartList {
 pub struct CreateCommit {
     /// Target remote path.
     pub path: RemotePath,
+    /// Optional destination path alias (`target_path`).
+    pub target_path: Option<RemotePath>,
     /// Total file size in bytes.
     pub size: u64,
     /// `0`=file, `1`=create directory.
@@ -545,24 +641,25 @@ pub struct CreateCommit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateCommitResponse {
     /// API status code (`0` = file or directory committed).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Newly assigned 64-bit unique file or directory ID (`fs_id`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub fs_id: u64,
     /// Committed remote POSIX path (may differ from requested path if renamed by `rtype`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub path: String,
     /// Final committed file size in bytes (`0` for directories).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub size: u64,
     /// Final file MD5 digest (`None` for directories).
     #[serde(default)]
     pub md5: Option<String>,
     /// Server creation Unix timestamp in seconds.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub ctime: Option<u64>,
     /// Server modification Unix timestamp in seconds.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub mtime: Option<u64>,
 }
 
@@ -581,6 +678,7 @@ impl Endpoint for CreateCommit {
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
         form.push("path", &self.path)
+            .push_opt("target_path", self.target_path.as_ref())
             .push("size", self.size)
             .push_bool("isdir", self.isdir)
             .push("method", "post")
@@ -597,11 +695,15 @@ impl Endpoint for CreateCommit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BatchUploadResponse {
     /// API status code (`0` = success).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
-    /// Per-file batch result entries (`file_res`, containing `hit` and `info`; keyed by task ID in the JSON map).
+    /// Per-file batch result entries (`file_res`, containing `hit` and `info`; keyed by task ID object map or array).
     #[serde(default)]
-    pub file_res: Vec<serde_json::Value>,
+    pub file_res: serde_json::Value,
     /// Batch upload session ID (`uploadid`).
     #[serde(default)]
     pub uploadid: Option<String>,
@@ -745,7 +847,9 @@ impl Endpoint for Superfile2BatchUpload {
     }
 
     fn body(&self) -> Result<RequestBody> {
-        Ok(RequestBody::RawBytes {
+        Ok(RequestBody::MultipartFile {
+            field_name: "filename",
+            file_name: "name",
             content_type: "application/octet-stream",
             bytes: self.chunk.clone(),
         })

@@ -13,8 +13,9 @@ use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::types::{
     AppId, HexMd5Lower, PrivilegeType, RemotePath, VipType, deserialize_i32_or_string_or_null,
-    deserialize_opt_string_or_number, deserialize_string_or_null,
-    deserialize_u64_or_string_or_null, deserialize_vec_or_null,
+    deserialize_i64_or_string, deserialize_opt_i64_or_string, deserialize_opt_string_or_number,
+    deserialize_opt_u64_or_string, deserialize_string_or_null, deserialize_u64_or_string_or_null,
+    deserialize_vec_or_null,
 };
 use http::Method;
 use serde::{Deserialize, Serialize};
@@ -49,28 +50,32 @@ pub struct QuerySpeedupTickets {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QuerySpeedupTicketsResponse {
     /// Membership API status code (`0` = success; may be omitted on success).
-    #[serde(default)]
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub error_code: i64,
     /// Ticket-purchase eligibility flag (`can_buy`).
     #[serde(default)]
     pub can_buy: Option<serde_json::Value>,
     /// Server Unix timestamp in seconds (`timestamp`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub timestamp: Option<u64>,
     /// Available download speedup ticket entries containing `priviledge_id`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub priviledge_list: Vec<serde_json::Value>,
     /// UI prompt/button configuration for speedup offers (`speed_button_infos`).
     #[serde(default)]
     pub speed_button_infos: Option<serde_json::Value>,
     /// Baseline download speed estimate in bytes/sec (defaults to `1048576` / 1 MiB/s if absent or `< 51200`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub base_speed: Option<u64>,
-    /// Advertised acceleration percentage (defaults to `50` if absent or negative).
-    #[serde(default)]
-    pub speed_percent: Option<u64>,
+    /// Advertised acceleration percentage (may be negative; defaults to `50` if absent or negative).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
+    pub speed_percent: Option<i64>,
     /// Large-file size threshold in bytes (defaults to `52428800` / 50 MiB if absent or `< 5242880`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub big_file_size: Option<u64>,
 }
 
@@ -127,13 +132,13 @@ pub struct ConsumeSpeedupTicket {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeedRet {
     /// Activation start Unix timestamp in seconds.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub timestamp: u64,
     /// Active speedup window duration in seconds.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub duration: u64,
     /// Signed speedup session token.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub token: String,
 }
 
@@ -141,13 +146,17 @@ pub struct SpeedRet {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConsumeSpeedupTicketResponse {
     /// Membership API status code (`0` = speedup activated).
-    #[serde(default)]
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub error_code: i64,
     /// Error message supplied when `error_code` is non-zero.
     #[serde(default)]
     pub error_msg: Option<String>,
     /// Sub-code returned on success (`error_code == 0`), defaulting to `10001` when omitted.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
     pub sub_code: Option<i64>,
     /// Post-paid / pay-after-use metadata returned on success (`error_code == 0`) when present.
     #[serde(default)]
@@ -406,7 +415,11 @@ pub struct MembershipProductInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MembershipUserQueryResponse {
     /// Membership API status code (`0` = success).
-    #[serde(default)]
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub error_code: i64,
     /// Optional membership error message when `error_code != 0` (`error_msg`).
     #[serde(default, alias = "errmsg")]
@@ -420,6 +433,12 @@ pub struct MembershipUserQueryResponse {
     /// VIP growth level metadata (`level_info.current_level` supplies `vip_level`).
     #[serde(default)]
     pub level_info: Option<serde_json::Value>,
+    /// Optional membership expiration reminder payload.
+    #[serde(default)]
+    pub reminder: Option<serde_json::Value>,
+    /// Additional membership response fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl MembershipUserQueryResponse {
@@ -482,7 +501,10 @@ impl Endpoint for MembershipUserQuery {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("method", "query");
+        query
+            .push("method", "query")
+            .push("business_channel", "netdisk")
+            .push("need_privilege", 1);
         Ok(query.into_vec())
     }
 }
@@ -1013,7 +1035,10 @@ impl Endpoint for MembershipUserInfoQuery {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("method", "query");
+        query
+            .push("method", "query")
+            .push("business_channel", "netdisk")
+            .push("need_privilege", 1);
         Ok(query.into_vec())
     }
 }
@@ -1211,7 +1236,10 @@ impl Endpoint for EnterpriseMembershipUserInfoQuery {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("method", "query");
+        query
+            .push("method", "query")
+            .push("business_channel", "netdisk")
+            .push("need_privilege", 1);
         Ok(query.into_vec())
     }
 }

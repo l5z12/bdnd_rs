@@ -57,10 +57,16 @@ fn main() -> bdnd_core::Result<()> {
     let rapid = client.prepare_at(
         &RapidUpload {
             path: remote_path.clone(),
+            target_path: None,
             content_length: file_size,
             content_md5: content_md5.clone(),
             slice_md5: slice_md5.clone(),
             rtype: UploadRtype::Rename,
+            block_list: Some(block_list.clone()),
+            data_time: None,
+            data_offset: None,
+            data_length: None,
+            data_content: None,
             local_ctime: Some(now),
             local_mtime: Some(now),
         },
@@ -70,6 +76,7 @@ fn main() -> bdnd_core::Result<()> {
     let precreate = client.prepare_at(
         &Precreate {
             path: remote_path.clone(),
+            target_path: None,
             size: file_size,
             isdir: false,
             block_list: block_list.clone(),
@@ -85,6 +92,7 @@ fn main() -> bdnd_core::Result<()> {
     let superfile = client.prepare_at(
         &Superfile2Upload {
             server_origin: None,
+            host_header: None,
             app_id: AppId::Personal,
             path: remote_path.clone(),
             uploadid: "UPLOAD_ID_EXAMPLE".into(),
@@ -97,6 +105,8 @@ fn main() -> bdnd_core::Result<()> {
     )?;
     let part_commit = client.prepare_at(
         &PartCommit {
+            path: remote_path.clone(),
+            uploadid: "UPLOAD_ID_EXAMPLE".into(),
             part_info: vec![PartCommitEntry {
                 part_id: 0,
                 part_md5: content_md5,
@@ -110,6 +120,7 @@ fn main() -> bdnd_core::Result<()> {
     let commit = client.prepare_at(
         &CreateCommit {
             path: remote_path,
+            target_path: None,
             size: file_size,
             isdir: false,
             uploadid: Some("UPLOAD_ID_EXAMPLE".into()),

@@ -17,10 +17,10 @@ use bdnd_core::api::ostp::OstpPrecreate;
 use bdnd_core::api::sync::{EntWorkspaceSyncSet, WorkspaceGetMetaInfo, WorkspaceMetaInfoItem};
 use bdnd_core::api::tickets::{QuerySpeedupTickets, ThirdTicketCreate};
 use bdnd_core::api::upload::{GetPartList, PartCommit, PartCommitEntry, Superfile2Upload};
-use bdnd_core::crypto::{DevUid, PcGuid};
-use bdnd_core::profile::ClientConfig;
+use bdnd_core::crypto::{DevUid, PcGuid, uid_to_uk};
+use bdnd_core::profile::{ClientConfig, TransportProfile};
 use bdnd_core::session::{NetdiskCookies, SessionState};
-use bdnd_core::types::{AppId, HexMd5Lower, RemotePath, UploadRtype, VipType};
+use bdnd_core::types::{AppId, HexMd5Lower, Platform, RemotePath, UploadRtype, VipType};
 use bdnd_core::{Endpoint, RequestBody};
 use http::Method;
 
@@ -33,12 +33,14 @@ fn fixture_config_and_session() -> (ClientConfig, SessionState) {
     };
     let devuid = DevUid::generate("A1B2C3D4E5F6478990123456789ABCDE", &guid).unwrap();
     let cfg = ClientConfig::windows_default(devuid);
-    let session = SessionState::personal(
+    let uid = 1_234_567_890;
+    let session = SessionState::personal_with_uid(
         NetdiskCookies {
             bduss: "EXAMPLE_BDUSS_VALUE".into(),
             stoken: "EXAMPLE_STOKEN_VALUE".into(),
         },
-        1_234_567_890,
+        uid_to_uk(uid),
+        uid,
         "EXAMPLE_BDSTOKEN",
         "example_session_sign_key",
         VipType::Normal,
@@ -88,33 +90,47 @@ fn test_search_files_wire_request_encoding_and_signing() {
 #[test]
 fn test_locatedownload_kernel_profile_wire_request() {
     let (cfg, mut session) = fixture_config_and_session();
-    session.sign_key.clear(); // verify fallback to KERNEL_DEFAULT_SK
     let ep = LocateDownload::personal(RemotePath::new("/video/clip.mp4").unwrap(), 1);
     let wire = ep
         .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
         .unwrap();
 
-    assert_eq!(wire.method, Method::GET);
+    assert_eq!(wire.method, Method::POST);
+    assert_eq!(
+        wire.body_bytes(),
+        Some(("application/x-www-form-urlencoded", b" ".to_vec()))
+    );
     assert!(
         wire.url
             .starts_with("https://d.pcs.baidu.com/rest/2.0/pcs/file?")
     );
-    assert!(wire.url.contains(
-        "path=%2Fvideo%2Fclip.mp4&app_id=250528&method=locatedownload&check_blue=1&es=1&esl=1&ant=1&ver=4.0&dtype=1&err_ver=1.0&ehps=0&eck=1&vip=0&open_pflag=0"
-    ));
+    // Query keys are sorted lexicographically and end with psign.
+    assert!(
+        wire.url
+            .contains("app_id=250528&channel=0&check_blue=1&clienttype=8")
+    );
+    assert!(wire.url.contains("method=locatedownload"));
+    assert!(wire.url.contains("path=%2Fvideo%2Fclip.mp4"));
     assert!(wire.url.contains("version=3.0.20.234"));
     assert!(
         wire.url
-            .contains("rand=e1d9c7826be9d9bbb033d4db78702ac4b37e3e6b")
+            .contains("rand=fe41e1f626ddd73b6b1a354f4ea5ecbafa8b6c99")
     );
     assert!(wire.url.contains("version_app=8.11.2.101"));
-    assert!(
-        wire.headers
-            .iter()
-            .any(|(k, v)| k == "Cookie" && v == "BDUSS=EXAMPLE_BDUSS_VALUE")
-    );
+    assert!(wire.url.contains("&psign="));
+    assert!(wire.headers.iter().any(
+        |(k, v)| k == "Cookie" && v == "BDUSS=EXAMPLE_BDUSS_VALUE;STOKEN=EXAMPLE_STOKEN_VALUE"
+    ));
     assert!(wire.headers.iter().any(|(k, v)| k == "User-Agent"
         && v == "netdisk;P2SP;3.0.20.234;netdisk;8.11.2.101;PC;PC-Windows;10.0.22631;WindowsBaiduYunGuanJia"));
+
+    // Empty sign_key omits rand while still computing psign.
+    session.sign_key.clear();
+    let wire_empty = ep
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(!wire_empty.url.contains("&rand="));
+    assert!(wire_empty.url.contains("&psign="));
 }
 
 #[test]
@@ -124,16 +140,115 @@ fn test_passport_auth_wire_request() {
     let wire = ep.build_wire_request(&cfg, None, 1_700_000_000, 0).unwrap();
 
     assert_eq!(wire.method, Method::POST);
-    assert_eq!(wire.url, "https://passport.baidu.com/v3/login/api/auth/");
+    assert_eq!(wire.url, "https://passport.baidu.com/v3/login/api/auth");
     assert!(
         wire.headers
             .iter()
             .any(|(k, v)| k == "User-Agent" && v == "ie; windowsSdk")
     );
+    assert!(
+        wire.headers
+            .iter()
+            .any(|(k, v)| k == "Cookie" && v == "BDUSS=EXAMPLE_BDUSS_VALUE")
+    );
     let (ct, body) = wire.body_bytes().unwrap();
     assert_eq!(ct, "application/x-www-form-urlencoded");
     let body_str = String::from_utf8(body).unwrap();
     assert!(body_str.contains("sig=f848ecf7add9c4ff58342d9b51e3d0fc"));
+}
+
+#[test]
+fn test_decompiled_wire_fixes_share_clouddl_tickets_and_non_windows_ua() {
+    use bdnd_core::api::cloud_dl::CloudDlAddTask;
+    use bdnd_core::api::share::{ShareList, ShareSet, ShareTransfer};
+    use bdnd_core::api::tickets::MembershipUserQuery;
+    use bdnd_core::types::{AsyncMode, OnDup, SharePeriod};
+
+    let (mut cfg, session) = fixture_config_and_session();
+
+    // Non-Windows UA uses UniBaiduYunGuanJia
+    cfg.platform = Platform::Mac;
+    assert!(
+        TransportProfile::PanDesktop
+            .user_agent(&cfg)
+            .ends_with(";UniBaiduYunGuanJia")
+    );
+    assert!(
+        TransportProfile::PcsKernel
+            .user_agent(&cfg)
+            .ends_with(";UniBaiduYunGuanJia")
+    );
+    cfg.platform = Platform::Windows;
+
+    // ShareSet uses /share/pset
+    let ss = ShareSet {
+        fid_list: vec![1, 2],
+        pwd: "abcd".into(),
+        period: SharePeriod::SevenDays,
+        public: false,
+        view_cnt: None,
+    };
+    let w_ss = ss
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(w_ss.url.starts_with("https://pan.baidu.com/share/pset?"));
+
+    // ShareList single-decodes pre-encoded sekey and merges BDCLND cookie
+    let sl = ShareList {
+        shareid: 1,
+        uk: 2,
+        dir: None,
+        page: 1,
+        num: 20,
+        sekey: Some("abc%2Bdef%2Fghi%3D".into()),
+    };
+    let w_sl = sl
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(w_sl.url.contains("sekey=abc%2Bdef%2Fghi%3D"));
+    assert!(!w_sl.url.contains("%252B"));
+    assert!(
+        w_sl.headers
+            .iter()
+            .any(|(k, v)| k == "Cookie" && v.contains("BDCLND=abc%2Bdef%2Fghi%3D"))
+    );
+
+    // ShareTransfer includes bdstoken and single-decodes sekey
+    let st = ShareTransfer {
+        shareid: 1,
+        from_uk: 2,
+        force: false,
+        sekey: Some("abc%2Bdef".into()),
+        fsidlist: vec![9],
+        dest_path: RemotePath::root(),
+        ondup: OnDup::NewCopy,
+        async_mode: AsyncMode::Adaptive,
+    };
+    let w_st = st
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(w_st.url.contains("bdstoken=EXAMPLE_BDSTOKEN"));
+    assert!(w_st.url.contains("sekey=abc%2Bdef"));
+
+    // CloudDlAddTask includes app_id=250528
+    let cd = CloudDlAddTask {
+        source_url: "https://example.com/a.bin".into(),
+        save_path: RemotePath::root(),
+        selected_idx: None,
+        file_sha1: None,
+    };
+    let w_cd = cd
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(w_cd.url.contains("app_id=250528"));
+
+    // MembershipUserQuery includes business_channel=netdisk&need_privilege=1
+    let mq = MembershipUserQuery;
+    let w_mq = mq
+        .build_wire_request(&cfg, Some(&session), 1_700_000_000, 1)
+        .unwrap();
+    assert!(w_mq.url.contains("business_channel=netdisk"));
+    assert!(w_mq.url.contains("need_privilege=1"));
 }
 
 #[test]
@@ -314,7 +429,7 @@ fn test_ida_verified_signing_and_wire_framing() {
         "u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fmain"
     );
 
-    // 6. PcsThumbnailGenerate host override -> pcsdata.baidu.com
+    // 6. PcsThumbnailGenerate host override -> pcsdata.baidu.com (sorted query + psign)
     let thumb = PcsThumbnailGenerate {
         app_id: AppId::Personal,
         path: RemotePath::new("/My Docs/photo.jpg").unwrap(),
@@ -326,9 +441,14 @@ fn test_ida_verified_signing_and_wire_framing() {
     let w_thumb = thumb
         .build_wire_request(&cfg, Some(&session), 1_700_000_000, 123_456)
         .unwrap();
-    assert!(w_thumb.url.starts_with(
-        "https://pcsdata.baidu.com/rest/2.0/pcs/thumbnail?app_id=250528&method=generate"
-    ));
+    assert!(
+        w_thumb
+            .url
+            .starts_with("https://pcsdata.baidu.com/rest/2.0/pcs/thumbnail?")
+    );
+    assert!(w_thumb.url.contains("app_id=250528"));
+    assert!(w_thumb.url.contains("method=generate"));
+    assert!(w_thumb.url.contains("&psign="));
 
     // 7. Enterprise & OSTP upload variants (bnusdk.dll)
     let md5 = HexMd5Lower::new("d41d8cd98f00b204e9800998ecf8427e").unwrap();
@@ -384,6 +504,7 @@ fn test_ida_verified_signing_and_wire_framing() {
     // 9. Superfile2Upload, PartCommit, and GetPartList (bnusdk.dll @ 0x18028f970, 0x18028d430, 0x18028d9a0)
     let sf2 = Superfile2Upload {
         server_origin: None,
+        host_header: Some("c3.pcs.baidu.com".into()),
         app_id: AppId::Personal,
         path: RemotePath::new("/My Docs/report.pdf").unwrap(),
         uploadid: "UP_1".into(),
@@ -397,8 +518,34 @@ fn test_ida_verified_signing_and_wire_framing() {
     assert!(w_sf2.url.contains(
         "/rest/2.0/pcs/superfile2?method=upload&path=%2FMy%20Docs%2Freport.pdf&uploadid=UP_1&partseq=1&partoffset=4194304&x-enable-resume=1&app_id=250528"
     ));
+    assert!(
+        w_sf2
+            .url
+            .contains("&rand=fe41e1f626ddd73b6b1a354f4ea5ecbafa8b6c99")
+    );
+    assert!(
+        w_sf2
+            .url
+            .contains("&rand2=e31df5cc884c567c96cf01334821a2d871e20703")
+    );
+    assert!(!w_sf2.url.contains("win64="));
+    assert!(!w_sf2.url.contains("vip_level="));
+    assert!(
+        w_sf2
+            .headers
+            .iter()
+            .any(|(k, v)| k == "Host" && v == "c3.pcs.baidu.com")
+    );
+    let (sf2_ct, sf2_body) = w_sf2.body_bytes().unwrap();
+    assert!(sf2_ct.starts_with("multipart/form-data; boundary="));
+    assert!(
+        String::from_utf8_lossy(&sf2_body)
+            .contains("Content-Disposition: form-data; name=\"filename\"; filename=\"name\"")
+    );
 
     let pc = PartCommit {
+        path: RemotePath::new("/My Docs/report.pdf").unwrap(),
+        uploadid: "UP_1".into(),
         part_info: vec![PartCommitEntry {
             part_id: 1,
             part_size: 4_194_304,
@@ -411,7 +558,7 @@ fn test_ida_verified_signing_and_wire_framing() {
         .unwrap();
     assert!(
         w_pc.url
-            .starts_with("https://pan.baidu.com/api/batch/partcommit?")
+            .starts_with("https://pan.baidu.com/api/batch/partcommit?uploadid=UP_1&path=%2FMy%20Docs%2Freport.pdf&x-enable-resume=1&")
     );
     let (_, pc_body) = w_pc.body_bytes().unwrap();
     let pc_body_str = String::from_utf8(pc_body).unwrap();
@@ -688,8 +835,14 @@ fn test_bnusdk_batch_upload_wire_requests() {
         "method=batchupload&uploadid=up_123&partseq=2&product_type=enterprise&wp_retry_num=1"
     ));
     let (sf2_ct, sf2_body) = w_sf2.body_bytes().unwrap();
-    assert_eq!(sf2_ct, "application/octet-stream");
-    assert_eq!(sf2_body, vec![1, 2, 3, 4]);
+    assert!(
+        sf2_ct.starts_with("multipart/form-data; boundary="),
+        "ct={sf2_ct}"
+    );
+    assert!(
+        String::from_utf8_lossy(&sf2_body)
+            .contains("Content-Disposition: form-data; name=\"filename\"; filename=\"name\"")
+    );
 
     let bc = BatchCreateCommit { param };
     let w_bc = bc
@@ -1053,10 +1206,12 @@ fn test_wave1_to_3_native_and_external_wire_requests() {
         .build_wire_request(&cfg, Some(&session), 1_700_000_000, 0)
         .unwrap();
     assert_eq!(w_bdl.method, Method::POST);
-    assert_eq!(
-        w_bdl.url,
-        "https://pcs.baidu.com/rest/2.0/pcs/file?method=batchdownload&app_id=250528"
+    assert!(
+        w_bdl.url.starts_with(
+            "https://pcs.baidu.com/rest/2.0/pcs/file?method=batchdownload&app_id=250528"
+        )
     );
+    assert!(w_bdl.url.contains("&rand="));
 
     let adv = PcsAdv {
         m: "left".into(),
@@ -1169,9 +1324,14 @@ fn test_wave1_to_3_native_and_external_wire_requests() {
         .build_wire_request(&cfg, Some(&session), 1_700_000_000, 0)
         .unwrap();
     assert_eq!(w_sbs.method, Method::POST);
-    assert!(w_sbs.url.starts_with(
-        "https://pan.baidu.com/share/batch/streaming?check_blue=1&type=M3U8_AUTO_720&"
-    ));
+    assert!(
+        w_sbs
+            .url
+            .starts_with("https://pan.baidu.com/share/batch/streaming?")
+    );
+    assert!(w_sbs.url.contains("check_blue=1"));
+    assert!(w_sbs.url.contains("type=M3U8_AUTO_720"));
+    assert!(w_sbs.url.contains("&psign="));
     let (_, sbs_body) = w_sbs.body_bytes().unwrap();
     assert!(
         String::from_utf8(sbs_body)
