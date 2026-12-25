@@ -1,18 +1,39 @@
-//! Static site emitter (`spec.json` + standalone `index.html`) and spec validator.
+//! Static site emitter (`spec.json`, `openapi.json`, shared assets, and Astro-style MPA HTML)
+//! and spec validator.
 
 use crate::spec::{ProtocolSpec, ValueSource};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-const TEMPLATE_HTML: &str = include_str!("assets/index.html");
+const APP_CSS: &str = include_str!("assets/app.css");
+const APP_JS: &str = include_str!("assets/app.js");
 
-/// Validate cross-references and emit `spec.json` + `index.html` into `out_dir`.
+const MANAGED_SUBDIRS: &[&str] = &[
+    "assets",
+    "quickstart",
+    "workflows",
+    "profiles",
+    "tokens",
+    "variables",
+    "constants",
+    "encodings",
+    "schemas",
+    "algorithms",
+    "endpoints",
+    "typed",
+    "category",
+    "endpoint",
+];
+
+/// Validate cross-references and emit `spec.json`, `openapi.json`, shared assets, and all
+/// static MPA HTML pages into `out_dir`.
 pub fn write_site(spec: &ProtocolSpec, out_dir: impl AsRef<Path>) -> std::io::Result<()> {
     write_site_with_script(spec, out_dir, None)
 }
 
-/// Validate cross-references and emit `spec.json` + `index.html` with an optional extra JS plugin.
+/// Validate cross-references and emit `spec.json`, `openapi.json`, shared assets, and all
+/// static MPA HTML pages into `out_dir` with an optional extra JS plugin.
 pub fn write_site_with_script(
     spec: &ProtocolSpec,
     out_dir: impl AsRef<Path>,
@@ -22,28 +43,34 @@ pub fn write_site_with_script(
     let out_dir = out_dir.as_ref();
     fs::create_dir_all(out_dir)?;
 
+    for sub in MANAGED_SUBDIRS {
+        let p = out_dir.join(sub);
+        if p.exists() {
+            fs::remove_dir_all(&p)?;
+        }
+    }
+
     let pretty = serde_json::to_string_pretty(spec)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-    fs::write(out_dir.join("spec.json"), pretty)?;
+    fs::write(out_dir.join("spec.json"), pretty.replace("\r\n", "\n"))?;
 
     let openapi_doc = crate::openapi::to_openapi(spec);
     let openapi_pretty = serde_json::to_string_pretty(&openapi_doc)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-    fs::write(out_dir.join("openapi.json"), openapi_pretty)?;
+    fs::write(
+        out_dir.join("openapi.json"),
+        openapi_pretty.replace("\r\n", "\n"),
+    )?;
 
-    let inline_json = serde_json::to_string(spec)
-        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?
-        .replace("</", "<\\/");
-    let plugin_js = extra_script
-        .unwrap_or("")
-        .replace("</script>", "<\\/script>");
+    let assets_dir = out_dir.join("assets");
+    fs::create_dir_all(&assets_dir)?;
+    fs::write(assets_dir.join("app.css"), APP_CSS.replace("\r\n", "\n"))?;
+    fs::write(assets_dir.join("app.js"), APP_JS.replace("\r\n", "\n"))?;
+    if let Some(js) = extra_script {
+        fs::write(assets_dir.join("extra.js"), js.replace("\r\n", "\n"))?;
+    }
 
-    let html = TEMPLATE_HTML
-        .replace("__APIDOC_TITLE__", &escape_html(&spec.title))
-        .replace("__APIDOC_SPEC_JSON__", &inline_json)
-        .replace("/*__APIDOC_EXTRA_JS__*/", &plugin_js);
-
-    fs::write(out_dir.join("index.html"), html)?;
+    crate::render::emit_static_pages(spec, out_dir, extra_script.is_some())?;
     Ok(())
 }
 
@@ -207,11 +234,4 @@ pub fn validate_spec(spec: &ProtocolSpec) {
             errors.join("\n  - ")
         );
     }
-}
-
-fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }

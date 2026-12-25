@@ -32,27 +32,187 @@ function isTypingTarget(el: Element | null): boolean {
   );
 }
 
-export function App({ spec }: { spec: ProtocolSpec }) {
+const SPA_ROUTE_KINDS = new Set([
+  "overview",
+  "quickstart",
+  "profiles",
+  "tokens",
+  "variables",
+  "constants",
+  "encodings",
+  "schemas",
+  "algorithms",
+  "workflows",
+  "endpoints",
+  "typed",
+  "category",
+  "endpoint",
+]);
+
+function routeFromLocation(siteRootUrl: string, fallbackRoute: string): string {
+  const hash = window.location.hash || "";
+  if (hash.startsWith("#")) {
+    const raw = hash.slice(1);
+    const kind = raw.split("/")[0];
+    if (SPA_ROUTE_KINDS.has(kind)) {
+      return hash;
+    }
+  }
+
+  if (window.location.protocol !== "file:") {
+    try {
+      const rootPath = new URL(siteRootUrl).pathname.replace(/\/?$/, "/");
+      const pathname = window.location.pathname;
+      if (pathname.startsWith(rootPath)) {
+        let rel = pathname.slice(rootPath.length);
+        rel = rel.replace(/(?:^|\/)index\.html$/, "").replace(/^\/+|\/+$/g, "");
+        if (!rel) {
+          return "#overview";
+        }
+        const firstSeg = rel.split("/")[0];
+        if (SPA_ROUTE_KINDS.has(firstSeg)) {
+          if (hash.startsWith(`#item-${firstSeg}-`)) {
+            const id = hash.slice(`#item-${firstSeg}-`.length);
+            return `#${firstSeg}/${id}`;
+          }
+          return `#${rel}`;
+        }
+      }
+    } catch {
+      // fall through to static route
+    }
+  }
+
+  const fb = (fallbackRoute || "overview").replace(/^#/, "");
+  const fbKind = fb.split("/")[0];
+  if (hash.startsWith(`#item-${fbKind}-`)) {
+    const id = hash.slice(`#item-${fbKind}-`.length);
+    return `#${fbKind}/${id}`;
+  }
+  return `#${fb}`;
+}
+
+function urlForHashRoute(hash: string, siteRootUrl: string): string {
+  const route = parseHashRoute(hash);
+  let rel = "";
+  let anchor = "";
+  if (route.kind === "overview") {
+    rel = "";
+  } else if (
+    route.kind === "quickstart" ||
+    route.kind === "endpoints" ||
+    route.kind === "typed"
+  ) {
+    rel = `${route.kind}/`;
+  } else if (
+    route.kind === "profiles" ||
+    route.kind === "tokens" ||
+    route.kind === "constants" ||
+    route.kind === "encodings" ||
+    route.kind === "schemas" ||
+    route.kind === "algorithms" ||
+    route.kind === "workflows"
+  ) {
+    rel = `${route.kind}/`;
+    if (route.arg) {
+      anchor = `#item-${route.kind}-${encodeURIComponent(route.arg)}`;
+    }
+  } else if (route.kind === "variables") {
+    rel = route.arg
+      ? `variables/${encodeURIComponent(route.arg)}/`
+      : "variables/";
+  } else if (route.kind === "category") {
+    rel = route.arg
+      ? `category/${encodeURIComponent(route.arg)}/`
+      : "endpoints/";
+  } else if (route.kind === "endpoint") {
+    rel = route.arg
+      ? `endpoint/${encodeURIComponent(route.arg)}/`
+      : "endpoints/";
+  }
+  try {
+    const resolved = new URL(rel, siteRootUrl);
+    return `${resolved.pathname}${anchor}`;
+  } catch {
+    return hash;
+  }
+}
+
+export function App({
+  spec,
+  siteRootUrl,
+  initialRoute,
+}: {
+  spec: ProtocolSpec;
+  siteRootUrl?: string;
+  initialRoute?: string;
+}) {
+  const effectiveRoot = siteRootUrl || new URL("/", window.location.href).href;
+  const fallback = initialRoute || "overview";
   const db = useMemo(() => buildIndex(spec), [spec]);
-  const [hash, setHash] = useState(() => window.location.hash || "#overview");
+  const [hash, setHash] = useState(() =>
+    routeFromLocation(effectiveRoot, fallback)
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingProfile, setPendingProfile] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
-    document.documentElement.classList.contains("dark") ? "dark" : "light"
+    document.documentElement.classList.contains("dark")
+      ? "dark"
+      : document.documentElement.getAttribute("data-theme") === "light"
+        ? "light"
+        : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
   );
   const mainRef = useRef<HTMLDivElement>(null);
 
   const route = useMemo(() => parseHashRoute(hash), [hash]);
 
+  const openapiHref = useMemo(() => {
+    try {
+      return new URL("openapi.json", effectiveRoot).pathname;
+    } catch {
+      return "openapi.json";
+    }
+  }, [effectiveRoot]);
+
   useEffect(() => {
-    const onHashChange = () => {
-      setHash(window.location.hash || "#overview");
+    const sync = () => {
+      setHash(routeFromLocation(effectiveRoot, fallback));
       setMobileNavOpen(false);
     };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, []);
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, [effectiveRoot, fallback]);
+
+  // Keep document.title synchronized with active route
+  useEffect(() => {
+    let label = "";
+    if (route.kind === "quickstart") label = "Quickstart";
+    else if (route.kind === "profiles") label = "Transport Profiles";
+    else if (route.kind === "tokens") label = "Tokens & Auth DAG";
+    else if (route.kind === "variables")
+      label = route.arg ? `${route.arg} — Shared Variables` : "Shared Variables";
+    else if (route.kind === "constants") label = "Constants & Enums";
+    else if (route.kind === "encodings") label = "Wire Encodings";
+    else if (route.kind === "schemas") label = "Schemas";
+    else if (route.kind === "algorithms") label = "Algorithms";
+    else if (route.kind === "workflows") label = "Workflows";
+    else if (route.kind === "endpoints") label = "All Endpoints";
+    else if (route.kind === "typed") label = "Typed in Rust";
+    else if (route.kind === "category")
+      label = db.catBySlug.get(route.arg)?.fullLabel || "Category";
+    else if (route.kind === "endpoint") {
+      const ep = db.epById.get(route.arg);
+      label = ep ? `${ep.name} (${ep.method} ${ep.path})` : route.arg;
+    }
+    document.title = label ? `${label} — ${spec.title}` : spec.title;
+  }, [route, db, spec.title]);
 
   // Scroll to deep-linked item or top of main pane on route change
   useEffect(() => {
@@ -118,14 +278,54 @@ export function App({ spec }: { spec: ProtocolSpec }) {
     setTheme(next);
   };
 
-  const navigate = useCallback((nextHash: string) => {
-    setMobileNavOpen(false);
-    if (window.location.hash === nextHash) {
-      setHash(nextHash);
-    } else {
-      window.location.hash = nextHash;
-    }
-  }, []);
+  const navigate = useCallback(
+    (nextHash: string) => {
+      setMobileNavOpen(false);
+      if (window.location.protocol !== "file:") {
+        const targetUrl = urlForHashRoute(nextHash, effectiveRoot);
+        if (
+          `${window.location.pathname}${window.location.hash}` !== targetUrl
+        ) {
+          window.history.pushState({ hash: nextHash }, "", targetUrl);
+        }
+        setHash(nextHash);
+        return;
+      }
+      if (window.location.hash === nextHash) {
+        setHash(nextHash);
+      } else {
+        window.location.hash = nextHash;
+      }
+    },
+    [effectiveRoot]
+  );
+
+  const handleRootClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const anchor = (e.target as HTMLElement | null)?.closest("a[href]");
+      if (!anchor) return;
+      if (anchor.hasAttribute("download") || anchor.getAttribute("target")) {
+        return;
+      }
+      const href = anchor.getAttribute("href");
+      if (!href || !href.startsWith("#") || href.startsWith("#item-")) return;
+      const kind = href.slice(1).split("/")[0];
+      if (!SPA_ROUTE_KINDS.has(kind)) return;
+      e.preventDefault();
+      navigate(href);
+    },
+    [navigate]
+  );
 
   const browseProfile = useCallback(
     (profileId: string) => {
@@ -242,7 +442,10 @@ export function App({ spec }: { spec: ProtocolSpec }) {
   }
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
+    <div
+      className="flex h-full flex-col bg-background text-foreground"
+      onClick={handleRootClick}
+    >
       {/* Header */}
       <header className="sticky top-0 z-30 flex h-13 shrink-0 items-center justify-between gap-4 border-b border-border bg-background/90 px-4 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -294,7 +497,7 @@ export function App({ spec }: { spec: ProtocolSpec }) {
             className="hidden sm:inline-flex"
           >
             <a
-              href="openapi.json"
+              href={openapiHref}
               download="openapi.json"
               title="Download OpenAPI 3.1.0 specification"
             >
