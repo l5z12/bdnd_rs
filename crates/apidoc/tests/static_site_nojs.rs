@@ -82,7 +82,8 @@ fn test_static_site_nojs_integrity_and_determinism() {
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cfg = ApidocConfig::load(repo_root.join("apidoc.toml")).expect("load apidoc.toml");
     let spec = generate_from_config(&cfg).expect("generate spec");
-    let calc_js = fs::read_to_string(repo_root.join("docs/calculator.js")).expect("calculator.js");
+    let calc_js =
+        fs::read_to_string(repo_root.join("assets/calculator.js")).expect("calculator.js");
 
     let out_dir = std::env::temp_dir().join(format!("apidoc-nojs-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out_dir);

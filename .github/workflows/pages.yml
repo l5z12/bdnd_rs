@@ -7,7 +7,7 @@ on:
       - "crates/bdnd-core/**"
       - "crates/apidoc/**"
       - "apidoc.toml"
-      - "docs/**"
+      - "assets/**"
       - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
