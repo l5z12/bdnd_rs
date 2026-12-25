@@ -14,6 +14,9 @@ use crate::error::Result;
 use crate::profile::{Host, TransportProfile};
 use crate::types::{
     AppId, AsyncMode, GenericPanResponse, OnDup, RemotePath, SharePeriod, SortDirection, SortOrder,
+    deserialize_i64_or_string, deserialize_opt_i64_or_string, deserialize_opt_u64_or_string,
+    deserialize_string_or_null, deserialize_u64_or_string_or_null, deserialize_vec_or_null,
+    percent_decode_once,
 };
 use http::Method;
 use serde::{Deserialize, Serialize};
@@ -57,26 +60,26 @@ pub struct ShareSet {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareSetResponse {
     /// API status code (`0` = share link created).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Numeric share identifier (`shareid`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub shareid: u64,
     /// Full share URL (`https://pan.baidu.com/s/...`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub link: String,
     /// Short share URL or slug (`shorturl`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub shorturl: String,
     /// Share creation Unix timestamp in seconds (`ctime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub ctime: u64,
 }
 
 impl Endpoint for ShareSet {
     const METHOD: Method = Method::POST;
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
-    const PATH: &'static str = "/share/set";
+    const PATH: &'static str = "/share/pset";
     type Response = ShareSetResponse;
 
     fn body(&self) -> Result<RequestBody> {
@@ -134,11 +137,18 @@ pub struct ShareVerify {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareVerifyResponse {
     /// API status code (`0` = passcode verified; `-9` = wrong password; `-62` = CAPTCHA required).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Passcode-verified share access token passed as `sekey` or `BDCLND` cookie.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub randsk: String,
+}
+
+impl ShareVerifyResponse {
+    /// Return `randsk` percent-decoded once so callers passing it as `sekey` do not double-encode it.
+    pub fn decoded_randsk(&self) -> String {
+        percent_decode_once(&self.randsk)
+    }
 }
 
 impl Endpoint for ShareVerify {
@@ -146,6 +156,17 @@ impl Endpoint for ShareVerify {
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
     const PATH: &'static str = "/share/verify";
     type Response = ShareVerifyResponse;
+
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
+
+    fn extra_headers(&self) -> Vec<(String, String)> {
+        vec![(
+            "Referer".to_owned(),
+            format!("https://pan.baidu.com/share/init?surl={}", self.surl),
+        )]
+    }
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
@@ -206,10 +227,10 @@ pub struct ShareList {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareListResponse {
     /// API status code (`0` = success; `-9` = passcode required/invalid).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Shared file and directory entries (`fs_id`, `path`, `server_filename`, `size`, `isdir`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<serde_json::Value>,
     /// Share owner display title or metadata.
     #[serde(default)]
@@ -225,6 +246,13 @@ impl Endpoint for ShareList {
     const PATH: &'static str = "/share/list";
     type Response = ShareListResponse;
 
+    fn extra_headers(&self) -> Vec<(String, String)> {
+        match &self.sekey {
+            Some(sk) if !sk.is_empty() => vec![("Cookie".to_owned(), format!("BDCLND={sk}"))],
+            _ => Vec::new(),
+        }
+    }
+
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
         query
@@ -232,8 +260,10 @@ impl Endpoint for ShareList {
             .push("uk", self.uk)
             .push("page", self.page)
             .push("num", self.num)
-            .push_opt("dir", self.dir.as_ref())
-            .push_opt("sekey", self.sekey.as_deref());
+            .push_opt("dir", self.dir.as_ref());
+        if let Some(sk) = self.sekey.as_deref().filter(|s| !s.is_empty()) {
+            query.push("sekey", percent_decode_once(sk));
+        }
         Ok(query.into_vec())
     }
 }
@@ -289,10 +319,14 @@ pub struct ShareTransfer {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareTransferResponse {
     /// API status code (`0` = transfer queued or completed; `4` = duplicate; `12` = batch/partial error).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
-    /// Asynchronous task ID (`taskid`) when `async=1`; poll via [`ShareTaskQuery`].
-    #[serde(default)]
+    /// Asynchronous task ID (`task_id` / `taskid`) when `async=1`; poll via [`ShareTaskQuery`].
+    #[serde(
+        default,
+        alias = "task_id",
+        deserialize_with = "deserialize_opt_u64_or_string"
+    )]
     pub taskid: Option<u64>,
     /// Additional per-file transfer results (`extra.list[]`).
     #[serde(default)]
@@ -305,6 +339,17 @@ impl Endpoint for ShareTransfer {
     const PATH: &'static str = "/share/transfer";
     type Response = ShareTransferResponse;
 
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
+
+    fn extra_headers(&self) -> Vec<(String, String)> {
+        match &self.sekey {
+            Some(sk) if !sk.is_empty() => vec![("Cookie".to_owned(), format!("BDCLND={sk}"))],
+            _ => Vec::new(),
+        }
+    }
+
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
         query
@@ -312,8 +357,10 @@ impl Endpoint for ShareTransfer {
             .push("from", self.from_uk)
             .push_bool("force", self.force)
             .push("ondup", self.ondup)
-            .push("async", self.async_mode)
-            .push_opt("sekey", self.sekey.as_deref());
+            .push("async", self.async_mode);
+        if let Some(sk) = self.sekey.as_deref().filter(|s| !s.is_empty()) {
+            query.push("sekey", percent_decode_once(sk));
+        }
         Ok(query.into_vec())
     }
 
@@ -349,14 +396,20 @@ pub struct ShareTaskQuery {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareTaskQueryResponse {
     /// API status code (`0` = task status retrieved).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Task state: `"pending"` or `"running"` (continue polling), `"success"`, or `"failed"`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub status: String,
     /// Inner task result error code when `status == "failed"` (`0` on success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
     pub task_errno: Option<i64>,
+    /// Per-file result entries returned when the async task completes.
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
+    pub list: Vec<serde_json::Value>,
+    /// Optional completion progress indicator.
+    #[serde(default)]
+    pub progress: Option<serde_json::Value>,
 }
 
 impl Endpoint for ShareTaskQuery {
@@ -396,10 +449,10 @@ pub struct ShareRecord {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareRecordResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Active share record objects (`shareId`, `shortlink`, `passwd`, `fsIds`, `ctime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<serde_json::Value>,
     /// Additional pagination metadata.
     #[serde(flatten)]
@@ -414,7 +467,12 @@ impl Endpoint for ShareRecord {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("page", self.page).push("num", self.num);
+        query
+            .push("page", self.page)
+            .push("num", self.num)
+            .push("order", "ctime")
+            .push("desc", 1)
+            .push("is_batch", 1);
         Ok(query.into_vec())
     }
 }
@@ -441,7 +499,7 @@ pub struct ShareCancel {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShareCancelResponse {
     /// API status code (`0` = all listed shares revoked).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Optional human-readable error message when `errno != 0`.
     #[serde(default)]
@@ -456,6 +514,10 @@ impl Endpoint for ShareCancel {
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
     const PATH: &'static str = "/share/cancel";
     type Response = ShareCancelResponse;
+
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
 
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
@@ -486,16 +548,16 @@ pub struct ShortUrlInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShortUrlInfoResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Numeric share ID (`shareid`) used in [`ShareList`] and [`ShareTransfer`].
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub shareid: Option<u64>,
     /// Share owner's 64-bit Baidu user ID (`uk`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub uk: Option<u64>,
     /// Top-level shared file and directory entries (`list[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<serde_json::Value>,
     /// Additional share metadata fields (`title`, `expiredtype`, `ctime`).
     #[serde(flatten)]

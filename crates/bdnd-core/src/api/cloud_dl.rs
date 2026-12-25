@@ -3,7 +3,11 @@
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{AppId, RemotePath};
+use crate::types::{
+    AppId, RemotePath, deserialize_opt_i64_or_string, deserialize_opt_u8_or_string,
+    deserialize_opt_u64_or_string, deserialize_value_map_or_empty_seq_or_null,
+    deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -14,10 +18,10 @@ use std::fmt;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CloudDlAddTaskResponse {
     /// Newly created offline download task identifier.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub task_id: Option<u64>,
     /// Rapid-download flag (`0` requires polling [`CloudDlQueryTask`]; non-zero indicates immediate completion).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u8_or_string")]
     pub rapid_download: Option<u8>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
@@ -31,10 +35,10 @@ pub struct CloudDlAddTaskResponse {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CloudDlListTaskResponse {
     /// Array of offline download task descriptors matching the query.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub task_info: Vec<serde_json::Value>,
     /// Total number of matching tasks across all pages.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub total: Option<u64>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
@@ -48,7 +52,10 @@ pub struct CloudDlListTaskResponse {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CloudDlQueryTaskResponse {
     /// Map keyed by decimal `task_id` string containing task details (`status`, `finished_size`, `file_size`, `left_time`, `save_path`, `task_name`, `source_url`, `create_time`, `file_list`).
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_value_map_or_empty_seq_or_null"
+    )]
     pub task_info: BTreeMap<String, serde_json::Value>,
     /// Server-assigned trace/request identifier.
     #[serde(default)]
@@ -65,7 +72,11 @@ pub struct CloudDlManageTaskResponse {
     #[serde(default)]
     pub request_id: Option<serde_json::Value>,
     /// Optional error code when the operation fails (aliased from `errno`).
-    #[serde(default, alias = "errno")]
+    #[serde(
+        default,
+        alias = "errno",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
     pub error_code: Option<i64>,
     /// Additional response fields.
     #[serde(flatten)]
@@ -140,7 +151,9 @@ impl Endpoint for CloudDlAddTask {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("method", "add_task");
+        query
+            .push("method", "add_task")
+            .push("app_id", AppId::Personal);
         Ok(query.into_vec())
     }
 
@@ -245,6 +258,7 @@ impl Endpoint for CloudDlListTask {
         let mut query = Params::new();
         query
             .push("method", "list_task")
+            .push("app_id", AppId::Personal)
             .push("start", self.start)
             .push("limit", self.limit)
             .push_bool("need_task_info", self.need_task_info)
@@ -304,6 +318,7 @@ impl Endpoint for CloudDlQueryTask {
         let mut query = Params::new();
         query
             .push("method", "query_task")
+            .push("app_id", AppId::Personal)
             .push_csv("task_ids", &self.task_ids)
             .push("op_type", self.op_type);
         Ok(query.into_vec())
@@ -375,7 +390,9 @@ impl Endpoint for CloudDlManageTask {
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
-        query.push("method", self.action);
+        query
+            .push("method", self.action)
+            .push("app_id", AppId::Personal);
         Ok(query.into_vec())
     }
 

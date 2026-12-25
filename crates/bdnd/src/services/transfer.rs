@@ -5,17 +5,21 @@ use crate::client::Bdnd;
 use crate::error::{Error, Result};
 use crate::observer::{
     DownloadCheckpoint, NoopObserver, TransferEvent, TransferObserver, UploadCheckpoint,
+    server_host_header,
 };
 use crate::policy::CancelToken;
 use crate::services::check_errno;
 use crate::services::fs::MetaOptions;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use bdnd_core::api::download::{LocateDownload, LocateDownloadResponse};
 use bdnd_core::api::upload::{
     CreateCommit, GetPartList, LocateUpload, PartCommit, PartCommitEntry, Precreate, RapidUpload,
-    Superfile2Upload,
+    Superfile2Upload, Superfile2UploadResponse,
 };
 use bdnd_core::crypto::{
-    compute_part_crc32, compute_slice_md5, compute_upload_chunk_size, md5_hex_lower,
+    compute_part_crc32, compute_rapid_checkout_offset, compute_slice_md5,
+    compute_upload_chunk_size, md5_hex_lower,
 };
 use bdnd_core::transit::{TransitDecryptor, align_to_slice};
 use bdnd_core::types::{AppId, HexMd5Lower, RemotePath, UploadRtype};
@@ -171,6 +175,19 @@ impl TransferService {
         ehps: Option<u8>,
         app_id: AppId,
     ) -> Result<LocateDownloadResponse> {
+        self.locate_download_with_size(remote, eck, ehps, app_id, None)
+            .await
+    }
+
+    /// Locate ranked CDN download URLs, optionally supplying known file size (`dsize`).
+    pub async fn locate_download_with_size(
+        &self,
+        remote: &RemotePath,
+        eck: Option<u8>,
+        ehps: Option<u8>,
+        app_id: AppId,
+        dsize: Option<u64>,
+    ) -> Result<LocateDownloadResponse> {
         let cfg = self.bdnd.config().await;
         let sess = self.bdnd.require_session().await?;
         let resp = self
@@ -182,8 +199,21 @@ impl TransferService {
                 ehps: ehps.unwrap_or(cfg.ehps),
                 vip: sess.vip,
                 open_pflag: 0,
+                dsize,
             })
             .await?;
+        if let Some(code) = resp.error_code
+            && code != 0
+        {
+            check_errno(
+                "/rest/2.0/pcs/file?method=locatedownload",
+                code,
+                resp.error_msg
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("locatedownload failed"),
+            )?;
+        }
         if resp.urls.is_empty() && resp.bakurls.is_empty() {
             return Err(Error::Transfer(format!(
                 "locatedownload returned no CDN URLs for {remote}"
@@ -327,16 +357,36 @@ impl TransferService {
             return Err(Error::Cancelled);
         }
 
-        // 1. Optional rapid-upload shortcut.
+        // 1. Optional rapid-upload shortcut with proof-of-possession checkout.
         if opts.rapid {
+            let sess = self.bdnd.require_session().await?;
+            let data_time = self.bdnd.clock().now_unix_secs();
+            let (data_offset, data_length) = compute_rapid_checkout_offset(
+                sess.uk,
+                &hashes.content_md5,
+                data_time,
+                hashes.file_size,
+            );
+            let data_content = if data_length > 0 {
+                let slice = read_chunk(data_offset, data_length).await?;
+                Some(BASE64_STD.encode(&slice))
+            } else {
+                None
+            };
             let rapid_resp = self
                 .bdnd
                 .execute(&RapidUpload {
                     path: remote.clone(),
+                    target_path: None,
                     content_length: hashes.file_size,
                     content_md5: hashes.content_md5.clone(),
                     slice_md5: hashes.slice_md5.clone(),
                     rtype: opts.rtype,
+                    block_list: Some(hashes.block_list.clone()),
+                    data_time: Some(data_time),
+                    data_offset: Some(data_offset),
+                    data_length: Some(data_length),
+                    data_content,
                     local_ctime: hashes.local_ctime,
                     local_mtime: hashes.local_mtime,
                 })
@@ -346,7 +396,10 @@ impl TransferService {
                     .info
                     .as_ref()
                     .and_then(|v| v.get("fs_id"))
-                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|v| {
+                        v.as_u64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                    })
                     .unwrap_or(0);
                 opts.observer.on_event(TransferEvent::UploadRapidHit {
                     remote_path: remote.to_string(),
@@ -421,6 +474,7 @@ impl TransferService {
                 .bdnd
                 .execute(&Precreate {
                     path: remote.clone(),
+                    target_path: None,
                     size: hashes.file_size,
                     isdir: false,
                     rtype: opts.rtype,
@@ -434,10 +488,46 @@ impl TransferService {
             check_errno("/api/precreate", pre.errno, "precreate failed")?;
             if pre.return_type == 2 {
                 // Server fulfilled via rapid upload shortcut during precreate.
+                if let Some(info) = pre.info.as_ref() {
+                    let fs_id = info
+                        .get("fs_id")
+                        .and_then(|v| {
+                            v.as_u64()
+                                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                        })
+                        .unwrap_or(0);
+                    let path = info
+                        .get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_else(|| remote.as_str())
+                        .to_owned();
+                    let md5 = info
+                        .get("md5")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(ToOwned::to_owned)
+                        .unwrap_or_else(|| hashes.content_md5.to_string());
+                    opts.observer.on_event(TransferEvent::UploadCompleted {
+                        remote_path: path.clone(),
+                        fs_id,
+                        total_bytes: hashes.file_size,
+                        rapid: true,
+                    });
+                    return Ok(UploadReport {
+                        fs_id,
+                        path,
+                        size: hashes.file_size,
+                        md5,
+                        rapid: true,
+                        parts_uploaded: 0,
+                        parts_resumed: 0,
+                    });
+                }
                 let commit = self
                     .bdnd
                     .execute(&CreateCommit {
                         path: remote.clone(),
+                        target_path: None,
                         size: hashes.file_size,
                         isdir: false,
                         uploadid: if pre.uploadid.is_empty() {
@@ -497,6 +587,7 @@ impl TransferService {
             })
             .await?;
         let servers = Arc::new(self.bdnd.server_selector().select_servers(&loc_resp));
+        let loc_resp = Arc::new(loc_resp);
 
         // 4. Upload missing chunks concurrently.
         let defaults = self.bdnd.transfer_defaults();
@@ -528,6 +619,7 @@ impl TransferService {
             let remote = remote.clone();
             let upload_id = upload_id.clone();
             let servers = Arc::clone(&servers);
+            let loc_resp = Arc::clone(&loc_resp);
             let reader = Arc::clone(&reader);
             let state = Arc::clone(&state);
             let done_bytes = Arc::clone(&done_bytes);
@@ -559,9 +651,11 @@ impl TransferService {
                         return Err(Error::Cancelled);
                     }
                     bdnd.inner.bandwidth_limiter.acquire(part_size).await;
-                    let res = bdnd
-                        .execute(&Superfile2Upload {
+                    let host_header = server_host_header(&loc_resp, server);
+                    let raw_res = bdnd
+                        .execute_raw(&Superfile2Upload {
                             server_origin: Some(server.clone()),
+                            host_header,
                             app_id,
                             path: remote.clone(),
                             uploadid: upload_id.clone(),
@@ -570,18 +664,53 @@ impl TransferService {
                             chunk_bytes: chunk_bytes.clone(),
                         })
                         .await;
-                    match res {
-                        Ok(r) => {
-                            if verify_part_md5 && !r.md5.eq_ignore_ascii_case(expected_md5.as_str())
+                    match raw_res {
+                        Ok(raw_resp) => {
+                            let header_md5 = raw_resp
+                                .header("content-md5")
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(ToOwned::to_owned);
+                            let r: Superfile2UploadResponse = match raw_resp.json() {
+                                Ok(parsed) => parsed,
+                                Err(err) => {
+                                    last_err = Some(err);
+                                    continue;
+                                }
+                            };
+                            if let Some(code) = r.error_code
+                                && code != 0
+                            {
+                                last_err = Some(Error::Api {
+                                    endpoint: "/rest/2.0/pcs/superfile2".to_owned(),
+                                    code,
+                                    message: r
+                                        .error_msg
+                                        .unwrap_or_else(|| "superfile2 upload failed".to_owned()),
+                                });
+                                continue;
+                            }
+                            let returned_md5 = if !r.md5.is_empty() {
+                                r.md5
+                            } else if let Some(hmd5) = header_md5 {
+                                hmd5
+                            } else {
+                                last_err = Some(Error::Transfer(format!(
+                                    "superfile2 upload missing md5 for part {part_seq}"
+                                )));
+                                continue;
+                            };
+                            if verify_part_md5
+                                && !returned_md5.eq_ignore_ascii_case(expected_md5.as_str())
                             {
                                 last_err = Some(Error::ChecksumMismatch {
                                     label: format!("upload part {part_seq}"),
                                     expected: expected_md5.to_string(),
-                                    actual: r.md5,
+                                    actual: returned_md5,
                                 });
                                 continue;
                             }
-                            uploaded_md5 = Some(r.md5);
+                            uploaded_md5 = Some(returned_md5);
                             break;
                         }
                         Err(err) => {
@@ -599,6 +728,8 @@ impl TransferService {
                     let parsed_md5 = HexMd5Lower::new(&part_md5_str)?;
                     let pc = bdnd
                         .execute(&PartCommit {
+                            path: remote.clone(),
+                            uploadid: upload_id.clone(),
                             part_info: vec![PartCommitEntry {
                                 part_id: part_seq,
                                 part_md5: parsed_md5,
@@ -647,6 +778,7 @@ impl TransferService {
             .bdnd
             .execute(&CreateCommit {
                 path: remote.clone(),
+                target_path: None,
                 size: hashes.file_size,
                 isdir: false,
                 uploadid: Some(upload_id),
@@ -692,7 +824,13 @@ impl TransferService {
         let (total_bytes, expected_md5) = self.resolve_file_size_md5(remote, opts).await?;
 
         let locate = self
-            .locate_download(remote, opts.eck, opts.ehps, opts.app_id)
+            .locate_download_with_size(
+                remote,
+                opts.eck,
+                opts.ehps,
+                opts.app_id,
+                (total_bytes > 0).then_some(total_bytes),
+            )
             .await?;
         let urls = Arc::new(self.bdnd.url_selector().select_urls(&locate));
         if urls.is_empty() {
@@ -706,7 +844,7 @@ impl TransferService {
             let key = locate.encrypt_key.as_ref().ok_or_else(|| {
                 Error::Transfer("encrypted CDN URL returned without encrypt_key".into())
             })?;
-            let slice_size = locate.slice_size.unwrap_or(262_144);
+            let slice_size = key.slice_size.or(locate.slice_size).unwrap_or(262_144);
             Some((
                 Arc::new(TransitDecryptor::new(key, slice_size)?),
                 slice_size as u64,
@@ -973,7 +1111,13 @@ impl TransferService {
         }
         let end = offset.saturating_add(len - 1).min(total_bytes - 1);
         let locate = self
-            .locate_download(remote, opts.eck, opts.ehps, opts.app_id)
+            .locate_download_with_size(
+                remote,
+                opts.eck,
+                opts.ehps,
+                opts.app_id,
+                (total_bytes > 0).then_some(total_bytes),
+            )
             .await?;
         let urls = self.bdnd.url_selector().select_urls(&locate);
         if urls.is_empty() {
@@ -985,7 +1129,7 @@ impl TransferService {
             let key = locate.encrypt_key.as_ref().ok_or_else(|| {
                 Error::Transfer("encrypted CDN URL returned without encrypt_key".into())
             })?;
-            let slice_size = locate.slice_size.unwrap_or(262_144);
+            let slice_size = key.slice_size.or(locate.slice_size).unwrap_or(262_144);
             Some((TransitDecryptor::new(key, slice_size)?, slice_size as u64))
         } else {
             None

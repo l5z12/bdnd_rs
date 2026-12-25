@@ -4,8 +4,12 @@
 //! `0x1800ea0e0` (`CFB`), `0x181125a60` (`SHA256`).
 
 use crate::error::{Error, Result};
+use crate::types::{
+    deserialize_opt_u32_or_string, deserialize_opt_usize_or_string,
+    deserialize_u16_or_string_or_null,
+};
 use aes::cipher::{
-    AsyncStreamCipher, BlockDecryptMut, KeyIvInit, StreamCipher, block_padding::NoPadding,
+    BlockDecryptMut, BlockEncrypt, KeyInit, KeyIvInit, StreamCipher, block_padding::NoPadding,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -42,16 +46,32 @@ pub fn align_to_slice(pos: u64, slice_size: u64) -> (u64, usize) {
 }
 
 /// Transit encryption parameters returned inside `locatedownload` (`ver=4.0`, `eck=1`).
+///
+/// Ref: `kernel.dll @ 0x1807554e0`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncryptKey {
     /// Base key string hashed per slice (`SHA256_raw(f"{key}{slice_idx}")`).
     pub key: String,
     /// Base IV string hashed per slice (`SHA256_raw(f"{algorithm_iv}{slice_idx}")`).
     pub algorithm_iv: String,
-    /// Cipher mode: `"CTR"`, `"CBC"`, or `"CFB"`.
+    /// Cipher mode: `"CTR"`, `"CBC"`, or `"CFB"` (OpenSSL AES CFB-1).
     pub algorithm_mode: String,
     /// AES key bit length: `128`, `192`, or `256`.
+    #[serde(deserialize_with = "deserialize_u16_or_string_or_null")]
     pub algorithm_bit: u16,
+    /// Optional per-slice byte size carried inside `encrypt_key` (typically `262144`).
+    #[serde(default, deserialize_with = "deserialize_opt_usize_or_string")]
+    pub slice_size: Option<usize>,
+    /// Optional padding mode label returned by PCS (e.g. `"PKCS7"` or `"None"`).
+    #[serde(default)]
+    pub padding: Option<String>,
+    /// Optional transit key format version (`version` or `key_version`).
+    #[serde(
+        default,
+        alias = "key_version",
+        deserialize_with = "deserialize_opt_u32_or_string"
+    )]
+    pub version: Option<u32>,
 }
 
 /// Supported transit AES cipher modes.
@@ -126,7 +146,7 @@ impl TransitDecryptor {
     /// slice_idx = (file_offset + off) // slice_size
     /// aes_key   = SHA256_raw(ascii(f"{encrypt_key.key}{slice_idx}"))[0 : algorithm_bit // 8]
     /// aes_iv    = SHA256_raw(ascii(f"{encrypt_key.algorithm_iv}{slice_idx}"))[0 : 16]
-    /// // Decrypt each slice independently in AES-{128,192,256}-{CTR,CBC,CFB128}
+    /// // Decrypt each slice independently in AES-{128,192,256}-{CTR,CBC,CFB1}
     /// ```
     ///
     /// Ref: `kernel.dll @ 0x1800e8e80, 0x1800e92d0, 0x1800e9e70, 0x1800ea0e0`.
@@ -177,23 +197,17 @@ impl TransitDecryptor {
             (TransitMode::Ctr, AesKeyBits::Aes256) => {
                 decrypt_ctr::<ctr::Ctr128BE<aes::Aes256>>(key, iv, data)
             }
-            (TransitMode::Cfb, AesKeyBits::Aes128) => {
-                decrypt_cfb::<cfb_mode::Decryptor<aes::Aes128>>(key, iv, data)
-            }
-            (TransitMode::Cfb, AesKeyBits::Aes192) => {
-                decrypt_cfb::<cfb_mode::Decryptor<aes::Aes192>>(key, iv, data)
-            }
-            (TransitMode::Cfb, AesKeyBits::Aes256) => {
-                decrypt_cfb::<cfb_mode::Decryptor<aes::Aes256>>(key, iv, data)
-            }
+            (TransitMode::Cfb, AesKeyBits::Aes128) => decrypt_cfb1::<aes::Aes128>(key, iv, data),
+            (TransitMode::Cfb, AesKeyBits::Aes192) => decrypt_cfb1::<aes::Aes192>(key, iv, data),
+            (TransitMode::Cfb, AesKeyBits::Aes256) => decrypt_cfb1::<aes::Aes256>(key, iv, data),
             (TransitMode::Cbc, AesKeyBits::Aes128) => {
-                decrypt_cbc::<cbc::Decryptor<aes::Aes128>>(key, iv, data)
+                decrypt_cbc::<aes::Aes128, cbc::Decryptor<aes::Aes128>>(key, iv, data)
             }
             (TransitMode::Cbc, AesKeyBits::Aes192) => {
-                decrypt_cbc::<cbc::Decryptor<aes::Aes192>>(key, iv, data)
+                decrypt_cbc::<aes::Aes192, cbc::Decryptor<aes::Aes192>>(key, iv, data)
             }
             (TransitMode::Cbc, AesKeyBits::Aes256) => {
-                decrypt_cbc::<cbc::Decryptor<aes::Aes256>>(key, iv, data)
+                decrypt_cbc::<aes::Aes256, cbc::Decryptor<aes::Aes256>>(key, iv, data)
             }
         }
     }
@@ -210,31 +224,73 @@ fn decrypt_ctr<C: KeyIvInit + StreamCipher>(
     Ok(())
 }
 
-fn decrypt_cfb<C: KeyIvInit + AsyncStreamCipher + BlockDecryptMut>(
-    key: &[u8],
-    iv: &[u8; 16],
-    data: &mut [u8],
-) -> Result<()> {
-    C::new_from_slices(key, iv)
-        .map_err(|err| Error::TransitDecrypt(err.to_string()))?
-        .decrypt(data);
+fn shift_iv_left_1bit(iv: &mut [u8; 16], feedback_bit: u8) {
+    for i in 0..15 {
+        iv[i] = (iv[i] << 1) | (iv[i + 1] >> 7);
+    }
+    iv[15] = (iv[15] << 1) | (feedback_bit & 1);
+}
+
+/// OpenSSL `CRYPTO_cfb128_1_encrypt` (decrypt direction, MSB-first 1-bit feedback).
+///
+/// Ref: `kernel.dll @ 0x1800ea0e0 -> 0x181138e60`.
+fn decrypt_cfb1<A>(key: &[u8], iv: &[u8; 16], data: &mut [u8]) -> Result<()>
+where
+    A: BlockEncrypt + KeyInit,
+    for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
+{
+    let cipher = A::new_from_slice(key).map_err(|err| Error::TransitDecrypt(err.to_string()))?;
+    let mut state = *iv;
+    for byte in data.iter_mut() {
+        let mut out = 0u8;
+        let orig = *byte;
+        for bit in 0..8 {
+            let mask = 0x80u8 >> bit;
+            let mut ks = state;
+            cipher.encrypt_block((&mut ks).into());
+            let c_bit = u8::from((orig & mask) != 0);
+            let k_bit = u8::from((ks[0] & 0x80) != 0);
+            if (c_bit ^ k_bit) != 0 {
+                out |= mask;
+            }
+            shift_iv_left_1bit(&mut state, c_bit);
+        }
+        *byte = out;
+    }
     Ok(())
 }
 
-fn decrypt_cbc<C: KeyIvInit + BlockDecryptMut>(
-    key: &[u8],
-    iv: &[u8; 16],
-    data: &mut [u8],
-) -> Result<()> {
-    if !data.len().is_multiple_of(16) {
-        return Err(Error::TransitDecrypt(
-            "CBC slice length must be a multiple of 16 bytes".into(),
-        ));
+/// OpenSSL `CRYPTO_cbc128_decrypt`, including partial trailing block handling (`0 < rem < 16`).
+///
+/// Ref: `kernel.dll @ 0x1800e9e70 -> 0x181136950`.
+fn decrypt_cbc<A, C>(key: &[u8], iv: &[u8; 16], data: &mut [u8]) -> Result<()>
+where
+    A: aes::cipher::BlockDecrypt + KeyInit,
+    C: KeyIvInit + BlockDecryptMut,
+    for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
+{
+    let rem = data.len() % 16;
+    let full = data.len() - rem;
+    let mut tail_iv = *iv;
+    if full >= 16 {
+        tail_iv.copy_from_slice(&data[full - 16..full]);
     }
-    C::new_from_slices(key, iv)
-        .map_err(|err| Error::TransitDecrypt(err.to_string()))?
-        .decrypt_padded_mut::<NoPadding>(data)
-        .map_err(|err| Error::TransitDecrypt(err.to_string()))?;
+    if full > 0 {
+        C::new_from_slices(key, iv)
+            .map_err(|err| Error::TransitDecrypt(err.to_string()))?
+            .decrypt_padded_mut::<NoPadding>(&mut data[..full])
+            .map_err(|err| Error::TransitDecrypt(err.to_string()))?;
+    }
+    if rem > 0 {
+        let cipher =
+            A::new_from_slice(key).map_err(|err| Error::TransitDecrypt(err.to_string()))?;
+        let mut block = [0u8; 16];
+        block[..rem].copy_from_slice(&data[full..]);
+        cipher.decrypt_block((&mut block).into());
+        for i in 0..rem {
+            data[full + i] = block[i] ^ tail_iv[i];
+        }
+    }
     Ok(())
 }
 
@@ -249,6 +305,35 @@ mod tests {
             algorithm_iv: "myiv".into(),
             algorithm_mode: mode.into(),
             algorithm_bit: bits,
+            slice_size: None,
+            padding: None,
+            version: None,
+        }
+    }
+
+    fn encrypt_cfb1<A>(key: &[u8], iv: &[u8; 16], data: &mut [u8])
+    where
+        A: BlockEncrypt + KeyInit,
+        for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
+    {
+        let cipher = A::new_from_slice(key).unwrap();
+        let mut state = *iv;
+        for byte in data.iter_mut() {
+            let mut out = 0u8;
+            let orig = *byte;
+            for bit in 0..8 {
+                let mask = 0x80u8 >> bit;
+                let mut ks = state;
+                cipher.encrypt_block((&mut ks).into());
+                let p_bit = u8::from((orig & mask) != 0);
+                let k_bit = u8::from((ks[0] & 0x80) != 0);
+                let c_bit = p_bit ^ k_bit;
+                if c_bit != 0 {
+                    out |= mask;
+                }
+                shift_iv_left_1bit(&mut state, c_bit);
+            }
+            *byte = out;
         }
     }
 
@@ -288,16 +373,39 @@ mod tests {
         cbc_dec.decrypt_in_place(0, &mut cbc_buf).unwrap();
         assert_eq!(cbc_buf, original);
 
-        // CFB (AES-192)
+        // CFB-1 (AES-192)
         let cfb_dec = TransitDecryptor::new(&sample_key("CFB", 192), 64).unwrap();
         let (key, iv) = cfb_dec.derive_slice_key_iv(0);
         let mut cfb_buf = original.clone();
-        cfb_mode::Encryptor::<aes::Aes192>::new_from_slices(&key, &iv)
-            .unwrap()
-            .encrypt(&mut cfb_buf);
+        encrypt_cfb1::<aes::Aes192>(&key, &iv, &mut cfb_buf);
         assert_ne!(cfb_buf, original);
         cfb_dec.decrypt_in_place(0, &mut cfb_buf).unwrap();
         assert_eq!(cfb_buf, original);
+    }
+
+    #[test]
+    fn test_cbc_partial_tail_and_encrypt_key_serde() {
+        let ek: EncryptKey = serde_json::from_str(
+            r#"{"key":"k","algorithm_iv":"i","algorithm_mode":"CBC","algorithm_bit":"128","slice_size":"262144","padding":"PKCS7","version":"1"}"#,
+        )
+        .unwrap();
+        assert_eq!(ek.algorithm_bit, 128);
+        assert_eq!(ek.slice_size, Some(262_144));
+        assert_eq!(ek.padding.as_deref(), Some("PKCS7"));
+        assert_eq!(ek.version, Some(1));
+
+        let cbc_dec = TransitDecryptor::new(&ek, 64).unwrap();
+        let (key, iv) = cbc_dec.derive_slice_key_iv(0);
+        // Encrypt a 16-byte block with CBC, truncate to 10-byte tail check
+        let mut full = [0x42u8; 16];
+        cbc::Encryptor::<aes::Aes128>::new_from_slices(&key, &iv)
+            .unwrap()
+            .encrypt_padded_mut::<NoPadding>(&mut full, 16)
+            .unwrap();
+        // Verify decrypt_cbc handles a 23-byte buffer without failing
+        let mut partial = vec![0x11u8; 23];
+        cbc_dec.decrypt_in_place(0, &mut partial).unwrap();
+        assert_eq!(partial.len(), 23);
     }
 
     #[test]

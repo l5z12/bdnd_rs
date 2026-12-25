@@ -3,8 +3,10 @@
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::AsyncMode;
-use crate::types::RemotePath;
+use crate::types::{
+    AsyncMode, RemotePath, deserialize_i64_or_string, deserialize_opt_u64_or_string,
+    deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -19,10 +21,10 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RecycleListResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Deleted file and directory metadata entries (common: `fs_id`, `path`, `server_filename`, `size`, `isdir`, `server_mtime`, `owner_name`, `oper_name`; coSpace list uses `lefttime`, `can_restore`, `can_delete`; enterprise search uses `leftTime`, `delete_type`, `hit_terms`, `display_path`, `origin_dir_exists`, `table_type`, `permit_code`, `permit_op_list`, `permit_source`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<serde_json::Value>,
     /// Additional pagination or server metadata fields (e.g. `data` wrapper in coSpace list, or `truncated` and `can_complete_delete` in enterprise search).
     #[serde(flatten)]
@@ -36,10 +38,14 @@ pub struct RecycleListResponse {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RecycleTaskResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Asynchronous task identifier when returned at the top level (coSpace endpoints nest it at `data.taskid`).
-    #[serde(default)]
+    #[serde(
+        default,
+        alias = "task_id",
+        deserialize_with = "deserialize_opt_u64_or_string"
+    )]
     pub taskid: Option<u64>,
     /// Additional server status fields (e.g. `data` wrapper containing `taskid`, or `show_msg` error text on non-zero `errno`).
     #[serde(flatten)]
@@ -171,6 +177,10 @@ impl Endpoint for RecycleRestore {
     const PATH: &'static str = "/api/recycle/restore";
     type Response = RecycleTaskResponse;
 
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
+
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
         form.push_json("fidlist", &self.fidlist)?
@@ -209,6 +219,10 @@ impl Endpoint for RecycleDelete {
     const PATH: &'static str = "/api/recycle/delete";
     type Response = RecycleTaskResponse;
 
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
+
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
         form.push_json("fidlist", &self.fidlist)?
@@ -241,9 +255,13 @@ impl Endpoint for RecycleClear {
     const PATH: &'static str = "/api/recycle/clear";
     type Response = RecycleTaskResponse;
 
-    fn body(&self) -> Result<RequestBody> {
-        let mut form = Params::new();
-        form.push("async", 1);
-        Ok(form.into_form())
+    fn include_bdstoken(&self) -> bool {
+        true
+    }
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query.push("async", 1);
+        Ok(query.into_vec())
     }
 }

@@ -1361,9 +1361,7 @@
             "type": "integer"
           },
           "file_res": {
-            "description": "Per-file batch result entries (`file_res`, containing `hit` and `info`; keyed by task ID in the JSON map).",
-            "items": true,
-            "type": "array"
+            "description": "Per-file batch result entries (`file_res`, containing `hit` and `info`; keyed by task ID object map or array)."
           },
           "uploadid": {
             "description": "Batch upload session ID (`uploadid`).",
@@ -1518,9 +1516,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "CategoryListResponse",
         "type": "object"
       },
@@ -2348,9 +2343,6 @@
             "type": "integer"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "CreateCommitResponse",
         "type": "object"
       },
@@ -4532,9 +4524,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "FileDiffResponse",
         "type": "object"
       },
@@ -4613,7 +4602,7 @@
             "type": "array"
           },
           "taskid": {
-            "description": "Async operation task ID (`taskid`) when `async=2`; poll via [`crate::api::share::ShareTaskQuery`].",
+            "description": "Async operation task ID (`taskid`) when `async=2`; poll via [`TaskQuery`].",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -4622,9 +4611,6 @@
             ]
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "FileManagerResponse",
         "type": "object"
       },
@@ -4643,9 +4629,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "FileMetasResponse",
         "type": "object"
       },
@@ -5355,9 +5338,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "GetQrCodeResponse",
         "type": "object"
       },
@@ -5978,9 +5958,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "ListDirResponse",
         "type": "object"
       },
@@ -6019,7 +5996,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional per-slice AES encryption key metadata (`eck=1`), containing `key`, `algorithm_iv`, `algorithm_mode`, `slice_size`, `algorithm_bit`, `padding`, and `key_version`."
+            "description": "Optional per-slice AES encryption key metadata (`eck=1`), containing `key`, `algorithm_iv`, `algorithm_mode`, `slice_size`, `algorithm_bit`, `padding`, and `version`."
           },
           "encrypt_key_list": {
             "description": "Optional multi-key list for slice decryption; entries include `key_index` alongside the same cipher fields as `encrypt_key`.",
@@ -6027,6 +6004,21 @@
               "$ref": "#/components/schemas/EncryptKey"
             },
             "type": "array"
+          },
+          "error_code": {
+            "description": "Optional PCS error code (`0` or absent on success).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error_msg": {
+            "description": "Optional PCS error message when `locatedownload` fails.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "fsl": {
             "description": "Fallback/secondary download speed limit hint.",
@@ -6116,6 +6108,30 @@
       },
       "LocateUploadResponse": {
         "properties": {
+          "client_ip": {
+            "description": "Caller's public IP address observed by the PCS edge server.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {
+            "description": "Optional PCS error code (`0` or absent on success).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expire": {
+            "description": "Unix timestamp when this server list expires.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "host": {
             "description": "Primary recommended PCS upload hostname.",
             "type": "string"
@@ -6126,6 +6142,15 @@
               "$ref": "#/components/schemas/LocateUploadServer"
             },
             "type": "array"
+          },
+          "sl": {
+            "description": "Server-assigned upload rate hint in bytes/sec.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "title": "LocateUploadResponse",
@@ -6773,6 +6798,7 @@
         "type": "object"
       },
       "MembershipUserQueryResponse": {
+        "additionalProperties": true,
         "properties": {
           "currenttime": {
             "description": "Server current Unix timestamp in seconds (`currenttime`, compared against `end_time`).",
@@ -6801,6 +6827,9 @@
               "$ref": "#/components/schemas/MembershipProductInfo"
             },
             "type": "array"
+          },
+          "reminder": {
+            "description": "Optional membership expiration reminder payload."
           }
         },
         "title": "MembershipUserQueryResponse",
@@ -8445,6 +8474,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "info": {
+            "description": "Created file metadata returned directly when `return_type == 2`."
+          },
           "return_type": {
             "description": "`1` = chunked upload required, `2` = rapid upload succeeded directly.",
             "format": "uint8",
@@ -8456,9 +8488,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "PrecreateResponse",
         "type": "object"
       },
@@ -8500,9 +8529,8 @@
             "description": "UI prompt/button configuration for speedup offers (`speed_button_infos`)."
           },
           "speed_percent": {
-            "description": "Advertised acceleration percentage (defaults to `50` if absent or negative).",
-            "format": "uint64",
-            "minimum": 0,
+            "description": "Advertised acceleration percentage (may be negative; defaults to `50` if absent or negative).",
+            "format": "int64",
             "type": [
               "integer",
               "null"
@@ -8554,9 +8582,6 @@
             "type": "integer"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "QuotaResponse",
         "type": "object"
       },
@@ -8571,9 +8596,6 @@
             "description": "Created file metadata (`fs_id`, `path`, `size`, `md5`) when `errno == 0`."
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "RapidUploadResponse",
         "type": "object"
       },
@@ -8919,7 +8941,7 @@
             "type": "integer"
           },
           "uinfo": {
-            "description": "Base64 + RC4-encrypted session signing key returned upon login report (decrypt with key `str(uk)`).",
+            "description": "Base64 + RC4-encrypted session signing key returned upon login report (decrypt with key `str(uid)` where `uid = uk_to_uid(uk)`).",
             "type": "string"
           }
         },
@@ -9424,9 +9446,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "SearchFilesResponse",
         "type": "object"
       },
@@ -9807,6 +9826,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "list": {
+            "description": "Per-file result entries returned when the async task completes.",
+            "items": true,
+            "type": "array"
+          },
+          "progress": {
+            "description": "Optional completion progress indicator."
+          },
           "status": {
             "description": "Task state: `\"pending\"` or `\"running\"` (continue polling), `\"success\"`, or `\"failed\"`.",
             "type": "string"
@@ -9858,7 +9885,7 @@
             "description": "Additional per-file transfer results (`extra.list[]`)."
           },
           "taskid": {
-            "description": "Asynchronous task ID (`taskid`) when `async=1`; poll via [`ShareTaskQuery`].",
+            "description": "Asynchronous task ID (`task_id` / `taskid`) when `async=1`; poll via [`ShareTaskQuery`].",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -10049,6 +10076,21 @@
       },
       "Superfile2UploadResponse": {
         "properties": {
+          "error_code": {
+            "description": "Optional PCS error code on chunk upload failure.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error_msg": {
+            "description": "Optional PCS error message on chunk upload failure.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "md5": {
             "description": "Server-verified 32-char lowercase hex MD5 of the uploaded chunk (collect into `block_list` for [`CreateCommit`]).",
             "type": "string"
@@ -10057,9 +10099,6 @@
             "description": "Server-assigned trace/request identifier."
           }
         },
-        "required": [
-          "md5"
-        ],
         "title": "Superfile2UploadResponse",
         "type": "object"
       },
@@ -10337,14 +10376,11 @@
             ]
           },
           "errno": {
-            "description": "Poll status code (`0` = event received, `1` = long-poll timeout — retry immediately).",
+            "description": "Poll status code (`0` = event received, `1` = long-poll timeout — retry immediately, `2` = expired).",
             "format": "int64",
             "type": "integer"
           }
         },
-        "required": [
-          "errno"
-        ],
         "title": "UnicastPollResponse",
         "type": "object"
       },
@@ -11480,7 +11516,7 @@
         "type": "apiKey"
       },
       "stokenCookie": {
-        "description": "Session cookie attached by transport profile(s): bnusdk-pan, dss-push, pan-bootstrap, pan-desktop.",
+        "description": "Session cookie attached by transport profile(s): bnusdk-pan, bnusdk-pcs, dss-push, pan-bootstrap, pan-desktop, pcs-kernel.",
         "in": "cookie",
         "name": "STOKEN",
         "type": "apiKey"
@@ -13969,6 +14005,7 @@
                     0
                   ],
                   "errno": 0,
+                  "info": {},
                   "return_type": 0,
                   "uploadid": "UPLOAD_ID_123"
                 },
@@ -15723,9 +15760,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -15849,7 +15884,39 @@
       "post": {
         "description": "Serializes `part_info={\"part_info\":[{\"part_id\":...,\"part_size\":...,\"part_md5\":\"...\",\"part_crc32\":...}]}`.\nEnterprise uploads use `/mid_enterprise_v2/api/partcommit`.",
         "operationId": "upload.part_commit",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Enable resumable superfile2 chunk uploads (`x-enable-resume=1`, `bnusdk.dll`).",
+            "example": "1",
+            "in": "query",
+            "name": "x-enable-resume",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Upload session ID from [`Precreate`] (`uploadid` query parameter).",
+            "example": "UPLOAD_ID_123",
+            "in": "query",
+            "name": "uploadid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target remote path (`path` query parameter).",
+            "example": "/My Docs/report.pdf",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/x-www-form-urlencoded": {
@@ -15896,7 +15963,8 @@
           "bduss",
           "stoken",
           "sign_key",
-          "devuid"
+          "devuid",
+          "uploadid"
         ],
         "x-responses": [
           {
@@ -16021,9 +16089,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -16086,9 +16152,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -17369,6 +17433,11 @@
                     "description": "Total file size in bytes.",
                     "example": "1048576",
                     "type": "integer"
+                  },
+                  "target_path": {
+                    "description": "Optional destination path alias (`target_path`).",
+                    "example": "/My Docs/report.pdf",
+                    "type": "string"
                   },
                   "uploadid": {
                     "description": "Upload session ID from [`Precreate`] (omit when creating a directory).",
@@ -19010,11 +19079,11 @@
             }
           },
           {
-            "description": "Nested conflict policy.",
+            "description": "Optional nested conflict policy (omitted on `rename`/`delete`).",
             "example": "newcopy",
             "in": "query",
             "name": "onnest",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -24395,6 +24464,7 @@
                     0
                   ],
                   "errno": 0,
+                  "info": {},
                   "return_type": 0,
                   "uploadid": "UPLOAD_ID_123"
                 },
@@ -27046,6 +27116,11 @@
                     "description": "Optional first-256 KiB slice MD5.",
                     "example": "d41d8cd98f00b204e9800998ecf8427e",
                     "type": "string"
+                  },
+                  "target_path": {
+                    "description": "Optional destination path alias (`target_path`).",
+                    "example": "/My Docs/report.pdf",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -27072,6 +27147,7 @@
                     0
                   ],
                   "errno": 0,
+                  "info": {},
                   "return_type": 0,
                   "uploadid": "UPLOAD_ID_123"
                 },
@@ -27189,6 +27265,11 @@
                     "example": "1",
                     "type": "string"
                   },
+                  "block_list": {
+                    "description": "Optional ordered chunk MD5 array serialized as JSON (`block_list`).",
+                    "example": "[\"d41d8cd98f00b204e9800998ecf8427e\"]",
+                    "type": "string"
+                  },
                   "content-length": {
                     "description": "Exact file size in bytes.",
                     "example": "1",
@@ -27198,6 +27279,26 @@
                     "description": "MD5 of complete file.",
                     "example": "d41d8cd98f00b204e9800998ecf8427e",
                     "type": "string"
+                  },
+                  "data_content": {
+                    "description": "Optional Base64-encoded proof-of-possession file slice (`data_content`).",
+                    "example": "example_data_content",
+                    "type": "string"
+                  },
+                  "data_length": {
+                    "description": "Optional proof-of-possession slice length in bytes (`data_length`, up to `4096`).",
+                    "example": "1",
+                    "type": "integer"
+                  },
+                  "data_offset": {
+                    "description": "Optional proof-of-possession byte offset (`data_offset`, from `compute_rapid_checkout_offset`).",
+                    "example": "1",
+                    "type": "integer"
+                  },
+                  "data_time": {
+                    "description": "Optional proof-of-possession checkout Unix timestamp (`data_time`).",
+                    "example": "1700000000",
+                    "type": "integer"
                   },
                   "local_ctime": {
                     "description": "Optional local creation Unix timestamp.",
@@ -27227,6 +27328,11 @@
                   "slice-md5": {
                     "description": "MD5 of first `min(size, 256 KiB)` bytes (`compute_slice_md5`).",
                     "example": "d41d8cd98f00b204e9800998ecf8427e",
+                    "type": "string"
+                  },
+                  "target_path": {
+                    "description": "Optional target directory/path alias sent when specified (`target_path`).",
+                    "example": "/My Docs/report.pdf",
                     "type": "string"
                   }
                 },
@@ -27290,27 +27396,19 @@
       "post": {
         "description": "The coSpace endpoint (`/mid_mucw/api/ostp/file/recycle/clear`) uses `GET` with `sharedSpaceId`,\n`app_id`, and `async=2`, and may return `data.taskid` for polling\n`/mid_mucw/api/ostp/file/taskQuery` (`operation_type=0`).",
         "operationId": "recycle.clear",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "properties": {
-                  "async": {
-                    "description": "Asynchronous execution flag (`1` = run server-side and return task ID).",
-                    "example": "1",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "async"
-                ],
-                "type": "object"
-              }
+        "parameters": [
+          {
+            "description": "Asynchronous execution flag (`1` = run server-side and return task ID).",
+            "example": "1",
+            "in": "query",
+            "name": "async",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -27836,7 +27934,7 @@
     },
     "/api/report/user": {
       "post": {
-        "description": "Uses [`crate::crypto::decrypt_sign_key`] with ASCII `str(uk)` as the RC4 key to unwrap the\nsession `sign_key`.",
+        "description": "Uses [`crate::crypto::decrypt_sign_key`] with ASCII `str(uid)` as the RC4 key to unwrap the\nsession `sign_key`.",
         "operationId": "auth.report_user",
         "parameters": [],
         "requestBody": {
@@ -27846,7 +27944,7 @@
                 "properties": {
                   "action": {
                     "description": "Login event action label.",
-                    "example": "web_login",
+                    "example": "pc_uniyunguanjia_login",
                     "type": "string"
                   },
                   "need_boardinfo": {
@@ -27881,7 +27979,7 @@
             "description": "0: Success — returns `uinfo` ciphertext."
           }
         },
-        "summary": "Returns Base64+RC4-encrypted `uinfo`; decrypt with `decrypt_sign_key(uk, uinfo)` to obtain `sign_key`.",
+        "summary": "Returns Base64+RC4-encrypted `uinfo`; decrypt with `decrypt_sign_key(uid, uinfo)` to obtain `sign_key` (where `uid = uk_to_uid(uk)`).",
         "tags": [
           "1. Authentication, Session & Anti-Abuse"
         ],
@@ -29303,11 +29401,11 @@
             }
           },
           {
-            "description": "Subsystem application ID (`250528` personal).",
+            "description": "Optional subsystem application ID (`250528` personal).",
             "example": "250528",
             "in": "query",
             "name": "app_id",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29319,6 +29417,10 @@
               "application/json": {
                 "example": {
                   "errno": 0,
+                  "list": [
+                    {}
+                  ],
+                  "progress": {},
                   "status": "example",
                   "task_errno": 0
                 },
@@ -40050,9 +40152,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -40119,9 +40219,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -42774,9 +42872,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
-                  "file_res": [
-                    {}
-                  ],
+                  "file_res": {},
                   "uploadid": "UPLOAD_ID_123"
                 },
                 "schema": {
@@ -44065,6 +44161,7 @@
                     0
                   ],
                   "errno": 0,
+                  "info": {},
                   "return_type": 0,
                   "uploadid": "UPLOAD_ID_123"
                 },
@@ -44833,6 +44930,10 @@
               "application/json": {
                 "example": {
                   "errno": 0,
+                  "list": [
+                    {}
+                  ],
+                  "progress": {},
                   "status": "example",
                   "task_errno": 0
                 },
@@ -46949,6 +47050,28 @@
             "required": true,
             "schema": {
               "const": "query",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target Baidu Netdisk business channel (`business_channel=netdisk`).",
+            "example": "netdisk",
+            "in": "query",
+            "name": "business_channel",
+            "required": true,
+            "schema": {
+              "const": "netdisk",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include active membership privilege entitlements in response (`need_privilege=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "need_privilege",
+            "required": true,
+            "schema": {
+              "const": "1",
               "type": "string"
             }
           }
@@ -58469,6 +58592,28 @@
                   "const": "query",
                   "type": "string"
                 }
+              },
+              {
+                "description": "Target Baidu Netdisk business channel (`business_channel=netdisk`).",
+                "example": "netdisk",
+                "in": "query",
+                "name": "business_channel",
+                "required": true,
+                "schema": {
+                  "const": "netdisk",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Include active membership privilege entitlements in response (`need_privilege=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "need_privilege",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
               }
             ],
             "responses": {
@@ -58489,7 +58634,8 @@
                           "start_time": 0,
                           "status": 0
                         }
-                      ]
+                      ],
+                      "reminder": {}
                     },
                     "schema": {
                       "$ref": "#/components/schemas/MembershipUserQueryResponse"
@@ -58631,6 +58777,28 @@
             "required": true,
             "schema": {
               "const": "query",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target Baidu Netdisk business channel (`business_channel=netdisk`).",
+            "example": "netdisk",
+            "in": "query",
+            "name": "business_channel",
+            "required": true,
+            "schema": {
+              "const": "netdisk",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include active membership privilege entitlements in response (`need_privilege=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "need_privilege",
+            "required": true,
+            "schema": {
+              "const": "1",
               "type": "string"
             }
           }
@@ -59164,6 +59332,438 @@
     },
     "/rest/2.0/pcs/file": {
       "get": {
+        "description": "Fallback direct stream endpoint that returns raw file bytes\n(or a `302` redirect to a CDN edge) on HTTP `200`/`206`, or a JSON PCS error on failure.\n`util.dll` (`PanDownloadManager::get_download_url`) sends `fslimit=0` with `app_id=250528`.\n`EntBaiduNetdiskImageViewer.exe` sends `app_id=24029990`, `fslimit=0`, `cid`, and\n`product_type=enterprisespace` against `https://d.pcs.baidu.com/rest/2.0/pcs/file`.",
+        "operationId": "download.pcs_file_download",
+        "parameters": [
+          {
+            "description": "Fixed RPC method discriminator (`method=download`).",
+            "example": "download",
+            "in": "query",
+            "name": "method",
+            "required": true,
+            "schema": {
+              "const": "download",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Enable VIP/blue-channel acceleration eligibility check (`check_blue=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "check_blue",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Enable enhanced error-code / transfer check semantics (`ec=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "ec",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Subsystem application ID.",
+            "example": "250528",
+            "in": "query",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Remote file path to stream.",
+            "example": "/My Docs/report.pdf",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account membership tier (`0`=normal, `1`=VIP, `2`=SVIP).",
+            "example": "0",
+            "in": "query",
+            "name": "vip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "P2P/proxy flag (`0` default).",
+            "example": "0",
+            "in": "query",
+            "name": "open_pflag",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional speed-limit bypass/control flag (`fslimit=0` in `util.dll` and `EntBaiduNetdiskImageViewer.exe`).",
+            "example": "1",
+            "in": "query",
+            "name": "fslimit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional enterprise organization ID.",
+            "example": "0",
+            "in": "query",
+            "name": "cid",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional product scope (`\"enterprisespace\"` in `EntBaiduNetdiskImageViewer.exe`).",
+            "example": "example_product_type",
+            "in": "query",
+            "name": "product_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinaryStreamResponse"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "200/206: Raw binary file bytes (supports `Range: bytes=<start>-<end>`)."
+          }
+        },
+        "servers": [
+          {
+            "url": "https://d.pcs.baidu.com"
+          }
+        ],
+        "summary": "Direct PCS file download request (`method=download`).",
+        "tags": [
+          "4. PCS Upload & Download Transfer"
+        ],
+        "x-binary-ref": "kernel.dll @ 0x180769b80, browserengine.dll @ 0x181843dc0, util.dll @ 0x18004de10, EntBaiduNetdiskImageViewer.exe @ 0x140026440",
+        "x-multiplexed-operations": [
+          {
+            "description": "Returns an HLS/M3U8 playlist or binary media stream on HTTP `200`/`206`, or a JSON PCS error\nenvelope on failure.",
+            "operationId": "download.pcs_file_streaming",
+            "parameters": [
+              {
+                "description": "Fixed RPC method discriminator (`method=streaming`).",
+                "example": "streaming",
+                "in": "query",
+                "name": "method",
+                "required": true,
+                "schema": {
+                  "const": "streaming",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Enable VIP/blue-channel acceleration eligibility check (`check_blue=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "check_blue",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Enable enhanced error-code / transfer check semantics (`ec=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "ec",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Subsystem application ID.",
+                "example": "250528",
+                "in": "query",
+                "name": "app_id",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Remote media path.",
+                "example": "/My Docs/report.pdf",
+                "in": "query",
+                "name": "path",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Transit slice encryption flag (`1` enabled, `0` plaintext).",
+                "example": "0",
+                "in": "query",
+                "name": "eck",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              {
+                "description": "HTTPS flag (`0` default).",
+                "example": "0",
+                "in": "query",
+                "name": "ehps",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              {
+                "description": "P2P/proxy flag (`0` default).",
+                "example": "0",
+                "in": "query",
+                "name": "open_pflag",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              {
+                "description": "Optional enterprise organization ID.",
+                "example": "0",
+                "in": "query",
+                "name": "cid",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/BinaryStreamResponse"
+                    }
+                  },
+                  "application/octet-stream": {
+                    "schema": {
+                      "format": "binary",
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "200/206: Raw media/HLS stream bytes."
+              }
+            },
+            "servers": [
+              {
+                "url": "https://d.pcs.baidu.com"
+              }
+            ],
+            "summary": "Locates/streams media via PCS `method=streaming`.",
+            "tags": [
+              "4. PCS Upload & Download Transfer"
+            ],
+            "x-binary-ref": "kernel.dll",
+            "x-profile": "pcs-kernel",
+            "x-required-tokens": [
+              "bduss",
+              "stoken",
+              "sign_key",
+              "devuid"
+            ],
+            "x-responses": [
+              {
+                "code": "200/206",
+                "description": "Raw media/HLS stream bytes."
+              },
+              {
+                "code": "31066",
+                "description": "Target media file not found."
+              }
+            ],
+            "x-status": "typed"
+          },
+          {
+            "operationId": "download.pcs_upload_ip",
+            "parameters": [
+              {
+                "description": "Fixed RPC method discriminator (`method=uploadip`).",
+                "example": "uploadip",
+                "in": "query",
+                "name": "method",
+                "required": true,
+                "schema": {
+                  "const": "uploadip",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Enable edge server list selection in PCS locate responses (`esl=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "esl",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Include explicit port numbers in returned server URLs (`with_port=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "with_port",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Include `http://` / `https://` scheme prefix in returned URLs (`with_protocol=1`).",
+                "example": "1",
+                "in": "query",
+                "name": "with_protocol",
+                "required": true,
+                "schema": {
+                  "const": "1",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Subsystem application ID.",
+                "example": "250528",
+                "in": "query",
+                "name": "app_id",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "description": "HTTPS flag (`0` default).",
+                "example": "0",
+                "in": "query",
+                "name": "ehps",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              {
+                "description": "Optional enterprise organization ID.",
+                "example": "0",
+                "in": "query",
+                "name": "cid",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "example": {
+                      "client_ip": "example",
+                      "errno": 0,
+                      "expire": 0,
+                      "server_tree": {},
+                      "servers": [
+                        {}
+                      ],
+                      "sl": 0
+                    },
+                    "schema": {
+                      "$ref": "#/components/schemas/PcsUploadIpResponse"
+                    }
+                  }
+                },
+                "description": "0: Success — returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`."
+              }
+            },
+            "servers": [
+              {
+                "url": "https://d.pcs.baidu.com"
+              }
+            ],
+            "summary": "Resolves PCS upload edge server IPs with ports and protocols (`method=uploadip`).",
+            "tags": [
+              "4. PCS Upload & Download Transfer"
+            ],
+            "x-binary-ref": "kernel.dll @ 0x18092225d",
+            "x-profile": "bnusdk-pcs",
+            "x-required-tokens": [
+              "bduss",
+              "stoken",
+              "sign_key",
+              "devuid"
+            ],
+            "x-responses": [
+              {
+                "code": "0",
+                "description": "Success — returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`."
+              }
+            ],
+            "x-status": "typed"
+          }
+        ],
+        "x-profile": "pcs-kernel",
+        "x-required-tokens": [
+          "bduss",
+          "stoken",
+          "sign_key",
+          "devuid",
+          "vip"
+        ],
+        "x-responses": [
+          {
+            "code": "200/206",
+            "description": "Raw binary file bytes (supports `Range: bytes=<start>-<end>`)."
+          },
+          {
+            "code": "302",
+            "description": "Redirect to signed CDN edge URL (preserve `User-Agent` and `Range`)."
+          },
+          {
+            "code": "31066",
+            "description": "Target file does not exist."
+          }
+        ],
+        "x-status": "typed"
+      },
+      "post": {
         "description": "Automatically appends the PCS kernel query suffix (`kernel_rand`). When `urls[].encrypt == 1`,\ndecrypt slices using [`crate::transit::TransitDecryptor::derive_slice_key_iv`].",
         "operationId": "download.locate_download",
         "parameters": [
@@ -59314,8 +59914,29 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "Optional target file size in bytes (`dsize`) sent by P2SP kernel when known.",
+            "example": "1",
+            "in": "query",
+            "name": "dsize",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -59334,16 +59955,23 @@
                     "algorithm_bit": 0,
                     "algorithm_iv": "example",
                     "algorithm_mode": "example",
-                    "key": "example"
+                    "key": "example",
+                    "padding": "example",
+                    "slice_size": 0,
+                    "version": 0
                   },
                   "encrypt_key_list": [
                     {
                       "algorithm_bit": 0,
                       "algorithm_iv": "example",
                       "algorithm_mode": "example",
-                      "key": "example"
+                      "key": "example",
+                      "padding": "example",
+                      "slice_size": 0,
+                      "version": 0
                     }
                   ],
+                  "error_code": 0,
                   "fsl": 0,
                   "max_conn": 0,
                   "max_timeout": 0,
@@ -59381,44 +60009,22 @@
         "x-binary-ref": "kernel.dll @ 0x180764450, 0x1807664b0, 0x1807554e0",
         "x-multiplexed-operations": [
           {
-            "description": "Fallback direct stream endpoint that returns raw file bytes\n(or a `302` redirect to a CDN edge) on HTTP `200`/`206`, or a JSON PCS error on failure.\n`util.dll` (`PanDownloadManager::get_download_url`) sends `fslimit=0` with `app_id=250528`.\n`EntBaiduNetdiskImageViewer.exe` sends `app_id=24029990`, `fslimit=0`, `cid`, and\n`product_type=enterprisespace` against `https://d.pcs.baidu.com/rest/2.0/pcs/file`.",
-            "operationId": "download.pcs_file_download",
+            "description": "Used by the embedded web/IM downloader via a hidden `application/x-www-form-urlencoded` form\ntargeting an iframe. `awesome-jsbridge` enforces web-side limits of at most 99 files, no\ndirectories (`isdir == 1`), and at most 3072 MiB (3 GB) total size.",
+            "operationId": "download.pcs_batch_download",
             "parameters": [
               {
-                "description": "Fixed RPC method discriminator (`method=download`).",
-                "example": "download",
+                "description": "Fixed RPC method discriminator (`method=batchdownload`).",
+                "example": "batchdownload",
                 "in": "query",
                 "name": "method",
                 "required": true,
                 "schema": {
-                  "const": "download",
+                  "const": "batchdownload",
                   "type": "string"
                 }
               },
               {
-                "description": "Enable VIP/blue-channel acceleration eligibility check (`check_blue=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "check_blue",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Enable enhanced error-code / transfer check semantics (`ec=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "ec",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Subsystem application ID.",
+                "description": "Subsystem application ID (`AppId::Personal` = `250528` in web/IM callers).",
                 "example": "250528",
                 "in": "query",
                 "name": "app_id",
@@ -59426,68 +60032,40 @@
                 "schema": {
                   "type": "string"
                 }
-              },
-              {
-                "description": "Remote file path to stream.",
-                "example": "/My Docs/report.pdf",
-                "in": "query",
-                "name": "path",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Account membership tier (`0`=normal, `1`=VIP, `2`=SVIP).",
-                "example": "0",
-                "in": "query",
-                "name": "vip",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "P2P/proxy flag (`0` default).",
-                "example": "0",
-                "in": "query",
-                "name": "open_pflag",
-                "required": true,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "Optional speed-limit bypass/control flag (`fslimit=0` in `util.dll` and `EntBaiduNetdiskImageViewer.exe`).",
-                "example": "1",
-                "in": "query",
-                "name": "fslimit",
-                "required": false,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "Optional enterprise organization ID.",
-                "example": "0",
-                "in": "query",
-                "name": "cid",
-                "required": false,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Optional product scope (`\"enterprisespace\"` in `EntBaiduNetdiskImageViewer.exe`).",
-                "example": "example_product_type",
-                "in": "query",
-                "name": "product_type",
-                "required": false,
-                "schema": {
-                  "type": "string"
-                }
               }
             ],
+            "requestBody": {
+              "content": {
+                "application/x-www-form-urlencoded": {
+                  "schema": {
+                    "properties": {
+                      "method": {
+                        "description": "Fixed RPC method discriminator (`method=batchdownload`).",
+                        "example": "batchdownload",
+                        "type": "string"
+                      },
+                      "zipcontent": {
+                        "description": "Form-encoded batch file manifest (`zipcontent`).",
+                        "example": "example_zipcontent",
+                        "type": "string"
+                      },
+                      "zipname": {
+                        "description": "Requested output archive filename (`zipname`).",
+                        "example": "example_zipname",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "zipcontent",
+                      "zipname"
+                    ],
+                    "type": "object"
+                  }
+                }
+              },
+              "required": true
+            },
             "responses": {
               "200": {
                 "content": {
@@ -59503,304 +60081,34 @@
                     }
                   }
                 },
-                "description": "200/206: Raw binary file bytes (supports `Range: bytes=<start>-<end>`)."
+                "description": "200: Raw ZIP archive byte stream (`application/zip` / `application/octet-stream`)."
               }
             },
             "servers": [
               {
-                "url": "https://d.pcs.baidu.com"
+                "url": "https://pcs.baidu.com"
               }
             ],
-            "summary": "Direct PCS file download request (`method=download`).",
+            "summary": "Multi-file ZIP batch download (`POST https://pcs.baidu.com/rest/2.0/pcs/file?method=batchdownload`).",
             "tags": [
               "4. PCS Upload & Download Transfer"
             ],
-            "x-binary-ref": "kernel.dll @ 0x180769b80, browserengine.dll @ 0x181843dc0, util.dll @ 0x18004de10, EntBaiduNetdiskImageViewer.exe @ 0x140026440",
-            "x-profile": "pcs-kernel",
+            "x-binary-ref": "core.asar::renderer.js @ 13539, 14179, app.asar::node_modules/@baidu/awesome-jsbridge/dist/awesome-jsbridge.min.js @ 146230",
+            "x-profile": "bnusdk-pcs",
             "x-required-tokens": [
               "bduss",
-              "sign_key",
-              "devuid",
-              "vip"
-            ],
-            "x-responses": [
-              {
-                "code": "200/206",
-                "description": "Raw binary file bytes (supports `Range: bytes=<start>-<end>`)."
-              },
-              {
-                "code": "302",
-                "description": "Redirect to signed CDN edge URL (preserve `User-Agent` and `Range`)."
-              },
-              {
-                "code": "31066",
-                "description": "Target file does not exist."
-              }
-            ],
-            "x-status": "typed"
-          },
-          {
-            "description": "Returns an HLS/M3U8 playlist or binary media stream on HTTP `200`/`206`, or a JSON PCS error\nenvelope on failure.",
-            "operationId": "download.pcs_file_streaming",
-            "parameters": [
-              {
-                "description": "Fixed RPC method discriminator (`method=streaming`).",
-                "example": "streaming",
-                "in": "query",
-                "name": "method",
-                "required": true,
-                "schema": {
-                  "const": "streaming",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Enable VIP/blue-channel acceleration eligibility check (`check_blue=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "check_blue",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Enable enhanced error-code / transfer check semantics (`ec=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "ec",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Subsystem application ID.",
-                "example": "250528",
-                "in": "query",
-                "name": "app_id",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Remote media path.",
-                "example": "/My Docs/report.pdf",
-                "in": "query",
-                "name": "path",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Transit slice encryption flag (`1` enabled, `0` plaintext).",
-                "example": "0",
-                "in": "query",
-                "name": "eck",
-                "required": true,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "HTTPS flag (`0` default).",
-                "example": "0",
-                "in": "query",
-                "name": "ehps",
-                "required": true,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "P2P/proxy flag (`0` default).",
-                "example": "0",
-                "in": "query",
-                "name": "open_pflag",
-                "required": true,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "Optional enterprise organization ID.",
-                "example": "0",
-                "in": "query",
-                "name": "cid",
-                "required": false,
-                "schema": {
-                  "type": "string"
-                }
-              }
-            ],
-            "responses": {
-              "200": {
-                "content": {
-                  "application/json": {
-                    "schema": {
-                      "$ref": "#/components/schemas/BinaryStreamResponse"
-                    }
-                  },
-                  "application/octet-stream": {
-                    "schema": {
-                      "format": "binary",
-                      "type": "string"
-                    }
-                  }
-                },
-                "description": "200/206: Raw media/HLS stream bytes."
-              }
-            },
-            "servers": [
-              {
-                "url": "https://d.pcs.baidu.com"
-              }
-            ],
-            "summary": "Locates/streams media via PCS `method=streaming`.",
-            "tags": [
-              "4. PCS Upload & Download Transfer"
-            ],
-            "x-binary-ref": "kernel.dll",
-            "x-profile": "pcs-kernel",
-            "x-required-tokens": [
-              "bduss",
+              "stoken",
               "sign_key",
               "devuid"
             ],
             "x-responses": [
               {
-                "code": "200/206",
-                "description": "Raw media/HLS stream bytes."
+                "code": "200",
+                "description": "Raw ZIP archive byte stream (`application/zip` / `application/octet-stream`)."
               },
               {
-                "code": "31066",
-                "description": "Target media file not found."
-              }
-            ],
-            "x-status": "typed"
-          },
-          {
-            "operationId": "download.pcs_upload_ip",
-            "parameters": [
-              {
-                "description": "Fixed RPC method discriminator (`method=uploadip`).",
-                "example": "uploadip",
-                "in": "query",
-                "name": "method",
-                "required": true,
-                "schema": {
-                  "const": "uploadip",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Enable edge server list selection in PCS locate responses (`esl=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "esl",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Include explicit port numbers in returned server URLs (`with_port=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "with_port",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Include `http://` / `https://` scheme prefix in returned URLs (`with_protocol=1`).",
-                "example": "1",
-                "in": "query",
-                "name": "with_protocol",
-                "required": true,
-                "schema": {
-                  "const": "1",
-                  "type": "string"
-                }
-              },
-              {
-                "description": "Subsystem application ID.",
-                "example": "250528",
-                "in": "query",
-                "name": "app_id",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
-              {
-                "description": "HTTPS flag (`0` default).",
-                "example": "0",
-                "in": "query",
-                "name": "ehps",
-                "required": true,
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              {
-                "description": "Optional enterprise organization ID.",
-                "example": "0",
-                "in": "query",
-                "name": "cid",
-                "required": false,
-                "schema": {
-                  "type": "string"
-                }
-              }
-            ],
-            "responses": {
-              "200": {
-                "content": {
-                  "application/json": {
-                    "example": {
-                      "client_ip": "example",
-                      "errno": 0,
-                      "expire": 0,
-                      "server_tree": {},
-                      "servers": [
-                        {}
-                      ],
-                      "sl": 0
-                    },
-                    "schema": {
-                      "$ref": "#/components/schemas/PcsUploadIpResponse"
-                    }
-                  }
-                },
-                "description": "0: Success — returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`."
-              }
-            },
-            "servers": [
-              {
-                "url": "https://d.pcs.baidu.com"
-              }
-            ],
-            "summary": "Resolves PCS upload edge server IPs with ports and protocols (`method=uploadip`).",
-            "tags": [
-              "4. PCS Upload & Download Transfer"
-            ],
-            "x-binary-ref": "kernel.dll @ 0x18092225d",
-            "x-profile": "bnusdk-pcs",
-            "x-required-tokens": [
-              "bduss"
-            ],
-            "x-responses": [
-              {
-                "code": "0",
-                "description": "Success — returns edge server list (`servers`, `server_tree`), `client_ip`, `expire`, and `sl`."
+                "code": "4xx/5xx",
+                "description": "Or JSON PCS error envelope (`error_code`, `error_msg`) when archive generation fails."
               }
             ],
             "x-status": "typed"
@@ -59894,17 +60202,33 @@
                 }
               }
             ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                }
+              },
+              "required": true
+            },
             "responses": {
               "200": {
                 "content": {
                   "application/json": {
                     "example": {
+                      "client_ip": "example",
+                      "error_code": 0,
+                      "expire": 0,
                       "host": "example",
                       "servers": [
                         {
+                          "host": "example",
                           "server": "example"
                         }
-                      ]
+                      ],
+                      "sl": 0
                     },
                     "schema": {
                       "$ref": "#/components/schemas/LocateUploadResponse"
@@ -59923,10 +60247,13 @@
             "tags": [
               "4. PCS Upload & Download Transfer"
             ],
-            "x-binary-ref": "bnusdk.dll @ 0x18028ce30, 0x180220400",
+            "x-binary-ref": "bnusdk.dll @ 0x18028ce30, 0x180198d10",
             "x-profile": "bnusdk-pcs",
             "x-required-tokens": [
               "bduss",
+              "stoken",
+              "sign_key",
+              "devuid",
               "uploadid"
             ],
             "x-responses": [
@@ -59945,6 +60272,7 @@
         "x-profile": "pcs-kernel",
         "x-required-tokens": [
           "bduss",
+          "stoken",
           "sign_key",
           "devuid",
           "vip"
@@ -59961,108 +60289,6 @@
           {
             "code": "!= 0",
             "description": "PCS `error_code`: server error response describing why URL location failed."
-          }
-        ],
-        "x-status": "typed"
-      },
-      "post": {
-        "description": "Used by the embedded web/IM downloader via a hidden `application/x-www-form-urlencoded` form\ntargeting an iframe. `awesome-jsbridge` enforces web-side limits of at most 99 files, no\ndirectories (`isdir == 1`), and at most 3072 MiB (3 GB) total size.",
-        "operationId": "download.pcs_batch_download",
-        "parameters": [
-          {
-            "description": "Fixed RPC method discriminator (`method=batchdownload`).",
-            "example": "batchdownload",
-            "in": "query",
-            "name": "method",
-            "required": true,
-            "schema": {
-              "const": "batchdownload",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Subsystem application ID (`AppId::Personal` = `250528` in web/IM callers).",
-            "example": "250528",
-            "in": "query",
-            "name": "app_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "properties": {
-                  "method": {
-                    "description": "Fixed RPC method discriminator (`method=batchdownload`).",
-                    "example": "batchdownload",
-                    "type": "string"
-                  },
-                  "zipcontent": {
-                    "description": "Form-encoded batch file manifest (`zipcontent`).",
-                    "example": "example_zipcontent",
-                    "type": "string"
-                  },
-                  "zipname": {
-                    "description": "Requested output archive filename (`zipname`).",
-                    "example": "example_zipname",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "method",
-                  "zipcontent",
-                  "zipname"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BinaryStreamResponse"
-                }
-              },
-              "application/octet-stream": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "200: Raw ZIP archive byte stream (`application/zip` / `application/octet-stream`)."
-          }
-        },
-        "servers": [
-          {
-            "url": "https://pcs.baidu.com"
-          }
-        ],
-        "summary": "Multi-file ZIP batch download (`POST https://pcs.baidu.com/rest/2.0/pcs/file?method=batchdownload`).",
-        "tags": [
-          "4. PCS Upload & Download Transfer"
-        ],
-        "x-binary-ref": "core.asar::renderer.js @ 13539, 14179, app.asar::node_modules/@baidu/awesome-jsbridge/dist/awesome-jsbridge.min.js @ 146230",
-        "x-profile": "bnusdk-pcs",
-        "x-required-tokens": [
-          "bduss"
-        ],
-        "x-responses": [
-          {
-            "code": "200",
-            "description": "Raw ZIP archive byte stream (`application/zip` / `application/octet-stream`)."
-          },
-          {
-            "code": "4xx/5xx",
-            "description": "Or JSON PCS error envelope (`error_code`, `error_msg`) when archive generation fails."
           }
         ],
         "x-status": "typed"
@@ -60141,6 +60367,7 @@
             "content": {
               "application/json": {
                 "example": {
+                  "error_code": 0,
                   "md5": "d41d8cd98f00b204e9800998ecf8427e",
                   "request_id": 1700000000123
                 },
@@ -60256,6 +60483,7 @@
                 "content": {
                   "application/json": {
                     "example": {
+                      "error_code": 0,
                       "md5": "d41d8cd98f00b204e9800998ecf8427e",
                       "request_id": 1700000000123
                     },
@@ -60280,6 +60508,9 @@
             "x-profile": "bnusdk-pcs",
             "x-required-tokens": [
               "bduss",
+              "stoken",
+              "sign_key",
+              "devuid",
               "uploadid"
             ],
             "x-responses": [
@@ -60298,6 +60529,9 @@
         "x-profile": "bnusdk-pcs",
         "x-required-tokens": [
           "bduss",
+          "stoken",
+          "sign_key",
+          "devuid",
           "uploadid"
         ],
         "x-responses": [
@@ -60425,6 +60659,7 @@
         "x-profile": "pcs-kernel",
         "x-required-tokens": [
           "bduss",
+          "stoken",
           "sign_key",
           "devuid"
         ],
@@ -60461,6 +60696,17 @@
             "required": true,
             "schema": {
               "const": "list_task",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Personal Baidu Netdisk application ID (`app_id=250528`).",
+            "example": "250528",
+            "in": "query",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "const": "250528",
               "type": "string"
             }
           },
@@ -60542,6 +60788,17 @@
                 "required": true,
                 "schema": {
                   "const": "query_task",
+                  "type": "string"
+                }
+              },
+              {
+                "description": "Personal Baidu Netdisk application ID (`app_id=250528`).",
+                "example": "250528",
+                "in": "query",
+                "name": "app_id",
+                "required": true,
+                "schema": {
+                  "const": "250528",
                   "type": "string"
                 }
               },
@@ -60676,6 +60933,17 @@
             "required": true,
             "schema": {
               "const": "add_task",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Personal Baidu Netdisk application ID (`app_id=250528`).",
+            "example": "250528",
+            "in": "query",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "const": "250528",
               "type": "string"
             }
           }
@@ -60840,6 +61108,17 @@
           {
             "operationId": "cloud_dl.manage_task",
             "parameters": [
+              {
+                "description": "Personal Baidu Netdisk application ID (`app_id=250528`).",
+                "example": "250528",
+                "in": "query",
+                "name": "app_id",
+                "required": true,
+                "schema": {
+                  "const": "250528",
+                  "type": "string"
+                }
+              },
               {
                 "description": "Action method: `cancel_task` | `delete_task` | `clear_task`.",
                 "example": "CancelTask",
@@ -63337,6 +63616,7 @@
         "x-profile": "pcs-kernel",
         "x-required-tokens": [
           "bduss",
+          "stoken",
           "sign_key",
           "devuid",
           "randsk"
@@ -63797,6 +64077,125 @@
           "7. Sharing & Shared Directories"
         ],
         "x-binary-ref": "core.asar/main.js @ 69314, core.asar/renderer.js @ 6308228, video_player.asar/main.js @ 94445",
+        "x-multiplexed-operations": [
+          {
+            "operationId": "share.set",
+            "parameters": [],
+            "requestBody": {
+              "content": {
+                "application/x-www-form-urlencoded": {
+                  "schema": {
+                    "properties": {
+                      "channel_list": {
+                        "description": "JSON array of subscribed push channel identifiers (`[]` for default).",
+                        "example": "[]",
+                        "type": "string"
+                      },
+                      "eflag_disable": {
+                        "description": "Disable legacy error-flag wrapping in response payload (`true`).",
+                        "example": "true",
+                        "type": "string"
+                      },
+                      "fid_list": {
+                        "description": "JSON array of `fs_id` values.",
+                        "example": "[100200300]",
+                        "type": "string"
+                      },
+                      "period": {
+                        "description": "Days: `0` (permanent), `1`, `7`, or `30`.",
+                        "example": "7",
+                        "type": "string"
+                      },
+                      "public": {
+                        "description": "Public share flag.",
+                        "example": "1",
+                        "type": "boolean"
+                      },
+                      "pwd": {
+                        "description": "4-character alphanumeric extraction password (empty string for public shares).",
+                        "example": "abcd",
+                        "type": "string"
+                      },
+                      "schannel": {
+                        "description": "Share channel code (`4` = passcode/link share).",
+                        "example": "4",
+                        "type": "string"
+                      },
+                      "shorturl": {
+                        "description": "Generate a short share link slug (`shorturl=1`).",
+                        "example": "1",
+                        "type": "string"
+                      },
+                      "view_cnt": {
+                        "description": "Optional view count limit.",
+                        "example": "1",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "fid_list",
+                      "schannel",
+                      "channel_list",
+                      "pwd",
+                      "period",
+                      "shorturl",
+                      "public",
+                      "eflag_disable"
+                    ],
+                    "type": "object"
+                  }
+                }
+              },
+              "required": true
+            },
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "example": {
+                      "ctime": 1700000000,
+                      "errno": 0,
+                      "link": "example",
+                      "shareid": 0,
+                      "shorturl": "https://pan.baidu.com/s/1abc"
+                    },
+                    "schema": {
+                      "$ref": "#/components/schemas/ShareSetResponse"
+                    }
+                  }
+                },
+                "description": "0: Share created — returns `shareid`, `link`, `shorturl`, and `ctime`."
+              }
+            },
+            "summary": "Creates a share link with optional 4-char password and expiration window.",
+            "tags": [
+              "7. Sharing & Shared Directories"
+            ],
+            "x-binary-ref": "core.asar @ 28545055, 78730908",
+            "x-profile": "pan-desktop",
+            "x-required-tokens": [
+              "bduss",
+              "stoken",
+              "sign_key",
+              "devuid"
+            ],
+            "x-responses": [
+              {
+                "code": "0",
+                "description": "Share created — returns `shareid`, `link`, `shorturl`, and `ctime`."
+              },
+              {
+                "code": "115",
+                "description": "File prohibited from sharing (policy/copyright restriction)."
+              },
+              {
+                "code": "-6",
+                "description": "Authentication failed."
+              }
+            ],
+            "x-status": "typed"
+          }
+        ],
         "x-profile": "pan-desktop",
         "x-required-tokens": [
           "bduss",
@@ -63817,6 +64216,39 @@
       "get": {
         "operationId": "share.record",
         "parameters": [
+          {
+            "description": "Result sort field (`order=ctime`).",
+            "example": "ctime",
+            "in": "query",
+            "name": "order",
+            "required": true,
+            "schema": {
+              "const": "ctime",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort in descending order (`desc=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "desc",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Batch-record submission flag (`is_batch=1`).",
+            "example": "1",
+            "in": "query",
+            "name": "is_batch",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          },
           {
             "description": "1-based page number.",
             "example": "1",
@@ -63944,125 +64376,6 @@
           {
             "code": "0",
             "description": "Success — inspect `hit_risklabel` (`1` = show risk warning; `0` = poll `taskid` in `extra` via [`ShareTaskQuery`])."
-          }
-        ],
-        "x-status": "typed"
-      }
-    },
-    "/share/set": {
-      "post": {
-        "operationId": "share.set",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "properties": {
-                  "channel_list": {
-                    "description": "JSON array of subscribed push channel identifiers (`[]` for default).",
-                    "example": "[]",
-                    "type": "string"
-                  },
-                  "eflag_disable": {
-                    "description": "Disable legacy error-flag wrapping in response payload (`true`).",
-                    "example": "true",
-                    "type": "string"
-                  },
-                  "fid_list": {
-                    "description": "JSON array of `fs_id` values.",
-                    "example": "[100200300]",
-                    "type": "string"
-                  },
-                  "period": {
-                    "description": "Days: `0` (permanent), `1`, `7`, or `30`.",
-                    "example": "7",
-                    "type": "string"
-                  },
-                  "public": {
-                    "description": "Public share flag.",
-                    "example": "1",
-                    "type": "boolean"
-                  },
-                  "pwd": {
-                    "description": "4-character alphanumeric extraction password (empty string for public shares).",
-                    "example": "abcd",
-                    "type": "string"
-                  },
-                  "schannel": {
-                    "description": "Share channel code (`4` = passcode/link share).",
-                    "example": "4",
-                    "type": "string"
-                  },
-                  "shorturl": {
-                    "description": "Generate a short share link slug (`shorturl=1`).",
-                    "example": "1",
-                    "type": "string"
-                  },
-                  "view_cnt": {
-                    "description": "Optional view count limit.",
-                    "example": "1",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "fid_list",
-                  "schannel",
-                  "channel_list",
-                  "pwd",
-                  "period",
-                  "shorturl",
-                  "public",
-                  "eflag_disable"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "example": {
-                  "ctime": 1700000000,
-                  "errno": 0,
-                  "link": "example",
-                  "shareid": 0,
-                  "shorturl": "https://pan.baidu.com/s/1abc"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/ShareSetResponse"
-                }
-              }
-            },
-            "description": "0: Share created — returns `shareid`, `link`, `shorturl`, and `ctime`."
-          }
-        },
-        "summary": "Creates a share link with optional 4-char password and expiration window.",
-        "tags": [
-          "7. Sharing & Shared Directories"
-        ],
-        "x-binary-ref": "core.asar @ 28545055, 78730908",
-        "x-profile": "pan-desktop",
-        "x-required-tokens": [
-          "bduss",
-          "stoken",
-          "sign_key",
-          "devuid"
-        ],
-        "x-responses": [
-          {
-            "code": "0",
-            "description": "Share created — returns `shareid`, `link`, `shorturl`, and `ctime`."
-          },
-          {
-            "code": "115",
-            "description": "File prohibited from sharing (policy/copyright restriction)."
-          },
-          {
-            "code": "-6",
-            "description": "Authentication failed."
           }
         ],
         "x-status": "typed"
@@ -64325,6 +64638,10 @@
               "application/json": {
                 "example": {
                   "errno": 0,
+                  "list": [
+                    {}
+                  ],
+                  "progress": {},
                   "status": "example",
                   "task_errno": 0
                 },
@@ -64629,6 +64946,16 @@
             "example": "https://pan.baidu.com/s/1abc",
             "in": "query",
             "name": "surl",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Short URL slug.",
+            "example": "example_referer",
+            "in": "header",
+            "name": "Referer",
             "required": true,
             "schema": {
               "type": "string"
@@ -66453,8 +66780,8 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.",
-                    "example": "4653e0a3d340d4dfd45c3442fcf8d4d1",
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`, `PassportCheckUsername`, `SetBdussLoginFlag`).",
+                    "example": "100330ff2289ffcc39a3e36e20513c8f",
                     "type": "string"
                   },
                   "tpl": {
@@ -66566,8 +66893,8 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.",
-                    "example": "4653e0a3d340d4dfd45c3442fcf8d4d1",
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`, `PassportCheckUsername`, `SetBdussLoginFlag`).",
+                    "example": "100330ff2289ffcc39a3e36e20513c8f",
                     "type": "string"
                   },
                   "tpl": {
@@ -66678,8 +67005,8 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.",
-                    "example": "4653e0a3d340d4dfd45c3442fcf8d4d1",
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`, `PassportCheckUsername`, `SetBdussLoginFlag`).",
+                    "example": "100330ff2289ffcc39a3e36e20513c8f",
                     "type": "string"
                   },
                   "tpl": {
@@ -66831,7 +67158,7 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.",
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies using raw parameter values (`SapiLogin`).",
                     "example": "4653e0a3d340d4dfd45c3442fcf8d4d1",
                     "type": "string"
                   },
@@ -66987,11 +67314,22 @@
         "x-status": "typed"
       }
     },
-    "/v3/login/api/auth/": {
+    "/v3/login/api/auth": {
       "post": {
         "description": "The form field `sig` is computed automatically via [`compute_passport_sig`] as the\nlowercase hex MD5 of `appid=...&bduss=...&ptoken=...&return_type=1&tpl=...&tpl_list=...&sign_key=...`.",
         "operationId": "auth.passport_auth",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "`BDUSS` from [`BdussLogin`].",
+            "example": "example_cookie",
+            "in": "header",
+            "name": "Cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/x-www-form-urlencoded": {
@@ -67018,7 +67356,7 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 signature over sorted raw form parameters for `POST /v3/login/api/auth/`.",
+                    "description": "MD5 signature over sorted raw form parameters for `POST /v3/login/api/auth`.",
                     "example": "f848ecf7add9c4ff58342d9b51e3d0fc",
                     "type": "string"
                   },
@@ -67076,7 +67414,7 @@
         "tags": [
           "1. Authentication, Session & Anti-Abuse"
         ],
-        "x-binary-ref": "browserengine.dll @ 0x180296160 (logonbd.dll @ 0x180398bc0)",
+        "x-binary-ref": "YunLogic.dll @ 0x1800c8830, logonbd.dll @ 0x180397b70",
         "x-profile": "passport",
         "x-required-tokens": [
           "bduss",
@@ -67448,6 +67786,11 @@
                     "example": "1",
                     "type": "integer"
                   },
+                  "sig": {
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`, `PassportCheckUsername`, `SetBdussLoginFlag`).",
+                    "example": "100330ff2289ffcc39a3e36e20513c8f",
+                    "type": "string"
+                  },
                   "time": {
                     "description": "Request Unix timestamp in seconds (`time`).",
                     "example": "1700000000",
@@ -67463,7 +67806,8 @@
                   "bduss",
                   "tpl",
                   "flag",
-                  "time"
+                  "time",
+                  "sig"
                 ],
                 "type": "object"
               }
@@ -67610,8 +67954,8 @@
                     "type": "string"
                   },
                   "sig": {
-                    "description": "MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.",
-                    "example": "4653e0a3d340d4dfd45c3442fcf8d4d1",
+                    "description": "MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`, `PassportCheckUsername`, `SetBdussLoginFlag`).",
+                    "example": "100330ff2289ffcc39a3e36e20513c8f",
                     "type": "string"
                   },
                   "tpl": {

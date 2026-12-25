@@ -90,7 +90,8 @@ impl BdndClient {
     pub async fn execute<E: Endpoint>(&self, endpoint: &E) -> Result<E::Response> {
         let resp = self.execute_raw(endpoint).await?;
         let text = resp.text().await?;
-        Ok(serde_json::from_str(&text)?)
+        let cleaned = text.trim_start_matches('\u{FEFF}');
+        Ok(serde_json::from_str(cleaned)?)
     }
 
     /// Execute an endpoint returning [`PanEnvelope<T>`], converting non-zero `errno` into
@@ -227,8 +228,6 @@ impl BdndClient {
                 message: uinfo.error_message().to_owned(),
             });
         }
-        let uk = uinfo.uk;
-
         let status = self.execute(&LoginStatus).await?;
         if status.errno != 0 {
             return Err(Error::Api {
@@ -236,6 +235,19 @@ impl BdndClient {
                 message: status.error_message().to_owned(),
             });
         }
+        let uk = if uinfo.uk != 0 {
+            uinfo.uk
+        } else {
+            status.login_info.as_ref().map_or(0, |info| info.uk)
+        };
+        let passport_uid = creds.uid.trim().parse::<u64>().ok().filter(|&u| u != 0);
+        let mut uid = passport_uid.unwrap_or_else(|| {
+            if uk != 0 {
+                crate::crypto::uk_to_uid(uk)
+            } else {
+                0
+            }
+        });
         let bdstoken = status
             .login_info
             .map(|info| info.bdstoken)
@@ -252,12 +264,28 @@ impl BdndClient {
                 message: report.error_message().to_owned(),
             });
         }
-        let sign_key = decrypt_sign_key(uk, &report.uinfo)?;
+        let sign_key = match decrypt_sign_key(uid, &report.uinfo) {
+            Ok(sk) => sk,
+            Err(primary_err) => {
+                let derived = if uk != 0 {
+                    crate::crypto::uk_to_uid(uk)
+                } else {
+                    0
+                };
+                if passport_uid.is_some() && derived != 0 && derived != uid {
+                    uid = derived;
+                    decrypt_sign_key(derived, &report.uinfo)?
+                } else {
+                    return Err(primary_err);
+                }
+            }
+        };
 
         // Install base signed session before querying membership tier.
-        self.session = Some(SessionState::personal(
+        self.session = Some(SessionState::personal_with_uid(
             cookies.clone(),
             uk,
+            uid,
             bdstoken.clone(),
             sign_key.clone(),
             VipType::Normal,
@@ -273,7 +301,8 @@ impl BdndClient {
         }
         let (vip, vip_level) = membership.resolve_vip_tier();
 
-        let session = SessionState::personal(cookies, uk, bdstoken, sign_key, vip, vip_level);
+        let session =
+            SessionState::personal_with_uid(cookies, uk, uid, bdstoken, sign_key, vip, vip_level);
         self.session = Some(session.clone());
         Ok(session)
     }

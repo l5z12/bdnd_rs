@@ -117,8 +117,6 @@ pub fn extract_profiles(index: &CrateIndex, consts: &DiscoveredConstants) -> Dis
         let sends_cookies = tp_cookies.get(&vname).copied().unwrap_or(true);
         let cookies = if !sends_cookies {
             "None".to_owned()
-        } else if host_variant == "Pcs" {
-            "Cookie: BDUSS=<bduss>".to_owned()
         } else {
             "Cookie: BDUSS=<bduss>;STOKEN=<stoken>".to_owned()
         };
@@ -133,12 +131,8 @@ pub fn extract_profiles(index: &CrateIndex, consts: &DiscoveredConstants) -> Dis
 
         let mut req_tokens = Vec::new();
         if sends_cookies {
-            if host_variant == "Pcs" {
-                req_tokens.push("bduss".to_owned());
-            } else {
-                req_tokens.push("bduss".to_owned());
-                req_tokens.push("stoken".to_owned());
-            }
+            req_tokens.push("bduss".to_owned());
+            req_tokens.push("stoken".to_owned());
         }
         if scheme_variant.contains("Rand") {
             if !req_tokens.contains(&"sign_key".to_owned()) {
@@ -211,15 +205,16 @@ fn format_signing_scheme(
             "PanDesktopRand2 (SHA-1 rand + salted rand2 + logid)".to_owned()
         }
         ("DssPush", "PanDesktopRand2") => "PanDesktopRand2 + appid=1981342 + bdstoken".to_owned(),
-        ("BnusdkPan", "PanDesktopRand2") => "PanDesktopRand2".to_owned(),
+        ("BnusdkPan" | "BnusdkPcs", "BnusdkRand2") => {
+            "BnusdkRand2 (app_id=250528 + SHA-1 rand + salted rand2 + logid)".to_owned()
+        }
         ("PcsKernel", "PcsKernelRand") => {
-            "PcsKernelRand (SHA-1 using sign_key or KERNEL_DEFAULT_SK)".to_owned()
+            "PcsKernelRand (SHA-1 rand + sorted query + MD5 psign)".to_owned()
         }
         ("PanBootstrap", "PanDesktopCommon") => {
             "PanDesktopCommon (unsigned desktop common suffix before sign_key exists)".to_owned()
         }
-        ("BnusdkPcs", "None") => "None (authenticated by BDUSS + uploadid)".to_owned(),
-        ("Passport", "None") => "PassportSig (MD5 on /v3/login/api/auth/)".to_owned(),
+        ("Passport", "None") => "PassportSig (MD5 on /v3/login/api/auth)".to_owned(),
         ("External", "None") => "None (endpoint-specific host via host_override)".to_owned(),
         (_, other) => {
             if let Some(doc) = scheme_docs.get(other)
@@ -329,6 +324,7 @@ fn extract_client_config_defaults(
     }
     defaults.insert("platform".into(), "Windows".into());
     defaults.insert("os_ver".into(), "10.0.22631".into());
+    defaults.insert("product_tag()".into(), "WindowsBaiduYunGuanJia".into());
 
     if let Some(func) = find_method(index, "ClientConfig", "windows_default") {
         for stmt in &func.block.stmts {
@@ -492,7 +488,7 @@ fn extract_signing_suffix_params(
                 Stmt::Expr(expr, _) => {
                     collect_suffix_pushes(
                         expr,
-                        &local_algos,
+                        &mut local_algos,
                         &clienttype,
                         channel_template,
                         &app_ver,
@@ -503,6 +499,11 @@ fn extract_signing_suffix_params(
                 }
                 _ => {}
             }
+        }
+        if variants.iter().any(|v| v == "PcsKernelRand")
+            && !params.iter().any(|p| p.starts_with("psign="))
+        {
+            params.push("psign=<psign>".to_owned());
         }
         if !params.is_empty() {
             for v in variants {
@@ -516,7 +517,7 @@ fn extract_signing_suffix_params(
 #[allow(clippy::too_many_arguments)]
 fn collect_suffix_pushes(
     expr: &Expr,
-    local_algos: &HashMap<String, String>,
+    local_algos: &mut HashMap<String, String>,
     clienttype: &str,
     channel_template: &str,
     app_ver: &str,
@@ -561,19 +562,37 @@ fn collect_suffix_pushes(
         Expr::If(eif) => {
             let cond_expr = &eif.cond;
             let cond_str = quote::quote!(#cond_expr).to_string();
-            let is_opt = cond_str.contains("ndut_fmt") || cond_str.contains("let Some");
+            let is_opt = cond_str.contains("ndut_fmt")
+                || cond_str.contains("let Some")
+                || cond_str.contains("sign_key")
+                || cond_str.contains("has_app_id");
             for stmt in &eif.then_branch.stmts {
-                if let Stmt::Expr(inner, _) = stmt {
-                    collect_suffix_pushes(
-                        inner,
-                        local_algos,
-                        clienttype,
-                        channel_template,
-                        app_ver,
-                        kernel_ver,
-                        optional || is_opt,
-                        out,
-                    );
+                match stmt {
+                    Stmt::Local(local) => {
+                        if let syn::Pat::Ident(pi) = &local.pat
+                            && let Some(init) = &local.init
+                            && let Expr::Call(call) = &*init.expr
+                            && let Expr::Path(ep) = &*call.func
+                            && let Some(fn_name) =
+                                ep.path.segments.last().map(|s| s.ident.to_string())
+                            && let Some(algo_id) = fn_name.strip_prefix("compute_")
+                        {
+                            local_algos.insert(pi.ident.to_string(), clean_algo_name(algo_id));
+                        }
+                    }
+                    Stmt::Expr(inner, _) => {
+                        collect_suffix_pushes(
+                            inner,
+                            local_algos,
+                            clienttype,
+                            channel_template,
+                            app_ver,
+                            kernel_ver,
+                            optional || is_opt,
+                            out,
+                        );
+                    }
+                    _ => {}
                 }
             }
         }
@@ -617,6 +636,9 @@ fn format_suffix_value(
     if raw == "ndut" || raw.contains("ndut_fmt") {
         return "<ndut_fmt>".to_owned();
     }
+    if raw == "AppId::Personal" {
+        return "250528".to_owned();
+    }
     if let Expr::Path(ep) = expr
         && let Some(ident) = ep.path.segments.last().map(|s| s.ident.to_string())
         && let Some(algo_id) = local_algos.get(&ident)
@@ -632,6 +654,13 @@ fn format_suffix_value(
         return li.base10_digits().to_owned();
     }
     format!("<{raw}>")
+}
+
+fn clean_algo_name(algo_id: &str) -> String {
+    match algo_id {
+        "logid_raw" | "logid_encoded" => "logid".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 fn find_method<'a>(

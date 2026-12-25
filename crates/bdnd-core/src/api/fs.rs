@@ -5,6 +5,10 @@ use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::types::{
     AppId, AsyncMode, FileCategory, GenericPanResponse, HexMd5Lower, OnDup, RemotePath, SortOrder,
+    deserialize_bool_or_int_or_null, deserialize_i64_or_string,
+    deserialize_opt_string_vec_or_json_string, deserialize_opt_u64_or_string,
+    deserialize_string_map_or_empty_seq_or_null, deserialize_string_or_null,
+    deserialize_u8_or_string_or_null, deserialize_u64_or_string_or_null, deserialize_vec_or_null,
 };
 use http::Method;
 use serde::{Deserialize, Serialize};
@@ -16,44 +20,52 @@ use std::fmt;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileMeta {
     /// 64-bit unique file or directory ID (`fs_id`).
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub fs_id: u64,
     /// Absolute remote POSIX path (e.g. `"/My Docs/report.pdf"`).
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub path: String,
     /// Entry basename without directory prefix (`server_filename`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub server_filename: String,
     /// File size in bytes (`0` for directories).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub size: u64,
     /// `1` if directory, `0` if regular file (`isdir`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub isdir: u8,
     /// File category code (`1`=video, `2`=audio, `3`=image, `4`=doc, `5`=app, `6`=other, `7`=bt).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub category: u8,
     /// Server-stored file MD5 digest (`md5`, omitted for directories).
     #[serde(default)]
     pub md5: Option<String>,
     /// Server creation Unix timestamp in seconds (`server_ctime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub server_ctime: Option<u64>,
     /// Server modification Unix timestamp in seconds (`server_mtime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub server_mtime: Option<u64>,
     /// Client-supplied local creation Unix timestamp in seconds (`local_ctime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub local_ctime: Option<u64>,
     /// Client-supplied local modification Unix timestamp in seconds (`local_mtime`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub local_mtime: Option<u64>,
     /// Signed web download link (`dlink`, populated when `dlink=1` on [`FileMetas`]).
     #[serde(default)]
     pub dlink: Option<String>,
     /// Map of thumbnail size keys (`url1`, `url2`, `url3`, `icon`) to thumbnail URLs (`thumb=1`).
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_string_map_or_empty_seq_or_null"
+    )]
     pub thumbs: Option<HashMap<String, String>>,
     /// Ordered array of 32-char lowercase hex MD5 chunk digests (`blocks=1`).
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_opt_string_vec_or_json_string"
+    )]
     pub block_list: Option<Vec<String>>,
 }
 
@@ -108,9 +120,10 @@ impl ListDir {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ListDirResponse {
     /// API status code (`0` = success; `-9` = directory does not exist).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Directory entries sorted by the requested `order` and `desc` direction (`list[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<FileMeta>,
 }
 
@@ -167,18 +180,19 @@ impl FileDiff {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileDiffResponse {
     /// API status code (`0` = success).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Opaque incremental sync cursor to pass back on the next [`FileDiff`] call.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub cursor: String,
     /// `true` if more delta pages are immediately available.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_bool_or_int_or_null")]
     pub has_more: bool,
     /// `true` if the client must clear its local index and perform a full resync.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_bool_or_int_or_null")]
     pub reset: bool,
     /// Delta file/folder add, update, and delete records (`entries[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub entries: Vec<serde_json::Value>,
 }
 
@@ -246,9 +260,10 @@ pub struct FileMetas {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileMetasResponse {
     /// API status code (`0` = success).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Detailed metadata records matching the requested `target` paths or `fsids` (`info[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub info: Vec<FileMeta>,
 }
 
@@ -365,8 +380,8 @@ pub struct FileManager {
     pub opera: FileManagerOpera,
     /// Execution mode (`Async` returns a pollable `taskid`).
     pub async_mode: AsyncMode,
-    /// Nested conflict policy.
-    pub onnest: OnDup,
+    /// Optional nested conflict policy (omitted on `rename`/`delete`).
+    pub onnest: Option<OnDup>,
     /// JSON array of operation descriptors (`FileManagerItem`).
     pub filelist: Vec<FileManagerItem>,
 }
@@ -374,12 +389,17 @@ pub struct FileManager {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileManagerResponse {
     /// API status code (`0` = success or async task accepted; `12` = batch partial failure).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
-    /// Async operation task ID (`taskid`) when `async=2`; poll via [`crate::api::share::ShareTaskQuery`].
-    #[serde(default)]
+    /// Async operation task ID (`taskid`) when `async=2`; poll via [`TaskQuery`].
+    #[serde(
+        default,
+        alias = "task_id",
+        deserialize_with = "deserialize_opt_u64_or_string"
+    )]
     pub taskid: Option<u64>,
     /// Per-item operation status entries (`path`, `errno`) for synchronous or failed items.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub info: Vec<serde_json::Value>,
 }
 
@@ -394,7 +414,7 @@ impl Endpoint for FileManager {
         query
             .push("opera", self.opera)
             .push("async", self.async_mode)
-            .push("onnest", self.onnest);
+            .push_opt("onnest", self.onnest);
         Ok(query.into_vec())
     }
 
@@ -445,12 +465,13 @@ pub struct SearchFiles {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SearchFilesResponse {
     /// API status code (`0` = success).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// `1` if additional search result pages remain, `0` otherwise (`has_more`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u8_or_string_or_null")]
     pub has_more: u8,
     /// Matching file and directory metadata entries (`list[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub list: Vec<FileMeta>,
 }
 
@@ -531,8 +552,8 @@ impl Endpoint for CategoryListV2 {
 pub struct TaskQuery {
     /// Async operation task ID (`taskid`).
     pub taskid: u64,
-    /// Subsystem application ID (`250528` personal).
-    pub app_id: AppId,
+    /// Optional subsystem application ID (`250528` personal).
+    pub app_id: Option<AppId>,
 }
 
 impl Endpoint for TaskQuery {
@@ -545,7 +566,7 @@ impl Endpoint for TaskQuery {
         let mut query = Params::new();
         query
             .push("taskid", self.taskid)
-            .push("app_id", self.app_id);
+            .push_opt("app_id", self.app_id);
         Ok(query.into_vec())
     }
 }
@@ -645,9 +666,10 @@ pub struct CategoryList {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CategoryListResponse {
     /// API status code (`0` = success).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// File entries matching the requested [`crate::types::FileCategory`] (`info[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub info: Vec<FileMeta>,
 }
 
@@ -704,18 +726,19 @@ impl Default for Quota {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QuotaResponse {
     /// API status code (`0` = success).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Total allocated storage quota in bytes (`total`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub total: u64,
     /// Currently used storage in bytes (`used`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub used: u64,
     /// Remaining free storage in bytes (`free`, returned when `checkfree=1`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub free: Option<u64>,
     /// `true` if promotional/VIP bonus quota is expiring within 7 days (`checkexpire=1`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_bool_or_int_or_null")]
     pub expire: bool,
 }
 

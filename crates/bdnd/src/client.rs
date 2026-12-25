@@ -269,7 +269,8 @@ impl Bdnd {
             attempt += 1;
             let resp = self.execute_raw(endpoint).await?;
             let text = resp.text();
-            if let Some(api_err) = inspect_retryable_api_error(E::PATH, &text)
+            let cleaned = text.trim_start_matches('\u{FEFF}');
+            if let Some(api_err) = inspect_retryable_api_error(E::PATH, cleaned)
                 && let Some(delay) = self.inner.retry.next_delay(attempt, &api_err)
             {
                 let req_ctx = RequestContext {
@@ -283,7 +284,7 @@ impl Bdnd {
                 tokio::time::sleep(delay).await;
                 continue;
             }
-            return serde_json::from_str(&text)
+            return serde_json::from_str(cleaned)
                 .map_err(|err| Error::Core(bdnd_core::Error::Json(err)));
         }
     }
@@ -410,7 +411,10 @@ fn inspect_retryable_api_error(endpoint: &str, text: &str) -> Option<Error> {
     let code = val
         .get("errno")
         .or_else(|| val.get("error_code"))
-        .and_then(serde_json::Value::as_i64)?;
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+        })?;
     if code == 0 {
         return None;
     }

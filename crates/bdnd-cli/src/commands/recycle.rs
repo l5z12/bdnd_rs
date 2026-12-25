@@ -7,6 +7,20 @@ use crate::ui::theme::{
 use bdnd::{Bdnd, Result};
 use bdnd_core::types::RemotePath;
 
+fn json_u64(v: Option<&serde_json::Value>) -> Option<u64> {
+    v.and_then(|x| {
+        x.as_u64()
+            .or_else(|| x.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+    })
+}
+
+fn json_i64(v: Option<&serde_json::Value>) -> Option<i64> {
+    v.and_then(|x| {
+        x.as_i64()
+            .or_else(|| x.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+    })
+}
+
 fn print_recycle_table(items: &[serde_json::Value]) {
     if items.is_empty() {
         println!("{}", muted("(recycle bin empty)"));
@@ -14,24 +28,20 @@ fn print_recycle_table(items: &[serde_json::Value]) {
     }
     let mut table = styled_table(&["TYPE", "PATH", "SIZE", "DELETED", "LEFT (D)", "FS_ID"]);
     for item in items {
-        let isdir = item.get("isdir").and_then(|v| v.as_u64()).unwrap_or(0) == 1;
+        let isdir = json_u64(item.get("isdir")).unwrap_or(0) == 1;
         let path = item
             .get("path")
             .or_else(|| item.get("server_filename"))
             .and_then(|v| v.as_str())
             .unwrap_or("-");
-        let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
-        let del_time = item
-            .get("delete_time")
-            .and_then(|v| v.as_u64())
+        let size = json_u64(item.get("size")).unwrap_or(0);
+        let del_time = json_u64(item.get("server_mtime").or_else(|| item.get("delete_time")))
             .map(format_timestamp)
             .unwrap_or_else(|| "-".into());
-        let left = item
-            .get("leftTime")
-            .and_then(|v| v.as_i64())
+        let left = json_i64(item.get("leftTime").or_else(|| item.get("lefttime")))
             .map(|d| d.to_string())
             .unwrap_or_else(|| "-".into());
-        let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
+        let fs_id = json_u64(item.get("fs_id")).unwrap_or(0);
         table.add_row(vec![
             comfy_table::Cell::new(if isdir { badge_dir() } else { badge_file() }),
             comfy_table::Cell::new(if isdir {

@@ -17,19 +17,24 @@ use std::fmt;
 /// Ref: `browserengine.dll @ 0x1805c39a0, bnusdk.dll @ 0x18028ac20`.
 pub const RAND2_SALT: &str = "Nd2lU17rnks8U0A3YK5xScrE8PC7Vwhv";
 
-/// Fallback secret key for `d.pcs.baidu.com` `kernel_rand` when `sign_key` is empty.
+/// Secret key used to compute `psign` on `d.pcs.baidu.com` kernel requests.
 ///
-/// Ref: `kernel.dll @ 0x18140496b`.
-pub const KERNEL_DEFAULT_SK: &str = "P7Fs7XWt0G1G0ZqmSVAXfYqt4K87xWnz";
+/// Ref: `kernel.dll @ 0x1800be910, 0x1807e58e0`.
+pub const KERNEL_DEFAULT_PSIGN_SK: &str = "P7Fs7XWt0G1G0ZqmSVAXfYqt4K87xWnz";
+
+/// Alias for [`KERNEL_DEFAULT_PSIGN_SK`] retained for backwards compatibility.
+///
+/// Ref: `kernel.dll @ 0x1800be910, 0x1807e58e0`.
+pub const KERNEL_DEFAULT_SK: &str = KERNEL_DEFAULT_PSIGN_SK;
 
 /// Secondary `c_pcs_host` signing key.
 ///
 /// Ref: `kernel.dll @ 0x180818680`.
 pub const PCS_SECONDARY_SK: &str = "4b46bd51702ba7473f2bcf906519e013";
 
-/// Secret key appended as `&sign_key=` for Passport `/v3/login/api/auth/` MD5 `sig`.
+/// Secret key appended as `&sign_key=` for Passport `/v3/login/api/auth` MD5 `sig`.
 ///
-/// Ref: `browserengine.dll @ 0x180296160, logonbd.dll @ 0x180492528`.
+/// Ref: `YunLogic.dll @ 0x1800c8830, logonbd.dll @ 0x180397b70`.
 pub const PASSPORT_SIGN_KEY: &str = "0c2d71b9d3aee3947c59a7480df05e85";
 
 /// Salt concatenated between `BDUSS` and `time` for document preview `rand`.
@@ -198,8 +203,61 @@ pub fn rc4_apply(key: &[u8], data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Unwraps the Base64+RC4-encrypted `uinfo` string from `POST /api/report/user` using `str(uk)`
-/// as the RC4 key.
+/// Converts a 64-bit Passport `uid` into the corresponding Netdisk `uk` via the exact byte
+/// permutation and XOR bijection used by the desktop client.
+///
+/// # Formula
+///
+/// ```text
+/// u  = uid.to_le_bytes()
+/// uk = u64::from_le_bytes([u[2]^0xDF, u[0]^0x4E, u[3]^0x04, u[1], u[6], u[4], u[5], u[7]&0x7F])
+/// ```
+///
+/// Ref: `kernel.dll @ 0x1800c4060`.
+pub fn uid_to_uk(uid: u64) -> u64 {
+    let u = uid.to_le_bytes();
+    u64::from_le_bytes([
+        u[2] ^ 0xDF,
+        u[0] ^ 0x4E,
+        u[3] ^ 0x04,
+        u[1],
+        u[6],
+        u[4],
+        u[5],
+        u[7] & 0x7F,
+    ])
+}
+
+/// Converts a 64-bit Netdisk `uk` back into the corresponding Passport `uid` (exact inverse of
+/// [`uid_to_uk`]).
+///
+/// All four native DLLs (`YunLogic.dll`, `browserengine.dll`, `bnusdk.dll`, `kernel.dll`) use
+/// `uid`, not `uk`, for RC4 `uinfo` decryption and SHA-1 `rand`/`rand2`/`kernel_rand` signing.
+///
+/// # Formula
+///
+/// ```text
+/// k   = uk.to_le_bytes()
+/// uid = u64::from_le_bytes([k[1]^0x4E, k[3], k[0]^0xDF, k[2]^0x04, k[5], k[6], k[4], k[7]&0x7F])
+/// ```
+///
+/// Ref: `kernel.dll @ 0x180450380`.
+pub fn uk_to_uid(uk: u64) -> u64 {
+    let k = uk.to_le_bytes();
+    u64::from_le_bytes([
+        k[1] ^ 0x4E,
+        k[3],
+        k[0] ^ 0xDF,
+        k[2] ^ 0x04,
+        k[5],
+        k[6],
+        k[4],
+        k[7] & 0x7F,
+    ])
+}
+
+/// Unwraps the Base64+RC4-encrypted `uinfo` string from `POST /api/report/user` using `str(uid)`
+/// (the Passport UID, `uk_to_uid(uk)`, NOT Netdisk `uk`) as the RC4 key.
 ///
 /// Standard KSA + PRGA with no drop-N (`browserengine.dll @ 0x1805bd940`, `0x1811275b0`).
 ///
@@ -207,13 +265,13 @@ pub fn rc4_apply(key: &[u8], data: &[u8]) -> Vec<u8> {
 ///
 /// ```text
 /// ciphertext = base64_std_decode(uinfo)
-/// sign_key = ascii(RC4(key=ascii(str(uk)), data=ciphertext))
+/// sign_key = ascii(RC4(key=ascii(str(uid)), data=ciphertext))
 /// ```
 ///
 /// Ref: `browserengine.dll @ 0x1805bd940, 0x1811275b0`.
-pub fn decrypt_sign_key(uk: u64, uinfo_b64: &str) -> Result<String> {
+pub fn decrypt_sign_key(uid: u64, uinfo_b64: &str) -> Result<String> {
     let ciphertext = BASE64_STD.decode(uinfo_b64)?;
-    let key = uk.to_string();
+    let key = uid.to_string();
     let plaintext = rc4_apply(key.as_bytes(), &ciphertext);
     Ok(String::from_utf8(plaintext)?)
 }
@@ -265,42 +323,43 @@ pub fn md5_hex_lower(input: &[u8]) -> HexMd5Lower {
 }
 
 /// Primary per-request SHA-1 signature appended as `rand=` on `pan-desktop`, `bnusdk-pan`,
-/// and `dss-push` requests.
+/// `bnusdk-pcs`, and `dss-push` requests (uses Passport `uid = uk_to_uid(uk)`).
 ///
 /// # Formula
 ///
 /// ```text
 /// bduss_sha1 = hex_lower(SHA1(BDUSS))
-/// rand = hex_lower(SHA1(bduss_sha1 + str(uk) + sign_key + str(time) + devuid))
+/// rand = hex_lower(SHA1(bduss_sha1 + str(uid) + sign_key + str(time) + devuid))
 /// ```
 ///
 /// Ref: `browserengine.dll @ 0x1805c39a0, bnusdk.dll @ 0x18028ac20`.
 pub fn compute_desktop_rand(
     bduss: &str,
-    uk: u64,
+    uid: u64,
     sign_key: &str,
     time: u64,
     devuid: &DevUid,
 ) -> String {
     let bduss_sha1 = sha1_hex_lower(bduss.as_bytes());
-    let payload = format!("{bduss_sha1}{uk}{sign_key}{time}{devuid}");
+    let payload = format!("{bduss_sha1}{uid}{sign_key}{time}{devuid}");
     sha1_hex_lower(payload.as_bytes())
 }
 
 /// Salted SHA-1 signature binding `clienttype` and `app_ver`, appended as `rand2=` on
-/// `pan-desktop`, `bnusdk-pan`, and `dss-push` requests.
+/// `pan-desktop`, `bnusdk-pan`, `bnusdk-pcs`, and `dss-push` requests (uses Passport
+/// `uid = uk_to_uid(uk)`).
 ///
 /// # Formula
 ///
 /// ```text
 /// bduss_sha1 = hex_lower(SHA1(BDUSS))
-/// rand2 = hex_lower(SHA1(bduss_sha1 + str(uk) + sign_key + str(time) + devuid + str(clienttype) + RAND2_SALT + app_ver))
+/// rand2 = hex_lower(SHA1(bduss_sha1 + str(uid) + sign_key + str(time) + devuid + str(clienttype) + RAND2_SALT + app_ver))
 /// ```
 ///
 /// Ref: `browserengine.dll @ 0x1805c39a0, bnusdk.dll @ 0x18028ac20`.
 pub fn compute_desktop_rand2(
     bduss: &str,
-    uk: u64,
+    uid: u64,
     sign_key: &str,
     time: u64,
     devuid: &DevUid,
@@ -309,7 +368,7 @@ pub fn compute_desktop_rand2(
 ) -> String {
     let bduss_sha1 = sha1_hex_lower(bduss.as_bytes());
     let payload =
-        format!("{bduss_sha1}{uk}{sign_key}{time}{devuid}{clienttype}{RAND2_SALT}{app_ver}");
+        format!("{bduss_sha1}{uid}{sign_key}{time}{devuid}{clienttype}{RAND2_SALT}{app_ver}");
     sha1_hex_lower(payload.as_bytes())
 }
 
@@ -334,31 +393,65 @@ pub fn compute_logid_encoded(time: u64, rand_u32: u32) -> String {
     percent_encode_utf8(&compute_logid_raw(time, rand_u32))
 }
 
-/// Per-request SHA-1 signature for `d.pcs.baidu.com` `locatedownload` requests, with default
-/// fallback secret key (`KERNEL_DEFAULT_SK`; secondary `PCS_SECONDARY_SK`).
+/// Per-request SHA-1 signature for `d.pcs.baidu.com` `locatedownload` requests using Passport
+/// `uid = uk_to_uid(uk)` and the session `sign_key`.
+///
+/// `kernel.dll @ 0x1800c7b50` omits the `rand` parameter when `sign_key` is empty; it does NOT
+/// fall back to `KERNEL_DEFAULT_PSIGN_SK` (which is used for `psign` via [`compute_psign`]).
 ///
 /// # Formula
 ///
 /// ```text
-/// sk = sign_key if non_empty else KERNEL_DEFAULT_SK
-/// kernel_rand = hex_lower(SHA1(hex_lower(SHA1(BDUSS)) + str(uk) + sk + str(time) + devuid))
+/// sk = sign_key if provided else ""
+/// kernel_rand = hex_lower(SHA1(hex_lower(SHA1(BDUSS)) + str(uid) + sk + str(time) + devuid))
 /// ```
 ///
-/// Ref: `kernel.dll @ 0x1800c7b50, 0x18140496b`.
+/// Ref: `kernel.dll @ 0x1800c7b50`.
 pub fn compute_kernel_rand(
     bduss: &str,
-    uk: u64,
+    uid: u64,
     sign_key: Option<&str>,
     time: u64,
     devuid: &DevUid,
 ) -> String {
-    let sk = sign_key
-        .filter(|s| !s.is_empty())
-        .unwrap_or(KERNEL_DEFAULT_SK);
-    compute_desktop_rand(bduss, uk, sk, time, devuid)
+    let sk = sign_key.unwrap_or("");
+    compute_desktop_rand(bduss, uid, sk, time, devuid)
 }
 
-/// MD5 signature over sorted raw form parameters for `POST /v3/login/api/auth/`.
+/// Computes the `psign` double-MD5 query signature appended to `d.pcs.baidu.com` kernel requests.
+///
+/// Pairs must already be percent-encoded values (`(key, encoded_value)`). Any existing `"psign"`
+/// entry is excluded, remaining entries are sorted lexicographically by key, their encoded values
+/// are concatenated with no separator, hashed with MD5, concatenated with `psign_sk`, and hashed
+/// with MD5 again.
+///
+/// # Formula
+///
+/// ```text
+/// vals      = "".join(v for (k, v) in sorted_by_key(encoded_pairs) if k != "psign")
+/// param_md5 = hex_lower(MD5(vals))
+/// psign     = hex_lower(MD5(param_md5 + psign_sk))
+/// ```
+///
+/// Ref: `kernel.dll @ 0x1807e58e0, 0x1800be910`.
+pub fn compute_psign(encoded_pairs: &[(String, String)], psign_sk: &str) -> String {
+    let mut sorted: Vec<(&str, &str)> = encoded_pairs
+        .iter()
+        .filter(|(k, _)| k != "psign")
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    sorted.sort_by_key(|(k, _)| *k);
+
+    let mut concat = String::new();
+    for (_, v) in sorted {
+        concat.push_str(v);
+    }
+    let param_md5 = md5_hex_lower(concat.as_bytes());
+    let outer = format!("{param_md5}{psign_sk}");
+    md5_hex_lower(outer.as_bytes()).as_str().to_owned()
+}
+
+/// MD5 signature over sorted raw form parameters for `POST /v3/login/api/auth`.
 ///
 /// # Formula
 ///
@@ -366,7 +459,7 @@ pub fn compute_kernel_rand(
 /// sig = hex_lower(MD5(f"appid=1&bduss={bduss}&ptoken={ptoken}&return_type=1&tpl=netdisk&tpl_list={tpl_list}&sign_key={PASSPORT_SIGN_KEY}"))
 /// ```
 ///
-/// Ref: `browserengine.dll @ 0x180296160, logonbd.dll @ 0x180492528`.
+/// Ref: `YunLogic.dll @ 0x1800c8830, logonbd.dll @ 0x180397b70`.
 pub fn compute_passport_sig(bduss: &str, ptoken: &str, tpl_list: &str) -> String {
     let payload = format!(
         "appid=1&bduss={bduss}&ptoken={ptoken}&return_type=1&tpl=netdisk&tpl_list={tpl_list}&sign_key={PASSPORT_SIGN_KEY}"
@@ -449,7 +542,8 @@ pub fn compute_dss_collab_sign(device_id: &str, st: u64) -> String {
     md5_hex_lower(payload.as_bytes()).as_str().to_owned()
 }
 
-/// MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies.
+/// MD5 request signature for Passport `/v2/sapi/*` and `/v3/ucenter/checkusername` form bodies
+/// using raw parameter values (`SapiLogin`).
 ///
 /// # Formula
 ///
@@ -459,7 +553,7 @@ pub fn compute_dss_collab_sign(device_id: &str, st: u64) -> String {
 /// sig = hex_lower(MD5(preimage))
 /// ```
 ///
-/// Ref: `logonbd.dll @ 0x18036f0f0, 0x18037bb40`.
+/// Ref: `logonbd.dll @ 0x18037bb40`.
 pub fn compute_sapi_sig(pairs: &[(String, String)], sign_key: &str) -> String {
     let mut sorted: Vec<(&str, &str)> = pairs
         .iter()
@@ -478,6 +572,72 @@ pub fn compute_sapi_sig(pairs: &[(String, String)], sign_key: &str) -> String {
     preimage.push_str("sign_key=");
     preimage.push_str(sign_key);
     md5_hex_lower(preimage.as_bytes()).as_str().to_owned()
+}
+
+/// Form-URL-encodes a single SAPI parameter value (`application/x-www-form-urlencoded`, space -> `+`).
+fn sapi_form_encode(value: &str) -> String {
+    percent_encode_utf8(value).replace("%20", "+")
+}
+
+/// MD5 request signature for Passport `/v2/sapi/*` endpoints that URL-encode parameter values
+/// (RFC-style with space -> `+`) prior to hashing (`SapiFillUname`, `SapiGetUinfo`, `SapiGetDpass`,
+/// `PassportCheckUsername`, `SetBdussLoginFlag`).
+///
+/// # Formula
+///
+/// ```text
+/// filtered = [(k, form_url_encode(v)) for (k, v) in sorted_by_key(params) if k != "sign_key"]
+/// preimage = join(f"{k}={enc_v}&" for k, enc_v in filtered) + f"sign_key={sign_key}"
+/// sig = hex_lower(MD5(preimage))
+/// ```
+///
+/// Ref: `logonbd.dll @ 0x18036f0f0`.
+pub fn compute_sapi_sig_encoded(pairs: &[(String, String)], sign_key: &str) -> String {
+    let mut sorted: Vec<(&str, &str)> = pairs
+        .iter()
+        .filter(|(k, _)| k != "sign_key")
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    sorted.sort_by_key(|(a, _)| *a);
+
+    let mut preimage = String::new();
+    for (k, v) in sorted {
+        preimage.push_str(k);
+        preimage.push('=');
+        preimage.push_str(&sapi_form_encode(v));
+        preimage.push('&');
+    }
+    preimage.push_str("sign_key=");
+    preimage.push_str(sign_key);
+    md5_hex_lower(preimage.as_bytes()).as_str().to_owned()
+}
+
+/// Computes the deterministic `(data_offset, data_length)` proof-of-possession slice requested
+/// by `POST /api/rapidupload` checkout verification.
+///
+/// # Formula
+///
+/// ```text
+/// data_length = min(file_size, 4096)
+/// digest      = hex_lower(MD5(f"{uk}{content_md5}{data_time}"))
+/// data_offset = int(digest[0:8], 16) % (file_size - data_length + 1)
+/// ```
+///
+/// Ref: `bnusdk.dll @ 0x1802229e0`.
+pub fn compute_rapid_checkout_offset(
+    uk: u64,
+    content_md5: &HexMd5Lower,
+    data_time: u64,
+    file_size: u64,
+) -> (u64, usize) {
+    let data_length = file_size.min(4096) as usize;
+    if file_size <= 4096 {
+        return (0, data_length);
+    }
+    let digest = md5_hex_lower(format!("{uk}{content_md5}{data_time}").as_bytes());
+    let prefix = u64::from(u32::from_str_radix(&digest.as_str()[..8], 16).unwrap_or(0));
+    let span = file_size - (data_length as u64) + 1;
+    (prefix % span, data_length)
 }
 
 /// Signed request token (`s`) for `GET /rest/2.0/pcs/adv`.
@@ -650,8 +810,75 @@ mod tests {
     fn test_kernel_rand_vector() {
         let devuid = test_devuid();
         assert_eq!(
+            compute_kernel_rand(TEST_BDUSS, TEST_UK, Some(TEST_SIGN_KEY), TEST_TIME, &devuid),
+            "fe41e1f626ddd73b6b1a354f4ea5ecbafa8b6c99"
+        );
+        assert_eq!(
             compute_kernel_rand(TEST_BDUSS, TEST_UK, None, TEST_TIME, &devuid),
-            "e1d9c7826be9d9bbb033d4db78702ac4b37e3e6b"
+            compute_desktop_rand(TEST_BDUSS, TEST_UK, "", TEST_TIME, &devuid)
+        );
+    }
+
+    #[test]
+    fn test_uid_uk_bijection_roundtrip() {
+        let samples = [
+            0u64,
+            1,
+            1_234_567_890,
+            38_640_713,
+            2_450_344_268,
+            0x7FFF_FFFF_FFFF_FFFF,
+        ];
+        for v in samples {
+            assert_eq!(uk_to_uid(uid_to_uk(v)), v);
+            assert_eq!(uid_to_uk(uk_to_uid(v)), v);
+        }
+        assert_eq!(uid_to_uk(1_234_567_890), 38_640_713);
+        assert_eq!(uk_to_uid(38_640_713), 1_234_567_890);
+        assert_eq!(uk_to_uid(1_234_567_890), 2_450_344_268);
+        assert_eq!(uid_to_uk(2_450_344_268), 1_234_567_890);
+    }
+
+    #[test]
+    fn test_psign_vector() {
+        let pairs = vec![
+            ("path".to_owned(), "%2Fvideo%2Fclip.mp4".to_owned()),
+            ("app_id".to_owned(), "250528".to_owned()),
+            ("psign".to_owned(), "ignored".to_owned()),
+        ];
+        assert_eq!(
+            compute_psign(&pairs, KERNEL_DEFAULT_PSIGN_SK),
+            "65f7a22a75111bbfbaef2cba8c185bff"
+        );
+    }
+
+    #[test]
+    fn test_sapi_sig_encoded_vector() {
+        let pairs = vec![
+            ("q".to_owned(), "a b/c".to_owned()),
+            ("tpl".to_owned(), "netdisk".to_owned()),
+            ("sign_key".to_owned(), "ignored".to_owned()),
+        ];
+        assert_eq!(
+            compute_sapi_sig_encoded(&pairs, "EXAMPLE_SAPI_KEY"),
+            "100330ff2289ffcc39a3e36e20513c8f"
+        );
+    }
+
+    #[test]
+    fn test_rapid_checkout_offset_vector() {
+        let md5 = HexMd5Lower::new("d41d8cd98f00b204e9800998ecf8427e").unwrap();
+        assert_eq!(
+            compute_rapid_checkout_offset(TEST_UK, &md5, TEST_TIME, 10_000),
+            (5709, 4096)
+        );
+        assert_eq!(
+            compute_rapid_checkout_offset(TEST_UK, &md5, TEST_TIME, 1024),
+            (0, 1024)
+        );
+        assert_eq!(
+            compute_rapid_checkout_offset(TEST_UK, &md5, TEST_TIME, 4096),
+            (0, 4096)
         );
     }
 

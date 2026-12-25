@@ -177,7 +177,7 @@ async fn test_session_store_json_roundtrip() {
 
 #[tokio::test]
 async fn test_login_with_cookies_full_bootstrap_and_rc4() {
-    // Encrypt "my_real_sign_key" with RC4(key="1234567890") matching bdnd-core::crypto::decrypt_sign_key.
+    // Encrypt "my_real_sign_key" with RC4(key=str(uk_to_uid(uk))) matching bdnd-core::crypto::decrypt_sign_key.
     fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
         let mut s: Vec<u8> = (0..=255).collect();
         let mut j = 0usize;
@@ -197,12 +197,15 @@ async fn test_login_with_cookies_full_bootstrap_and_rc4() {
             .collect()
     }
     use base64::Engine;
-    let encrypted_uinfo =
-        base64::engine::general_purpose::STANDARD.encode(rc4(b"1234567890", b"my_real_sign_key"));
+    let uk = 1_234_567_890u64;
+    let uid = bdnd_core::crypto::uk_to_uid(uk);
+    assert_ne!(uk, uid);
+    let encrypted_uinfo = base64::engine::general_purpose::STANDARD
+        .encode(rc4(uid.to_string().as_bytes(), b"my_real_sign_key"));
 
     let transport = Arc::new(MockTransport::new(move |req, _| {
         if req.url.contains("/api/account/uinfo") {
-            Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+            Ok(json_resp(200, json!({"errno": 0, "uk": uk})))
         } else if req.url.contains("/api/loginStatus") {
             assert!(req.url.contains("clienttype=8"), "url={}", req.url);
             assert!(req.url.contains("channel="), "url={}", req.url);
@@ -211,7 +214,7 @@ async fn test_login_with_cookies_full_bootstrap_and_rc4() {
             assert!(req.url.contains("logid="), "url={}", req.url);
             Ok(json_resp(
                 200,
-                json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "alice", "bdstoken": "BDS123"}}),
+                json!({"errno": 0, "login_info": {"uk": uk, "username": "alice", "bdstoken": "BDS123"}}),
             ))
         } else if req.url.contains("/api/report/user") {
             Ok(json_resp(
@@ -244,7 +247,8 @@ async fn test_login_with_cookies_full_bootstrap_and_rc4() {
         .login_with_cookies("BDUSS_VAL", "STOKEN_VAL")
         .await
         .unwrap();
-    assert_eq!(sess.uk, 1_234_567_890);
+    assert_eq!(sess.uk, uk);
+    assert_eq!(sess.uid, uid);
     assert_eq!(sess.bdstoken, "BDS123");
     assert_eq!(sess.sign_key, "my_real_sign_key");
     assert_eq!(sess.vip, VipType::Svip);
@@ -295,8 +299,13 @@ async fn test_list_all_mkdir_all_and_async_delete_polling() {
                 Ok(json_resp(200, json!({"errno": 0, "fs_id": 99})))
             }
         } else if req.url.contains("/api/filemanager") {
+            assert!(
+                !req.url.contains("onnest="),
+                "delete must omit onnest: {}",
+                req.url
+            );
             Ok(json_resp(200, json!({"errno": 0, "taskid": 777})))
-        } else if req.url.contains("/share/taskquery") {
+        } else if req.url.contains("/api/taskquery") {
             let next = poll_clone.lock().unwrap().pop_front().unwrap_or("success");
             Ok(json_resp(
                 200,
@@ -536,7 +545,9 @@ async fn test_qr_url_normalization() {
 
 #[tokio::test]
 async fn test_qr_wait_for_login_uses_nested_stoken_list_without_passport_auth() {
-    let encrypted_uinfo = test_encrypted_uinfo("1234567890", "qr_sign_key_1");
+    let uk = 1_234_567_890u64;
+    let uid = bdnd_core::crypto::uk_to_uid(uk);
+    let encrypted_uinfo = test_encrypted_uinfo(&uid.to_string(), "qr_sign_key_1");
     let saw_passport_auth = Arc::new(AtomicUsize::new(0));
     let saw_flag = Arc::clone(&saw_passport_auth);
 
@@ -561,14 +572,14 @@ async fn test_qr_wait_for_login_uses_nested_stoken_list_without_passport_auth() 
                         "bduss": "NESTED_BDUSS",
                         "ptoken": "NESTED_PTOKEN",
                         "stoken_list": { "netdisk": "DIRECT_NETDISK_STOKEN" },
-                        "uid": 1234567890u64,
+                        "uid": uid,
                         "uname": "alice"
                     }
                 }),
             ))
-        } else if req.url.contains("/v3/login/api/auth/") {
+        } else if req.url.contains("/v3/login/api/auth") {
             saw_flag.fetch_add(1, Ordering::SeqCst);
-            panic!("should not call /v3/login/api/auth/ when stoken_list.netdisk is present");
+            panic!("should not call /v3/login/api/auth when stoken_list.netdisk is present");
         } else if req.url.contains("/api/account/uinfo") {
             let cookie = req
                 .headers
@@ -578,11 +589,11 @@ async fn test_qr_wait_for_login_uses_nested_stoken_list_without_passport_auth() 
                 .unwrap_or("");
             assert!(cookie.contains("BDUSS=NESTED_BDUSS"));
             assert!(cookie.contains("STOKEN=DIRECT_NETDISK_STOKEN"));
-            Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+            Ok(json_resp(200, json!({"errno": 0, "uk": uk})))
         } else if req.url.contains("/api/loginStatus") {
             Ok(json_resp(
                 200,
-                json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "alice", "bdstoken": "BDS_QR1"}}),
+                json!({"errno": 0, "login_info": {"uk": uk, "username": "alice", "bdstoken": "BDS_QR1"}}),
             ))
         } else if req.url.contains("/api/report/user") {
             Ok(json_resp(
@@ -618,13 +629,16 @@ async fn test_qr_wait_for_login_uses_nested_stoken_list_without_passport_auth() 
     assert_eq!(saw_passport_auth.load(Ordering::SeqCst), 0);
     assert_eq!(sess.cookies.bduss, "NESTED_BDUSS");
     assert_eq!(sess.cookies.stoken, "DIRECT_NETDISK_STOKEN");
-    assert_eq!(sess.uk, 1_234_567_890);
+    assert_eq!(sess.uk, uk);
+    assert_eq!(sess.uid, uid);
     assert_eq!(sess.sign_key, "qr_sign_key_1");
 }
 
 #[tokio::test]
 async fn test_qr_wait_for_login_falls_back_to_passport_auth_with_nested_creds() {
-    let encrypted_uinfo = test_encrypted_uinfo("1234567890", "qr_sign_key_2");
+    let uk = 1_234_567_890u64;
+    let uid = bdnd_core::crypto::uk_to_uid(uk);
+    let encrypted_uinfo = test_encrypted_uinfo(&uid.to_string(), "qr_sign_key_2");
     let auth_body_captured = Arc::new(std::sync::Mutex::new(String::new()));
     let auth_body_clone = Arc::clone(&auth_body_captured);
 
@@ -650,7 +664,7 @@ async fn test_qr_wait_for_login_falls_back_to_passport_auth_with_nested_creds() 
                     }
                 }),
             ))
-        } else if req.url.contains("/v3/login/api/auth/") {
+        } else if req.url.contains("/v3/login/api/auth") {
             let body = req
                 .body_bytes()
                 .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
@@ -661,11 +675,11 @@ async fn test_qr_wait_for_login_falls_back_to_passport_auth_with_nested_creds() 
                 json!({"errno": 0, "stoken_list": {"netdisk": "EXCHANGED_STOKEN"}}),
             ))
         } else if req.url.contains("/api/account/uinfo") {
-            Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+            Ok(json_resp(200, json!({"errno": 0, "uk": uk})))
         } else if req.url.contains("/api/loginStatus") {
             Ok(json_resp(
                 200,
-                json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "bob", "bdstoken": "BDS_QR2"}}),
+                json!({"errno": 0, "login_info": {"uk": uk, "username": "bob", "bdstoken": "BDS_QR2"}}),
             ))
         } else if req.url.contains("/api/report/user") {
             Ok(json_resp(
@@ -703,6 +717,8 @@ async fn test_qr_wait_for_login_falls_back_to_passport_auth_with_nested_creds() 
     assert!(body.contains("ptoken=FALLBACK_PTOKEN"), "body={body}");
     assert_eq!(sess.cookies.bduss, "FALLBACK_BDUSS");
     assert_eq!(sess.cookies.stoken, "EXCHANGED_STOKEN");
+    assert_eq!(sess.uk, uk);
+    assert_eq!(sess.uid, uid);
     assert_eq!(sess.sign_key, "qr_sign_key_2");
 }
 
@@ -711,7 +727,7 @@ async fn test_login_with_bduss_ptoken_validates_empty_and_surfaces_errmsg() {
     let client = Bdnd::builder()
         .devuid(test_devuid())
         .transport(MockTransport::new(|req, _| {
-            assert!(req.url.contains("/v3/login/api/auth/"));
+            assert!(req.url.contains("/v3/login/api/auth"));
             Ok(json_resp(
                 200,
                 json!({"errno": 2, "errmsg": "Auth Login Params Not Corret"}),
@@ -751,7 +767,7 @@ async fn test_login_with_bduss_ptoken_validates_empty_and_surfaces_errmsg() {
             ref endpoint,
             code: 2,
             ref message,
-        } if endpoint == "/v3/login/api/auth/" && message == "Auth Login Params Not Corret"
+        } if endpoint == "/v3/login/api/auth" && message == "Auth Login Params Not Corret"
     ));
 }
 
@@ -785,4 +801,50 @@ async fn test_login_status_surfaces_show_msg() {
             ref message,
         } if endpoint == "/api/loginStatus" && message == "参数错误"
     ));
+}
+
+#[tokio::test]
+async fn test_bom_stripping_unicast_expired_and_schema_regressions() {
+    use bdnd_core::api::cloud_dl::CloudDlQueryTaskResponse;
+    use bdnd_core::api::share::ShareTransferResponse;
+    use bdnd_core::api::tickets::QuerySpeedupTicketsResponse;
+
+    // 1. UTF-8 BOM + UnicastPoll errno=2 -> Expired
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport(MockTransport::new(|req, _| {
+            if req.url.contains("/v2/api/getqrcode") {
+                Ok(TransportResponse {
+                    status: 200,
+                    headers: HeaderMap::new(),
+                    body: Bytes::from_static(
+                        b"\xEF\xBB\xBF{\"errno\":\"0\",\"imgurl\":\"//example.com/q.png\",\"sign\":\"S9\"}",
+                    ),
+                })
+            } else if req.url.contains("/channel/unicast") {
+                Ok(json_resp(200, json!({"errno": "2"})))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }))
+        .build()
+        .unwrap();
+    let qr = client.auth().start_qr_login().await.unwrap();
+    assert_eq!(qr.poll_once().await.unwrap(), bdnd::QrPollStatus::Expired);
+
+    // 2. ShareTransferResponse accepts task_id alias as string
+    let st: ShareTransferResponse =
+        serde_json::from_str(r#"{"errno":"0","task_id":"987654"}"#).unwrap();
+    assert_eq!(st.taskid, Some(987_654));
+
+    // 3. CloudDlQueryTaskResponse accepts PHP empty array [] for task_info
+    let cd: CloudDlQueryTaskResponse = serde_json::from_str(r#"{"task_info":[]}"#).unwrap();
+    assert!(cd.task_info.is_empty());
+
+    // 4. QuerySpeedupTicketsResponse accepts negative speed_percent
+    let tq: QuerySpeedupTicketsResponse =
+        serde_json::from_str(r#"{"errno":"0","speed_percent":"-10","priviledge_list":null}"#)
+            .unwrap();
+    assert_eq!(tq.speed_percent, Some(-10));
+    assert!(tq.priviledge_list.is_empty());
 }

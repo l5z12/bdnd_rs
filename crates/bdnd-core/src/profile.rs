@@ -57,8 +57,13 @@ pub enum SigningScheme {
     /// Desktop `pan.baidu.com` common suffix (`clienttype`, `channel`, `version`, `devuid`,
     /// `win64`, `rand`, `time`, `rand2`, `vip`, `vip_level`, `logid`).
     PanDesktopRand2,
-    /// PCS kernel query suffix (`clienttype`, `version=3.0.20.234`, `time`, `rand=<kernel_rand>`,
-    /// `devuid`, optional `ndut_fmt`, `channel=0`, `version_app`).
+    /// Upload SDK (`bnusdk.dll`) common suffix (`app_id=250528` if absent, `clienttype`,
+    /// `version`, `devuid`, `channel`, `rand`, `time`, `rand2`, `vip`, `logid`; omits `win64`
+    /// and `vip_level`; `bnusdk.dll @ 0x18028fe30, 0x18028ac20`).
+    BnusdkRand2,
+    /// PCS kernel query suffix (`clienttype`, `version=3.0.20.234`, `time`, optional
+    /// `rand=<kernel_rand>`, `devuid`, optional `ndut_fmt`, `channel=0`, `version_app`, plus
+    /// sorted query keys and `psign`).
     PcsKernelRand,
 }
 
@@ -74,7 +79,8 @@ pub enum TransportProfile {
     PanBootstrap,
     /// `https://pan.baidu.com` with `bnusdk` Upload SDK UA and `rand`/`rand2` suffix.
     BnusdkPan,
-    /// `https://d.pcs.baidu.com` with `bnusdk` Upload SDK UA and `BDUSS` cookie (`locateupload`, `superfile2`).
+    /// `https://d.pcs.baidu.com` with `bnusdk` Upload SDK UA, `BDUSS`+`STOKEN` cookies, and
+    /// `BnusdkRand2` signing (`locateupload`, `superfile2`).
     BnusdkPcs,
     /// `https://d.pcs.baidu.com` with P2SP kernel UA, `BDUSS` cookie, and `kernel_rand` suffix.
     PcsKernel,
@@ -105,35 +111,43 @@ impl TransportProfile {
     /// Automatic query signing scheme for this profile.
     pub const fn signing_scheme(self) -> SigningScheme {
         match self {
-            Self::PanDesktop | Self::BnusdkPan | Self::DssPush => SigningScheme::PanDesktopRand2,
+            Self::PanDesktop | Self::DssPush => SigningScheme::PanDesktopRand2,
+            Self::BnusdkPan | Self::BnusdkPcs => SigningScheme::BnusdkRand2,
             Self::PanBootstrap => SigningScheme::PanDesktopCommon,
             Self::PcsKernel => SigningScheme::PcsKernelRand,
-            Self::BnusdkPcs | Self::Passport | Self::External => SigningScheme::None,
+            Self::Passport | Self::External => SigningScheme::None,
         }
     }
 
-    /// Whether this profile attaches `Cookie: BDUSS=...;STOKEN=...` (or `BDUSS=...` for PCS).
+    /// Whether this profile attaches `Cookie: BDUSS=...;STOKEN=...`.
     pub const fn sends_netdisk_cookies(self) -> bool {
         !matches!(self, Self::Passport | Self::External)
     }
 
     /// Build the exact `User-Agent` header for this profile.
     ///
-    /// Ref: `browserengine.dll @ 0x1805f7eb0`, `bnusdk.dll @ 0x1802a79d0`,
+    /// Ref: `core.asar @ 78886361`, `browserengine.dll @ 0x1805f7eb0`, `bnusdk.dll @ 0x1802a79d0`,
     /// `kernel.dll @ 0x180d304c0`, `logonbd.dll @ 0x180492dc0`.
     pub fn user_agent(self, cfg: &ClientConfig) -> String {
         match self {
             Self::PanDesktop | Self::PanBootstrap | Self::DssPush | Self::External => format!(
-                "netdisk;{};PC;PC-{};{};WindowsBaiduYunGuanJia",
-                cfg.app_ver, cfg.platform, cfg.os_ver
+                "netdisk;{};PC;PC-{};{};{}",
+                cfg.app_ver,
+                cfg.platform,
+                cfg.os_ver,
+                cfg.product_tag()
             ),
             Self::BnusdkPan | Self::BnusdkPcs => format!(
                 "bnusdk;{};PC;PC-{};{};bnusdk",
                 cfg.sdk_ver, cfg.platform, cfg.os_ver
             ),
             Self::PcsKernel => format!(
-                "netdisk;P2SP;{};netdisk;{};PC;PC-{};{};WindowsBaiduYunGuanJia",
-                cfg.kernel_ver, cfg.app_ver, cfg.platform, cfg.os_ver
+                "netdisk;P2SP;{};netdisk;{};PC;PC-{};{};{}",
+                cfg.kernel_ver,
+                cfg.app_ver,
+                cfg.platform,
+                cfg.os_ver,
+                cfg.product_tag()
             ),
             Self::Passport => "ie; windowsSdk".to_owned(),
         }
@@ -191,6 +205,12 @@ impl ClientConfig {
     /// Numeric `clienttype` corresponding to `self.platform`.
     pub const fn client_type(&self) -> ClientType {
         self.platform.client_type()
+    }
+
+    /// Product tag suffix embedded in `User-Agent` headers (`WindowsBaiduYunGuanJia` on Windows,
+    /// `UniBaiduYunGuanJia` on macOS/Linux).
+    pub const fn product_tag(&self) -> &'static str {
+        self.platform.product_tag()
     }
 
     /// Composite `channel` query value (`"{platform}_{os_ver}_Uniyunguanjia_netdisk_{channel_id}"`).

@@ -6,11 +6,11 @@ use crate::services::{PollOptions, check_errno};
 use bdnd_core::api::fs::{
     FileDiff, FileDiffResponse, FileManager, FileManagerItem, FileManagerOpera,
     FileManagerResponse, FileMeta, FileMetas, FileMetasSelector, ListDir, Quota, QuotaResponse,
-    SearchFiles,
+    SearchFiles, TaskQuery,
 };
 use bdnd_core::api::share::ShareTaskQuery;
 use bdnd_core::api::upload::CreateCommit;
-use bdnd_core::types::{AsyncMode, FileCategory, OnDup, RemotePath, SortOrder, UploadRtype};
+use bdnd_core::types::{AppId, AsyncMode, FileCategory, OnDup, RemotePath, SortOrder, UploadRtype};
 use std::collections::VecDeque;
 use std::time::Instant;
 
@@ -265,6 +265,7 @@ impl FsService {
             .bdnd
             .execute(&CreateCommit {
                 path: path.clone(),
+                target_path: None,
                 size: 0,
                 isdir: true,
                 uploadid: None,
@@ -426,12 +427,16 @@ impl FsService {
         filelist: Vec<FileManagerItem>,
         opts: &FileOpOptions,
     ) -> Result<FileManagerResponse> {
+        let onnest = match opera {
+            FileManagerOpera::Copy | FileManagerOpera::Move => Some(opts.ondup),
+            FileManagerOpera::Rename | FileManagerOpera::Delete => None,
+        };
         let resp = self
             .bdnd
             .execute(&FileManager {
                 opera,
                 async_mode: opts.async_mode,
-                onnest: opts.ondup,
+                onnest,
                 filelist,
             })
             .await?;
@@ -440,9 +445,71 @@ impl FsService {
             && let Some(task_id) = resp.taskid
             && task_id > 0
         {
-            poll_share_task(&self.bdnd, task_id, &opts.poll).await?;
+            poll_api_task(&self.bdnd, task_id, &opts.poll).await?;
         }
         Ok(resp)
+    }
+}
+
+fn check_task_status(
+    endpoint: &str,
+    task_id: u64,
+    resp: &bdnd_core::api::share::ShareTaskQueryResponse,
+) -> Result<bool> {
+    check_errno(endpoint, resp.errno, "task query failed")?;
+    if let Some(code) = resp.task_errno
+        && code != 0
+    {
+        return Err(Error::TaskFailed {
+            task_id,
+            code,
+            message: format!("server task failed (task_errno={code})"),
+        });
+    }
+    match resp.status.as_str() {
+        "success" => Ok(true),
+        "pending" | "running" | "" => Ok(false),
+        "failed" => Err(Error::TaskFailed {
+            task_id,
+            code: resp.task_errno.unwrap_or(-1),
+            message: "server task reported failed".to_owned(),
+        }),
+        other => Err(Error::TaskFailed {
+            task_id,
+            code: resp.task_errno.unwrap_or(-1),
+            message: format!("unexpected server task status: {other}"),
+        }),
+    }
+}
+
+pub(crate) async fn poll_api_task(bdnd: &Bdnd, task_id: u64, opts: &PollOptions) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        if opts
+            .cancel
+            .as_ref()
+            .is_some_and(crate::CancelToken::is_cancelled)
+        {
+            return Err(Error::Cancelled);
+        }
+        if let Some(timeout) = opts.timeout
+            && start.elapsed() >= timeout
+        {
+            return Err(Error::TaskTimeout {
+                task_id,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            });
+        }
+        let st = bdnd
+            .execute(&TaskQuery {
+                taskid: task_id,
+                app_id: Some(AppId::Personal),
+            })
+            .await?;
+        if check_task_status("/api/taskquery", task_id, &st)? {
+            return Ok(());
+        }
+        tokio::time::sleep(opts.interval).await;
     }
 }
 
@@ -465,20 +532,10 @@ pub(crate) async fn poll_share_task(bdnd: &Bdnd, task_id: u64, opts: &PollOption
             });
         }
         let st = bdnd.execute(&ShareTaskQuery { taskid: task_id }).await?;
-        check_errno("/share/taskquery", st.errno, "task query failed")?;
-        match st.status.as_str() {
-            "success" => return Ok(()),
-            "failed" => {
-                return Err(Error::TaskFailed {
-                    task_id,
-                    code: st.task_errno.unwrap_or(-1),
-                    message: "server task reported failed".to_owned(),
-                });
-            }
-            _ => {
-                tokio::time::sleep(opts.interval).await;
-            }
+        if check_task_status("/share/taskquery", task_id, &st)? {
+            return Ok(());
         }
+        tokio::time::sleep(opts.interval).await;
     }
 }
 

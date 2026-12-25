@@ -48,6 +48,7 @@ pub struct GetQrCode;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GetQrCodeResponse {
     /// Passport status code (`0` = QR channel allocated).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// HTTPS URL (or scheme-relative URL) of the scannable QR code PNG image.
     #[serde(default)]
@@ -103,7 +104,8 @@ pub struct UnicastPoll {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UnicastPollResponse {
-    /// Poll status code (`0` = event received, `1` = long-poll timeout — retry immediately).
+    /// Poll status code (`0` = event received, `1` = long-poll timeout — retry immediately, `2` = expired).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Echoed QR channel sign (`channel_id`).
     #[serde(default)]
@@ -337,7 +339,7 @@ impl Endpoint for BdussLogin {
 /// The form field `sig` is computed automatically via [`compute_passport_sig`] as the
 /// lowercase hex MD5 of `appid=...&bduss=...&ptoken=...&return_type=1&tpl=...&tpl_list=...&sign_key=...`.
 ///
-/// Ref: `browserengine.dll @ 0x180296160 (logonbd.dll @ 0x180398bc0)`.
+/// Ref: `YunLogic.dll @ 0x1800c8830, logonbd.dll @ 0x180397b70`.
 ///
 /// # Responses
 ///
@@ -409,8 +411,12 @@ impl PassportAuthResponse {
 impl Endpoint for PassportAuth {
     const METHOD: Method = Method::POST;
     const PROFILE: TransportProfile = TransportProfile::Passport;
-    const PATH: &'static str = "/v3/login/api/auth/";
+    const PATH: &'static str = "/v3/login/api/auth";
     type Response = PassportAuthResponse;
+
+    fn extra_headers(&self) -> Vec<(String, String)> {
+        vec![("Cookie".to_owned(), format!("BDUSS={}", self.bduss))]
+    }
 
     fn body(&self) -> Result<RequestBody> {
         let sig = compute_passport_sig(&self.bduss, &self.ptoken, &self.tpl_list);
@@ -447,7 +453,7 @@ pub struct AccountUinfo;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AccountUinfoResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Optional server error message when `errno != 0` (`errmsg`).
     #[serde(default, alias = "show_msg")]
@@ -530,7 +536,7 @@ pub struct LoginInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LoginStatusResponse {
     /// API status code (`0` = authenticated).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Optional server error message when `errno != 0` (`show_msg`).
     #[serde(default, alias = "errmsg")]
@@ -561,10 +567,10 @@ impl Endpoint for LoginStatus {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReportUserAction {
     /// Standard web / embedded login report (`"web_login"`).
-    #[default]
     #[serde(rename = "web_login")]
     WebLogin,
     /// Windows/desktop PC client login report (`"pc_uniyunguanjia_login"`).
+    #[default]
     #[serde(rename = "pc_uniyunguanjia_login")]
     PcDesktopLogin,
 }
@@ -584,10 +590,10 @@ impl std::fmt::Display for ReportUserAction {
     }
 }
 
-/// Returns Base64+RC4-encrypted `uinfo`; decrypt with `decrypt_sign_key(uk, uinfo)` to obtain
-/// `sign_key`.
+/// Returns Base64+RC4-encrypted `uinfo`; decrypt with `decrypt_sign_key(uid, uinfo)` to obtain
+/// `sign_key` (where `uid = uk_to_uid(uk)`).
 ///
-/// Uses [`crate::crypto::decrypt_sign_key`] with ASCII `str(uk)` as the RC4 key to unwrap the
+/// Uses [`crate::crypto::decrypt_sign_key`] with ASCII `str(uid)` as the RC4 key to unwrap the
 /// session `sign_key`.
 ///
 /// Ref: `browserengine.dll @ 0x1805bd940, core.asar @ 26343919`.
@@ -599,7 +605,7 @@ impl std::fmt::Display for ReportUserAction {
 /// # Example
 /// ```ignore
 /// let r = client.execute(&auth::ReportUser::default()).await?;
-/// let sign_key = bdnd_core::crypto::decrypt_sign_key(uk, &r.uinfo)?;
+/// let sign_key = bdnd_core::crypto::decrypt_sign_key(bdnd_core::crypto::uk_to_uid(uk), &r.uinfo)?;
 /// ```
 ///
 /// # See also
@@ -613,13 +619,13 @@ pub struct ReportUser {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReportUserResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Optional server error message when `errno != 0` (`errmsg`).
     #[serde(default, alias = "show_msg")]
     pub errmsg: Option<String>,
     /// Base64 + RC4-encrypted session signing key returned upon login report (decrypt with key
-    /// `str(uk)`).
+    /// `str(uid)` where `uid = uk_to_uid(uk)`).
     #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub uinfo: String,
 }
@@ -668,7 +674,7 @@ pub struct GetTemplateVariable {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GetTemplateVariableResponse {
     /// API status code (`0` = success).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Map of requested template variable names (e.g. `bdstoken`, `sign1`, `sign3`, `timestamp`) to their values.
     #[serde(default)]
@@ -709,7 +715,7 @@ pub struct GetCaptcha {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GetCaptchaResponse {
     /// API status code (`0` = challenge generated).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
     /// Opaque CAPTCHA challenge identifier (`vcode_str`) submitted alongside the user's answer.
     #[serde(default)]
@@ -1129,6 +1135,8 @@ pub struct SetBdussLoginFlag {
     pub flag: i32,
     /// Request Unix timestamp in seconds (`time`).
     pub time: u64,
+    /// Passport signing key used locally to compute MD5 `sig` (defaults to [`crate::crypto::PASSPORT_SIGN_KEY`] when empty).
+    pub sign_key: String,
 }
 
 impl Endpoint for SetBdussLoginFlag {
@@ -1143,7 +1151,12 @@ impl Endpoint for SetBdussLoginFlag {
             .push("tpl", &self.tpl)
             .push("flag", self.flag)
             .push("time", self.time);
-        Ok(form.into_form())
+        let sk = if self.sign_key.is_empty() {
+            crate::crypto::PASSPORT_SIGN_KEY
+        } else {
+            &self.sign_key
+        };
+        Ok(sign_sapi_form_encoded(form, sk))
     }
 }
 
@@ -1200,9 +1213,10 @@ impl Endpoint for SecurityGetCountryCode {
     }
 }
 
-/// Computes the Passport SAPI `sig` parameter (`logonbd.dll @ 0x18036f0f0`, `0x18037bb40`):
-/// sorts all form fields lexicographically by key (excluding `sign_key`), joins them as
-/// `key=value&`, appends `sign_key=<sign_key>`, computes lowercase hex MD5, and appends `sig`.
+/// Computes the Passport SAPI `sig` parameter using raw parameter values
+/// (`logonbd.dll @ 0x18037bb40`): sorts all form fields lexicographically by key (excluding
+/// `sign_key`), joins them as `key=value&`, appends `sign_key=<sign_key>`, computes lowercase
+/// hex MD5, and appends `sig`.
 fn sign_sapi_form(form: Params, sign_key: &str) -> RequestBody {
     let mut pairs = form.into_vec();
     pairs.retain(|(k, _)| k.as_ref() != "sign_key");
@@ -1213,6 +1227,22 @@ fn sign_sapi_form(form: Params, sign_key: &str) -> RequestBody {
         .map(|(k, v)| (k.as_ref().to_owned(), v.clone()))
         .collect();
     let sig = crate::crypto::compute_sapi_sig(&owned, sign_key);
+    pairs.push((Cow::Borrowed("sig"), sig));
+    RequestBody::Form(pairs)
+}
+
+/// Computes the Passport SAPI `sig` parameter with URL-encoded values (space -> `+`) prior to
+/// hashing (`logonbd.dll @ 0x18036f0f0`).
+fn sign_sapi_form_encoded(form: Params, sign_key: &str) -> RequestBody {
+    let mut pairs = form.into_vec();
+    pairs.retain(|(k, _)| k.as_ref() != "sign_key");
+    pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+
+    let owned: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(k, v)| (k.as_ref().to_owned(), v.clone()))
+        .collect();
+    let sig = crate::crypto::compute_sapi_sig_encoded(&owned, sign_key);
     pairs.push((Cow::Borrowed("sig"), sig));
     RequestBody::Form(pairs)
 }
@@ -1316,7 +1346,11 @@ pub struct SapiFillUname {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SapiFillUnameResponse {
     /// Passport status code (`110000` or `160100` = success; `160103`/`160104`/`160110`/`160111`/`160105` = error).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional error message (`errmsg`).
     #[serde(default)]
@@ -1340,7 +1374,7 @@ impl Endpoint for SapiFillUname {
             .push("tpl", &self.tpl)
             .push("username", &self.username)
             .push_opt("clientid", self.clientid.as_deref());
-        Ok(sign_sapi_form(form, &self.sign_key))
+        Ok(sign_sapi_form_encoded(form, &self.sign_key))
     }
 }
 
@@ -1382,7 +1416,11 @@ pub struct SapiGetUinfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SapiGetUinfoResponse {
     /// Passport status code (`0` or `110000` = success).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional error message (`errmsg`).
     #[serde(default)]
@@ -1405,7 +1443,7 @@ impl Endpoint for SapiGetUinfo {
             .push("tpl", &self.tpl)
             .push("sdk_version", "3")
             .push("windowsSdk", "1");
-        Ok(sign_sapi_form(form, &self.sign_key))
+        Ok(sign_sapi_form_encoded(form, &self.sign_key))
     }
 }
 
@@ -1475,7 +1513,11 @@ pub struct SapiGetDpassSdkInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SapiGetDpassResponse {
     /// Passport status code (`errno`, may be returned as string or integer on the wire).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional CAPTCHA token (`vcodestr`) when verification is required.
     #[serde(default)]
@@ -1510,7 +1552,7 @@ impl Endpoint for SapiGetDpass {
             .push_opt("vcodestr", self.vcodestr.as_deref())
             .push_opt("vcodesign", self.vcodesign.as_deref())
             .push_opt("verifycode", self.verifycode.as_deref());
-        Ok(sign_sapi_form(form, &self.sign_key))
+        Ok(sign_sapi_form_encoded(form, &self.sign_key))
     }
 }
 
@@ -1614,7 +1656,11 @@ pub struct SapiLogin {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SapiLoginResponse {
     /// Passport status code (`errno`, may be returned as integer or numeric string on the wire).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional `crypttype` echoed by Passport (`0x18037aae0`, `0x18037bb40`).
     #[serde(default)]
@@ -1702,7 +1748,11 @@ pub struct PassportCheckUsername {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PassportCheckUsernameResponse {
     /// Passport status code (`errno`).
-    #[serde(default, alias = "error_code")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Optional error message (`errmsg`).
     #[serde(default)]
@@ -1725,7 +1775,7 @@ impl Endpoint for PassportCheckUsername {
             .push("bduss", &self.bduss)
             .push("ptoken", &self.ptoken)
             .push("username", &self.username);
-        Ok(sign_sapi_form(form, &self.sign_key))
+        Ok(sign_sapi_form_encoded(form, &self.sign_key))
     }
 }
 

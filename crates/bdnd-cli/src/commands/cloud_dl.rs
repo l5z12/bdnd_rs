@@ -17,8 +17,10 @@ fn status_badge(code: i64) -> String {
         4 => warn("timeout"),
         5 => error("failed"),
         6 => warn("quota full"),
-        7 => warn("exists"),
-        8 => muted("cancelled"),
+        7 => muted("cancelled"),
+        8 => warn("exists"),
+        9 => muted("deleted"),
+        10 => warn("partial"),
         other => muted(&format!("code {other}")),
     }
 }

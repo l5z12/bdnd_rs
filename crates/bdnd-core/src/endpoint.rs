@@ -7,12 +7,13 @@
 //! performing network I/O—useful both for the async client and for deterministic unit tests.
 
 use crate::crypto::{
-    compute_desktop_rand, compute_desktop_rand2, compute_kernel_rand, compute_logid_raw,
+    KERNEL_DEFAULT_PSIGN_SK, compute_desktop_rand, compute_desktop_rand2, compute_kernel_rand,
+    compute_logid_raw, compute_psign,
 };
 use crate::error::{Error, Result};
-use crate::profile::{ClientConfig, Host, SigningScheme, TransportProfile};
+use crate::profile::{ClientConfig, SigningScheme, TransportProfile};
 use crate::session::SessionState;
-use crate::types::{JsonString, VipType, percent_encode_utf8};
+use crate::types::{AppId, JsonString, VipType, percent_encode_utf8};
 use http::Method;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -91,6 +92,11 @@ impl Params {
     }
 }
 
+/// Deterministic multipart boundary for [`RequestBody::MultipartFile`].
+const MULTIPART_BOUNDARY: &str = "----bdndFormBoundary7MA4YWxkTrZu0gW";
+pub(crate) const MULTIPART_CONTENT_TYPE: &str =
+    "multipart/form-data; boundary=----bdndFormBoundary7MA4YWxkTrZu0gW";
+
 /// Encoded request body for an [`Endpoint`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestBody {
@@ -100,8 +106,15 @@ pub enum RequestBody {
     Form(Vec<(Cow<'static, str>, String)>),
     /// `application/json` body.
     Json(serde_json::Value),
-    /// Raw bytes (`application/octet-stream`, e.g. `superfile2` chunk uploads).
+    /// Raw bytes (`application/octet-stream` or custom content type).
     RawBytes {
+        content_type: &'static str,
+        bytes: Vec<u8>,
+    },
+    /// `multipart/form-data` single file part (used by PCS `superfile2` chunk uploads).
+    MultipartFile {
+        field_name: &'static str,
+        file_name: &'static str,
         content_type: &'static str,
         bytes: Vec<u8>,
     },
@@ -137,6 +150,23 @@ impl WireRequest {
                 content_type,
                 bytes,
             } => Some((content_type, bytes.clone())),
+            RequestBody::MultipartFile {
+                field_name,
+                file_name,
+                content_type,
+                bytes,
+            } => {
+                let mut buf = Vec::with_capacity(bytes.len() + 256);
+                buf.extend_from_slice(
+                    format!(
+                        "--{MULTIPART_BOUNDARY}\r\nContent-Disposition: form-data; name=\"{field_name}\"; filename=\"{file_name}\"\r\nContent-Type: {content_type}\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+                buf.extend_from_slice(bytes);
+                buf.extend_from_slice(format!("\r\n--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
+                Some((MULTIPART_CONTENT_TYPE, buf))
+            }
         }
     }
 }
@@ -176,6 +206,12 @@ pub trait Endpoint {
         Vec::new()
     }
 
+    /// Whether to automatically append `bdstoken=<session.bdstoken>` to the query string when
+    /// authenticated and not already present.
+    fn include_bdstoken(&self) -> bool {
+        false
+    }
+
     /// Materialize the full resolved HTTP [`WireRequest`].
     ///
     /// - `session` is required for profiles that send cookies or signed suffixes (`PanDesktop`,
@@ -194,17 +230,32 @@ pub trait Endpoint {
             .trim_end_matches('/');
 
         let mut query = self.query_params()?;
-        append_signing_suffix(
-            Self::PROFILE.signing_scheme(),
-            &mut query,
-            cfg,
-            session,
-            unix_secs,
-            rand_u32,
-        )?;
+        if self.include_bdstoken()
+            && let Some(sess) = session
+            && !sess.bdstoken.is_empty()
+            && !query.iter().any(|(k, _)| k == "bdstoken")
+        {
+            query.push((Cow::Borrowed("bdstoken"), sess.bdstoken.clone()));
+        }
+        let scheme = Self::PROFILE.signing_scheme();
+        append_signing_suffix(scheme, &mut query, cfg, session, unix_secs, rand_u32)?;
 
         let url = if query.is_empty() {
             format!("{base}{}", Self::PATH)
+        } else if scheme == SigningScheme::PcsKernelRand {
+            let mut encoded: Vec<(String, String)> = query
+                .iter()
+                .map(|(k, v)| (percent_encode_utf8(k), percent_encode_utf8(v)))
+                .collect();
+            encoded.sort_by(|(a, _), (b, _)| a.cmp(b));
+            let psign = compute_psign(&encoded, KERNEL_DEFAULT_PSIGN_SK);
+            encoded.push(("psign".to_owned(), psign));
+            let qs = encoded
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("&");
+            format!("{base}{}?{qs}", Self::PATH)
         } else {
             let qs = query
                 .iter()
@@ -223,10 +274,9 @@ pub trait Endpoint {
         if Self::PROFILE.sends_netdisk_cookies()
             && let Some(sess) = session
         {
-            let cookie = match Self::PROFILE.host() {
-                Host::Pcs => sess.cookies.to_pcs_cookie_header(),
-                _ => sess.cookies.to_pan_cookie_header(),
-            };
+            let cookie = sess
+                .cookies
+                .to_cookie_header_with_ndut(cfg.ndut_fmt.as_deref());
             headers.push(("Cookie".to_owned(), cookie));
         }
 
@@ -245,9 +295,25 @@ pub trait Endpoint {
             RequestBody::RawBytes { content_type, .. } => {
                 headers.push(("Content-Type".to_owned(), (*content_type).to_owned()));
             }
+            RequestBody::MultipartFile { .. } => {
+                headers.push(("Content-Type".to_owned(), MULTIPART_CONTENT_TYPE.to_owned()));
+            }
         }
 
-        headers.extend(self.extra_headers());
+        for (k, v) in self.extra_headers() {
+            if k.eq_ignore_ascii_case("cookie")
+                && let Some((_, existing)) = headers
+                    .iter_mut()
+                    .find(|(hk, _)| hk.eq_ignore_ascii_case("cookie"))
+            {
+                if !existing.is_empty() && !v.is_empty() {
+                    existing.push(';');
+                }
+                existing.push_str(&v);
+            } else {
+                headers.push((k, v));
+            }
+        }
 
         Ok(WireRequest {
             method: Self::METHOD,
@@ -293,16 +359,17 @@ fn append_signing_suffix(
         }
         SigningScheme::PanDesktopRand2 => {
             let sess = session.ok_or(Error::MissingSessionState("SessionState"))?;
+            let uid = sess.effective_uid();
             let rand = compute_desktop_rand(
                 &sess.cookies.bduss,
-                sess.uk,
+                uid,
                 &sess.sign_key,
                 unix_secs,
                 &cfg.devuid,
             );
             let rand2 = compute_desktop_rand2(
                 &sess.cookies.bduss,
-                sess.uk,
+                uid,
                 &sess.sign_key,
                 unix_secs,
                 &cfg.devuid,
@@ -329,23 +396,62 @@ fn append_signing_suffix(
                 .push("logid", logid);
             query.extend(suffix.into_vec());
         }
-        SigningScheme::PcsKernelRand => {
+        SigningScheme::BnusdkRand2 => {
             let sess = session.ok_or(Error::MissingSessionState("SessionState"))?;
-            let kernel_rand = compute_kernel_rand(
+            let uid = sess.effective_uid();
+            let has_app_id = query.iter().any(|(k, _)| k == "app_id");
+            let rand = compute_desktop_rand(
                 &sess.cookies.bduss,
-                sess.uk,
-                Some(sess.sign_key.as_str()),
+                uid,
+                &sess.sign_key,
                 unix_secs,
                 &cfg.devuid,
             );
+            let rand2 = compute_desktop_rand2(
+                &sess.cookies.bduss,
+                uid,
+                &sess.sign_key,
+                unix_secs,
+                &cfg.devuid,
+                cfg.client_type().as_u8(),
+                &cfg.app_ver,
+            );
+            let logid = compute_logid_raw(unix_secs, rand_u32);
 
+            let mut suffix = Params::new();
+            if !has_app_id {
+                suffix.push("app_id", AppId::Personal);
+            }
+            suffix
+                .push("clienttype", cfg.client_type())
+                .push("version", &cfg.app_ver)
+                .push("devuid", &cfg.devuid)
+                .push("channel", cfg.channel())
+                .push("rand", rand)
+                .push("time", unix_secs)
+                .push("rand2", rand2)
+                .push("vip", sess.vip)
+                .push("logid", logid);
+            query.extend(suffix.into_vec());
+        }
+        SigningScheme::PcsKernelRand => {
+            let sess = session.ok_or(Error::MissingSessionState("SessionState"))?;
             let mut suffix = Params::new();
             suffix
                 .push("clienttype", cfg.client_type())
                 .push("version", &cfg.kernel_ver)
-                .push("time", unix_secs)
-                .push("rand", kernel_rand)
-                .push("devuid", &cfg.devuid);
+                .push("time", unix_secs);
+            if !sess.sign_key.is_empty() {
+                let kernel_rand = compute_kernel_rand(
+                    &sess.cookies.bduss,
+                    sess.effective_uid(),
+                    Some(sess.sign_key.as_str()),
+                    unix_secs,
+                    &cfg.devuid,
+                );
+                suffix.push("rand", kernel_rand);
+            }
+            suffix.push("devuid", &cfg.devuid);
             if let Some(ndut) = cfg.ndut_fmt.as_deref().filter(|s| !s.is_empty()) {
                 suffix.push("ndut_fmt", ndut);
             }

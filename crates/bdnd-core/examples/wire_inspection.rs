@@ -124,6 +124,9 @@ fn main() -> bdnd_core::Result<()> {
         algorithm_iv: "myiv".into(),
         algorithm_mode: "CTR".into(),
         algorithm_bit: 128,
+        slice_size: None,
+        padding: None,
+        version: None,
     };
     let decryptor = TransitDecryptor::new(&key, 64)?;
     let original = b"Hello from Baidu Netdisk transit AES-128-CTR slice decryption!".to_vec();

@@ -30,9 +30,13 @@ impl TransportResponse {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
-    /// Deserialize the body as JSON.
+    /// Deserialize the body as JSON (stripping a leading UTF-8 BOM if present).
     pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_slice(&self.body).map_err(|err| Error::Core(bdnd_core::Error::Json(err)))
+        let slice = self
+            .body
+            .strip_prefix(&[0xEF, 0xBB, 0xBF])
+            .unwrap_or(&self.body);
+        serde_json::from_slice(slice).map_err(|err| Error::Core(bdnd_core::Error::Json(err)))
     }
 }
 
@@ -256,6 +260,7 @@ impl Transport for ReqwestTransport {
     ) -> Result<TransportResponse> {
         let mut current = url.to_owned();
         let range_val = format!("bytes={start}-{end}");
+        let mut redirect_cookies: Vec<String> = Vec::new();
 
         for hop in 0..=self.max_redirects {
             let mut builder = self
@@ -273,8 +278,36 @@ impl Transport for ReqwestTransport {
                     builder = builder.header(k.as_str(), v.as_str());
                 }
             }
+            let mut merged_cookie: Option<String> = None;
             for (k, v) in extra_headers {
-                builder = builder.header(k.as_str(), v.as_str());
+                if k.eq_ignore_ascii_case("cookie") {
+                    match &mut merged_cookie {
+                        Some(existing) => {
+                            if !existing.is_empty() && !v.is_empty() {
+                                existing.push(';');
+                            }
+                            existing.push_str(v);
+                        }
+                        None => merged_cookie = Some(v.clone()),
+                    }
+                } else {
+                    builder = builder.header(k.as_str(), v.as_str());
+                }
+            }
+            if !redirect_cookies.is_empty() {
+                let extra_ck = redirect_cookies.join("; ");
+                match &mut merged_cookie {
+                    Some(existing) => {
+                        if !existing.is_empty() {
+                            existing.push_str("; ");
+                        }
+                        existing.push_str(&extra_ck);
+                    }
+                    None => merged_cookie = Some(extra_ck),
+                }
+            }
+            if let Some(cookie) = merged_cookie {
+                builder = builder.header("Cookie", cookie);
             }
             let resp = builder
                 .send()
@@ -287,6 +320,14 @@ impl Transport for ReqwestTransport {
                         "too many redirects ({}) fetching {url}",
                         self.max_redirects
                     )));
+                }
+                for val in resp.headers().get_all(http::header::SET_COOKIE) {
+                    if let Ok(raw) = val.to_str()
+                        && let Some(pair) = raw.split(';').next()
+                        && !pair.trim().is_empty()
+                    {
+                        redirect_cookies.push(pair.trim().to_owned());
+                    }
                 }
                 let loc = resp
                     .headers()

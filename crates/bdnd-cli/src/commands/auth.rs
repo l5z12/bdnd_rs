@@ -270,6 +270,7 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
                         print_json(&json!({
                             "authenticated": true,
                             "uk": s.uk,
+                            "uid": s.effective_uid(),
                             "vip": s.vip.as_u8(),
                             "vip_level": s.vip_level,
                             "bduss": mask_secret(&s.cookies.bduss),
@@ -285,6 +286,7 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
                             &[
                                 ("state", success("authenticated")),
                                 ("uk", s.uk.to_string()),
+                                ("uid", s.effective_uid().to_string()),
                                 ("tier", badge_vip(s.vip, s.vip_level)),
                                 ("bduss", mask_secret(&s.cookies.bduss)),
                                 ("stoken", mask_secret(&s.cookies.stoken)),
