@@ -6,6 +6,7 @@ use owo_colors::OwoColorize;
 use serde::Serialize;
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
+use unicode_width::UnicodeWidthChar;
 
 static COLOR_ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -227,39 +228,160 @@ pub fn format_quota_bar(used: u64, total: u64, width: usize) -> String {
     format!("{colored_fill}{}", empty_str.bright_black())
 }
 
+/// Compute terminal display column width of `s`, ignoring ANSI CSI escape sequences and
+/// accounting for wide (e.g. CJK) Unicode characters.
+pub fn visible_width(s: &str) -> usize {
+    let mut width = 0usize;
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for esc in chars.by_ref() {
+                if ('@'..='~').contains(&esc) {
+                    break;
+                }
+            }
+            continue;
+        }
+        width += UnicodeWidthChar::width(c).unwrap_or(0);
+    }
+    width
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for esc in chars.by_ref() {
+                if ('@'..='~').contains(&esc) {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn wrap_to_width(text: &str, max_cols: usize) -> Vec<String> {
+    if max_cols == 0 || visible_width(text) <= max_cols {
+        return vec![text.to_owned()];
+    }
+    let plain = strip_ansi(text);
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    let mut cur_w = 0usize;
+    for ch in plain.chars() {
+        if ch == '\n' {
+            lines.push(std::mem::take(&mut current));
+            cur_w = 0;
+            continue;
+        }
+        let cw = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if cur_w + cw > max_cols && !current.is_empty() {
+            lines.push(std::mem::take(&mut current));
+            cur_w = 0;
+        }
+        current.push(ch);
+        cur_w += cw;
+    }
+    if !current.is_empty() || lines.is_empty() {
+        lines.push(current);
+    }
+    lines
+}
+
+/// Render a full rounded key-value summary card, auto-sized to its contents and optionally
+/// clamped/wrapped to `max_width` terminal columns.
+pub fn render_kv_card(title: &str, pairs: &[(&str, String)], max_width: Option<usize>) -> String {
+    let styled = colors_enabled();
+    let key_width = pairs
+        .iter()
+        .map(|(k, _)| visible_width(k))
+        .max()
+        .unwrap_or(0);
+    let max_val_w = pairs
+        .iter()
+        .map(|(_, v)| visible_width(v))
+        .max()
+        .unwrap_or(0);
+
+    // Inner width excludes the left `╭`/`│`/`╰` and right `╮`/`│`/`╯` border chars.
+    let title_inner = visible_width(title) + 4; // `─ {title} ─`
+    let content_inner = 2 + key_width + 2 + max_val_w + 2;
+    let desired_inner = title_inner.max(content_inner).max(42);
+    let inner_width = match max_width {
+        Some(mw) => {
+            let cap = mw.saturating_sub(2);
+            desired_inner.min(cap).max(title_inner.min(cap))
+        }
+        None => desired_inner,
+    };
+
+    let min_val_budget = 1usize;
+    let val_budget = inner_width
+        .saturating_sub(key_width + 6)
+        .max(min_val_budget);
+
+    let paint_border = |s: &str| -> String {
+        if styled {
+            s.cyan().to_string()
+        } else {
+            s.to_owned()
+        }
+    };
+
+    let mut out = String::new();
+
+    // Top border: `╭─ {title} {─...─}╮`
+    let title_disp = if styled {
+        title.cyan().bold().to_string()
+    } else {
+        title.to_owned()
+    };
+    let fill_len = inner_width.saturating_sub(visible_width(title) + 3);
+    out.push_str(&format!(
+        "{} {title_disp} {}\n",
+        paint_border("╭─"),
+        paint_border(&format!("{}╮", "─".repeat(fill_len))),
+    ));
+
+    let pipe = paint_border("│");
+    let blank_key = " ".repeat(key_width);
+
+    for (k, v) in pairs {
+        let chunks = wrap_to_width(v, val_budget);
+        for (i, chunk) in chunks.iter().enumerate() {
+            let key_col = if i == 0 {
+                let pad = " ".repeat(key_width.saturating_sub(visible_width(k)));
+                if styled {
+                    format!("{}{pad}", k.bright_black())
+                } else {
+                    format!("{k}{pad}")
+                }
+            } else {
+                blank_key.clone()
+            };
+            let used = 2 + key_width + 2 + visible_width(chunk) + 2;
+            let right_pad = " ".repeat(inner_width.saturating_sub(used));
+            out.push_str(&format!("{pipe}  {key_col}  {chunk}{right_pad}  {pipe}\n"));
+        }
+    }
+
+    // Bottom border: `╰{─...─}╯`
+    out.push_str(&paint_border(&format!("╰{}╯", "─".repeat(inner_width))));
+    out
+}
+
 /// Print a styled key-value summary card with rounded box borders.
 pub fn print_kv_card(title: &str, pairs: &[(&str, String)]) {
-    let key_width = pairs.iter().map(|(k, _)| k.len()).max().unwrap_or(0);
-    let mut header = format!("╭─ {title} ");
-    let min_rule = 44usize;
-    let hdr_len = title.chars().count() + 4;
-    if hdr_len < min_rule {
-        header.push_str(&"─".repeat(min_rule - hdr_len));
-    }
-    if colors_enabled() {
-        println!("{}", header.cyan().bold());
-    } else {
-        println!("{header}");
-    }
-    let pipe = if colors_enabled() {
-        "│".cyan().to_string()
-    } else {
-        "│".to_owned()
-    };
-    for (k, v) in pairs {
-        let key_disp = if colors_enabled() {
-            format!("{k:<key_width$}").bright_black().to_string()
-        } else {
-            format!("{k:<key_width$}")
-        };
-        println!("{pipe}  {key_disp}  {v}");
-    }
-    let footer = format!("╰{}", "─".repeat(min_rule.max(hdr_len) - 1));
-    if colors_enabled() {
-        println!("{}", footer.cyan());
-    } else {
-        println!("{footer}");
-    }
+    let max_width = crossterm::terminal::size()
+        .ok()
+        .map(|(w, _)| usize::from(w));
+    println!("{}", render_kv_card(title, pairs, max_width));
 }
 
 /// Print a value as pretty JSON to stdout.
@@ -298,4 +420,44 @@ pub fn parse_cookie_header(raw: &str) -> (Option<String>, Option<String>, Option
         }
     }
     (bduss, stoken, ptoken)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_quota_bar, render_kv_card, visible_width};
+
+    #[test]
+    fn test_kv_card_borders_align_wide_and_narrow() {
+        let pairs = vec![
+            (
+                "devuid",
+                "BDIMXV2-O_E63BD85F1A2B4BC983ADFD0E5DD0C963-C_0-D_0-M_06FB29CD5802-V_CAFAD878"
+                    .to_owned(),
+            ),
+            (
+                "user_agent",
+                "netdisk;8.11.2.101;PC;PC-Windows;10.0.22631;WindowsBaiduYunGuanJia".to_owned(),
+            ),
+            ("name", "我的备份文档.pdf".to_owned()),
+            ("quota", format!("{}  50.0%", format_quota_bar(50, 100, 16))),
+            ("styled", "\x1b[90mnot signed in yet\x1b[0m".to_owned()),
+        ];
+
+        let wide = render_kv_card("Device & Client Configuration", &pairs, None);
+        let widths: Vec<usize> = wide.lines().map(visible_width).collect();
+        assert!(widths.iter().all(|&w| w == widths[0]), "widths={widths:?}");
+        assert!(wide.lines().next().unwrap().ends_with('╮'));
+        assert!(wide.lines().last().unwrap().ends_with('╯'));
+
+        let narrow = render_kv_card("Device & Client Configuration", &pairs, Some(52));
+        let n_widths: Vec<usize> = narrow.lines().map(visible_width).collect();
+        assert!(
+            n_widths.iter().all(|&w| w == n_widths[0] && w <= 52),
+            "narrow widths={n_widths:?}"
+        );
+        assert!(
+            narrow.lines().count() > pairs.len() + 2,
+            "long lines should wrap cleanly"
+        );
+    }
 }

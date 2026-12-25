@@ -235,6 +235,7 @@ pub async fn run(
     };
     let plat_sel = Select::new("Desktop platform to emulate:", plat_choices)
         .with_starting_cursor(plat_default)
+        .without_filtering()
         .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
@@ -285,6 +286,7 @@ pub async fn run(
     dev_choices.push("Paste existing devuid (BDIMXV2-O_...)");
 
     let dev_choice = Select::new("Device identifier (devuid):", dev_choices)
+        .without_filtering()
         .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
@@ -432,6 +434,7 @@ pub async fn run(
     ];
     let eck_sel = Select::new("CDN transit encryption (eck):", eck_choices)
         .with_starting_cursor(usize::from(cfg.eck.unwrap_or(0) == 1))
+        .without_filtering()
         .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
@@ -443,6 +446,7 @@ pub async fn run(
     ];
     let ehps_sel = Select::new("PCS locate HTTPS flag (ehps):", ehps_choices)
         .with_starting_cursor(usize::from(args.ehps.or(cfg.ehps).unwrap_or(0) == 1))
+        .without_filtering()
         .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;
@@ -542,8 +546,14 @@ pub async fn run(
     );
 
     // 8. Optional immediate sign-in
-    let sign_in_choices = vec!["Skip for now", "QR code login", "Cookie login"];
+    println!();
+    let sign_in_choices = if synced {
+        vec!["Skip for now", "QR code login", "Cookie login"]
+    } else {
+        vec!["QR code login", "Cookie login", "Skip for now"]
+    };
     let choice = Select::new("Sign in now?", sign_in_choices)
+        .without_filtering()
         .with_render_config(rc)
         .prompt()
         .map_err(|_| Error::Cancelled)?;

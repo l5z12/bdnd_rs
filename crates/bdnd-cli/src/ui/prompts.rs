@@ -58,6 +58,7 @@ pub fn prompt_cookies() -> Result<(String, String)> {
         "Paste full browser Cookie header",
     ];
     let choice = Select::new("How would you like to provide cookies?", choices)
+        .without_filtering()
         .with_render_config(render_config())
         .prompt()
         .map_err(|_| Error::Cancelled)?;
