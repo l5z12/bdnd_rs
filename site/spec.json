@@ -6146,6 +6146,24 @@
       }
     },
     {
+      "id": "decode_baidu_md5",
+      "name": "Decodes Baidu Pan's obfuscated 32-character file MD5 into standard lowercase hex",
+      "rust_name": "bdnd_core::crypto::decode_baidu_md5",
+      "summary": "Decodes Baidu Pan's obfuscated 32-character file MD5 into standard lowercase hex.",
+      "remarks": "Baidu Pan's `/api/filemetas`, `/api/list`, and `/api/search` endpoints obfuscate 32-character\nMD5 digests by swapping the first two 8-char quarters and the last two 8-char quarters, XORing\neach nibble at index `i` with `i & 0x0F`, and shifting nibble index `9` from hex into\n`'g'..='v'`. Plain 32-char hex MD5 strings are normalized to lowercase, and non-matching\nstrings are returned unchanged.",
+      "formula": "nibbles[9]  = ascii_lower(md5[9]) - 'g'\nnibbles[i]  = hex_val(md5[i]) ^ (i & 0x0F)    // for i in 0..32 (i == 9 after shift)\ndecoded_md5 = hex_lower(nibbles[8..16] + nibbles[0..8] + nibbles[24..32] + nibbles[16..24])",
+      "constants": {},
+      "ref_addr": "/api/filemetas, /api/list (Baidu Pan server MD5 obfuscation, live-verified)",
+      "test_vector": {
+        "inputs": {
+          "md5": "short"
+        },
+        "outputs": {
+          "decoded_md5": "short"
+        }
+      }
+    },
+    {
       "id": "desktop_rand",
       "name": "Desktop API rand",
       "rust_name": "bdnd_core::crypto::compute_desktop_rand",

@@ -143,8 +143,8 @@ pub async fn stat(
             if let Some(ts) = m.server_mtime {
                 pairs.push(("modified", format_timestamp(ts)));
             }
-            if let Some(ref md5) = m.md5 {
-                pairs.push(("md5", md5.clone()));
+            if let Some(md5) = m.decoded_md5() {
+                pairs.push(("md5", md5));
             }
             if let Some(ref bl) = m.block_list {
                 pairs.push(("blocks", format!("{} chunk(s)", bl.len())));

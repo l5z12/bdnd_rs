@@ -691,3 +691,258 @@ async fn test_precreate_return_type_2_skips_create_commit() {
     assert_eq!(report.path, "/instant.bin");
     assert_eq!(report.parts_uploaded, 0);
 }
+
+fn encode_baidu_md5_for_test(plain: &str) -> String {
+    let b = plain.as_bytes();
+    assert_eq!(b.len(), 32);
+    let hex_val = |c: u8| -> u8 {
+        let l = c.to_ascii_lowercase();
+        if l.is_ascii_digit() {
+            l - b'0'
+        } else {
+            l - b'a' + 10
+        }
+    };
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut swapped = [0u8; 32];
+    let mut pos = 0;
+    for range in [8..16, 0..8, 24..32, 16..24] {
+        for i in range {
+            swapped[pos] = hex_val(b[i]);
+            pos += 1;
+        }
+    }
+    let mut out = String::with_capacity(32);
+    for (i, &n) in swapped.iter().enumerate() {
+        #[allow(clippy::cast_possible_truncation)]
+        let x = n ^ ((i as u8) & 0x0F);
+        if i == 9 {
+            out.push((b'g' + x) as char);
+        } else {
+            out.push(HEX[usize::from(x)] as char);
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn test_download_verifies_obfuscated_baidu_md5_and_catches_corruption() {
+    let dir = std::env::temp_dir().join(format!("bdnd-dl-obf-md5-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let plain = Arc::new(b"test_test123_example_4_baidu_obfuscated_md5_bytes".to_vec());
+    let plain_md5 = md5_hex_lower(&plain).to_string();
+    let obf_md5 = encode_baidu_md5_for_test(&plain_md5);
+    assert_ne!(obf_md5, plain_md5);
+
+    struct ObfMd5Mock {
+        body: Arc<Vec<u8>>,
+        obf_md5: String,
+        size: u64,
+        corrupt: Arc<AtomicBool>,
+    }
+    #[async_trait]
+    impl Transport for ObfMd5Mock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/filemetas") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "errno": 0,
+                        "info": [{
+                            "fs_id": 101,
+                            "path": "/example_4.txt",
+                            "size": self.size,
+                            "md5": self.obf_md5
+                        }]
+                    }),
+                ))
+            } else if req.url.contains("method=locatedownload") {
+                Ok(json_resp(
+                    200,
+                    json!({"urls": [{"url": "https://cdn.example/file", "rank": 0, "encrypt": 0}]}),
+                ))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            start: u64,
+            end: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            let mut slice = self.body[start as usize..=end as usize].to_vec();
+            if self.corrupt.load(Ordering::SeqCst) {
+                slice[0] ^= 0xFF;
+            }
+            Ok(TransportResponse {
+                status: 206,
+                headers: HeaderMap::new(),
+                body: Bytes::from(slice),
+            })
+        }
+    }
+
+    let corrupt = Arc::new(AtomicBool::new(false));
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .retry_policy(NoRetry)
+        .transport(ObfMd5Mock {
+            body: Arc::clone(&plain),
+            obf_md5,
+            size: plain.len() as u64,
+            corrupt: Arc::clone(&corrupt),
+        })
+        .build()
+        .unwrap();
+
+    let remote = RemotePath::new("/example_4.txt").unwrap();
+    let ok_path = dir.join("ok.txt");
+    let report = client
+        .transfer()
+        .download_file(&remote, &ok_path, &DownloadOptions::default())
+        .await
+        .unwrap();
+    assert!(report.md5_verified);
+    assert_eq!(std::fs::read(&ok_path).unwrap(), *plain);
+
+    // Corrupted bytes must still fail with ChecksumMismatch reporting the DECODED expected MD5.
+    corrupt.store(true, Ordering::SeqCst);
+    let bad_path = dir.join("bad.txt");
+    let err = client
+        .transfer()
+        .download_file(&remote, &bad_path, &DownloadOptions::default())
+        .await
+        .unwrap_err();
+    match err {
+        Error::ChecksumMismatch {
+            expected, actual, ..
+        } => {
+            assert_eq!(expected, plain_md5);
+            assert_ne!(actual, plain_md5);
+        }
+        other => panic!("expected ChecksumMismatch, got {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_download_verifies_multichunk_composite_block_hash() {
+    let dir = std::env::temp_dir().join(format!("bdnd-dl-multichunk-md5-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let chunk0_len = 4 * 1024 * 1024;
+    let total_len = chunk0_len + 1024;
+    let mut data = vec![0x11u8; total_len];
+    for (i, b) in data[chunk0_len..].iter_mut().enumerate() {
+        *b = (i % 251) as u8;
+    }
+    let payload = Arc::new(data);
+    let b0 = md5_hex_lower(&payload[..chunk0_len]).to_string();
+    let b1 = md5_hex_lower(&payload[chunk0_len..]).to_string();
+    let composite = md5_hex_lower(format!("{b0}{b1}").as_bytes()).to_string();
+    let obf_composite = encode_baidu_md5_for_test(&composite);
+
+    struct MultiChunkMock {
+        body: Arc<Vec<u8>>,
+        obf_md5: String,
+        blocks: Vec<String>,
+        corrupt_chunk1: Arc<AtomicBool>,
+    }
+    #[async_trait]
+    impl Transport for MultiChunkMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/filemetas") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "errno": 0,
+                        "info": [{
+                            "fs_id": 202,
+                            "path": "/big_composite.bin",
+                            "size": self.body.len() as u64,
+                            "md5": self.obf_md5,
+                            "block_list": self.blocks
+                        }]
+                    }),
+                ))
+            } else if req.url.contains("method=locatedownload") {
+                Ok(json_resp(
+                    200,
+                    json!({"urls": [{"url": "https://cdn.example/big", "rank": 0, "encrypt": 0}]}),
+                ))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            start: u64,
+            end: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            let mut slice = self.body[start as usize..=end as usize].to_vec();
+            let chunk0_end = 4 * 1024 * 1024u64;
+            if self.corrupt_chunk1.load(Ordering::SeqCst) && end >= chunk0_end {
+                let idx = (chunk0_end.saturating_sub(start)) as usize;
+                slice[idx] ^= 0xAA;
+            }
+            Ok(TransportResponse {
+                status: 206,
+                headers: HeaderMap::new(),
+                body: Bytes::from(slice),
+            })
+        }
+    }
+
+    let corrupt_chunk1 = Arc::new(AtomicBool::new(false));
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .retry_policy(NoRetry)
+        .transport(MultiChunkMock {
+            body: Arc::clone(&payload),
+            obf_md5: obf_composite,
+            blocks: vec![b0, b1.clone()],
+            corrupt_chunk1: Arc::clone(&corrupt_chunk1),
+        })
+        .build()
+        .unwrap();
+
+    let remote = RemotePath::new("/big_composite.bin").unwrap();
+    let ok_path = dir.join("ok.bin");
+    let report = client
+        .transfer()
+        .download_file(&remote, &ok_path, &DownloadOptions::default())
+        .await
+        .unwrap();
+    assert!(report.md5_verified);
+
+    corrupt_chunk1.store(true, Ordering::SeqCst);
+    let bad_path = dir.join("bad.bin");
+    let err = client
+        .transfer()
+        .download_file(&remote, &bad_path, &DownloadOptions::default())
+        .await
+        .unwrap_err();
+    match err {
+        Error::ChecksumMismatch {
+            label, expected, ..
+        } => {
+            assert!(label.contains("block 1"), "label={label}");
+            assert_eq!(expected, b1);
+        }
+        other => panic!("expected ChecksumMismatch, got {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

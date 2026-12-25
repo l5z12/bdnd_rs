@@ -336,8 +336,8 @@ fn draw_files_tab(frame: &mut Frame, app: &mut AppState, area: Rect) {
             if let Some(ts) = f.server_mtime {
                 l.push(kv_line("Modified", &format_timestamp(ts)));
             }
-            if let Some(ref md5) = f.md5 {
-                l.push(kv_line("MD5", md5));
+            if let Some(md5) = f.decoded_md5() {
+                l.push(kv_line("MD5", &md5));
             }
             l.push(Line::from(""));
             l.push(Line::from(Span::styled(
