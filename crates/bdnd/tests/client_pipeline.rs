@@ -204,6 +204,11 @@ async fn test_login_with_cookies_full_bootstrap_and_rc4() {
         if req.url.contains("/api/account/uinfo") {
             Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
         } else if req.url.contains("/api/loginStatus") {
+            assert!(req.url.contains("clienttype=8"), "url={}", req.url);
+            assert!(req.url.contains("channel="), "url={}", req.url);
+            assert!(req.url.contains("version="), "url={}", req.url);
+            assert!(req.url.contains("devuid="), "url={}", req.url);
+            assert!(req.url.contains("logid="), "url={}", req.url);
             Ok(json_resp(
                 200,
                 json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "alice", "bdstoken": "BDS123"}}),
@@ -747,5 +752,37 @@ async fn test_login_with_bduss_ptoken_validates_empty_and_surfaces_errmsg() {
             code: 2,
             ref message,
         } if endpoint == "/v3/login/api/auth/" && message == "Auth Login Params Not Corret"
+    ));
+}
+
+#[tokio::test]
+async fn test_login_status_surfaces_show_msg() {
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport(MockTransport::new(|req, _| {
+            if req.url.contains("/api/account/uinfo") {
+                Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+            } else if req.url.contains("/api/loginStatus") {
+                assert!(req.url.contains("clienttype=8"), "url={}", req.url);
+                Ok(json_resp(200, json!({"errno": 2, "show_msg": "参数错误"})))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }))
+        .build()
+        .unwrap();
+
+    let err = client
+        .auth()
+        .login_with_cookies("BDUSS_VAL", "STOKEN_VAL")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        bdnd::Error::Api {
+            ref endpoint,
+            code: 2,
+            ref message,
+        } if endpoint == "/api/loginStatus" && message == "参数错误"
     ));
 }

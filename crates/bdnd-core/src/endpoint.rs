@@ -12,7 +12,7 @@ use crate::crypto::{
 use crate::error::{Error, Result};
 use crate::profile::{ClientConfig, Host, SigningScheme, TransportProfile};
 use crate::session::SessionState;
-use crate::types::{JsonString, percent_encode_utf8};
+use crate::types::{JsonString, VipType, percent_encode_utf8};
 use http::Method;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -268,6 +268,29 @@ fn append_signing_suffix(
 ) -> Result<()> {
     match scheme {
         SigningScheme::None => {}
+        SigningScheme::PanDesktopCommon => {
+            let has_clienttype = query.iter().any(|(k, _)| k == "clienttype");
+            let logid = compute_logid_raw(unix_secs, rand_u32);
+            let vip = session.map_or(VipType::Normal, |s| s.vip);
+            let vip_level = session.map_or(0, |s| s.vip_level);
+
+            let mut suffix = Params::new();
+            if !has_clienttype {
+                suffix.push("clienttype", cfg.client_type());
+            }
+            suffix
+                .push("channel", cfg.channel())
+                .push("version", &cfg.app_ver)
+                .push("devuid", &cfg.devuid);
+            if cfg.win64 {
+                suffix.push("win64", 1);
+            }
+            suffix
+                .push("vip", vip)
+                .push("vip_level", vip_level)
+                .push("logid", logid);
+            query.extend(suffix.into_vec());
+        }
         SigningScheme::PanDesktopRand2 => {
             let sess = session.ok_or(Error::MissingSessionState("SessionState"))?;
             let rand = compute_desktop_rand(

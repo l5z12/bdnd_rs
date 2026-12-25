@@ -11,7 +11,11 @@ use crate::crypto::compute_third_ticket_sign;
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{AppId, HexMd5Lower, PrivilegeType, RemotePath, VipType};
+use crate::types::{
+    AppId, HexMd5Lower, PrivilegeType, RemotePath, VipType, deserialize_i32_or_string_or_null,
+    deserialize_opt_string_or_number, deserialize_string_or_null,
+    deserialize_u64_or_string_or_null, deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -377,19 +381,25 @@ pub struct MembershipUserQuery;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MembershipProductInfo {
     /// Subscription SKU name (e.g. `"contentvip_nd"`, `"svip2_nd"`, `"vip_nd"`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub product_name: String,
     /// Optional numeric/string product SKU ID (`product_id`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_opt_string_or_number")]
     pub product_id: Option<String>,
-    /// Subscription start Unix timestamp in seconds (`start_time`).
+    /// Product cluster category (e.g. `"vip"`, `"contentvip"`).
     #[serde(default)]
+    pub cluster: Option<String>,
+    /// Detailed product sub-cluster (e.g. `"svip"` for Super VIP).
+    #[serde(default)]
+    pub detail_cluster: Option<String>,
+    /// Subscription start Unix timestamp in seconds (`start_time`).
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub start_time: u64,
     /// Subscription expiration Unix timestamp in seconds (`end_time`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub end_time: u64,
     /// Subscription state (`0` = active).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_i32_or_string_or_null")]
     pub status: i32,
 }
 
@@ -398,15 +408,70 @@ pub struct MembershipUserQueryResponse {
     /// Membership API status code (`0` = success).
     #[serde(default)]
     pub error_code: i64,
+    /// Optional membership error message when `error_code != 0` (`error_msg`).
+    #[serde(default, alias = "errmsg")]
+    pub error_msg: Option<String>,
     /// Server current Unix timestamp in seconds (`currenttime`, compared against `end_time`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub currenttime: u64,
     /// Active and historical VIP/SVIP product entitlements (`product_infos[]`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub product_infos: Vec<MembershipProductInfo>,
     /// VIP growth level metadata (`level_info.current_level` supplies `vip_level`).
     #[serde(default)]
     pub level_info: Option<serde_json::Value>,
+}
+
+impl MembershipUserQueryResponse {
+    /// Return the server `error_msg` if non-empty, otherwise `"membership query failed"`.
+    pub fn error_message(&self) -> &str {
+        self.error_msg
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("membership query failed")
+    }
+
+    /// Compute `(vip, vip_level)` matching `core.asar @ 2217878` (`cluster == "vip"`,
+    /// `product_name != "vip0"`, `start_time <= currenttime <= end_time`, `detail_cluster == "svip"`),
+    /// falling back to `status == 0 && end_time >= currenttime && product_name.starts_with("svip"/"vip")`
+    /// when `cluster` is absent.
+    pub fn resolve_vip_tier(&self) -> (VipType, u32) {
+        let now = self.currenttime;
+        let mut vip = VipType::Normal;
+        for info in &self.product_infos {
+            if let Some(cluster) = info.cluster.as_deref() {
+                let active = cluster == "vip"
+                    && info.product_name != "vip0"
+                    && now >= info.start_time
+                    && now <= info.end_time;
+                if active {
+                    if info.detail_cluster.as_deref() == Some("svip") {
+                        vip = VipType::Svip;
+                    } else if vip != VipType::Svip {
+                        vip = VipType::Vip;
+                    }
+                }
+            } else if info.status == 0 && info.end_time >= now {
+                if info.product_name.starts_with("svip") {
+                    vip = VipType::Svip;
+                } else if info.product_name.starts_with("vip") && vip != VipType::Svip {
+                    vip = VipType::Vip;
+                }
+            }
+        }
+        let vip_level = self
+            .level_info
+            .as_ref()
+            .and_then(|v| v.get("current_level"))
+            .and_then(|v| match v {
+                serde_json::Value::Number(n) => n.as_u64(),
+                serde_json::Value::String(s) => s.trim().parse::<u64>().ok(),
+                _ => None,
+            })
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0);
+        (vip, vip_level)
+    }
 }
 
 impl Endpoint for MembershipUserQuery {

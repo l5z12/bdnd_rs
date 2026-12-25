@@ -50,6 +50,10 @@ impl Host {
 pub enum SigningScheme {
     /// No automatic query suffix (Passport QR/login endpoints, or self-signed endpoints).
     None,
+    /// Unsigned desktop `pan.baidu.com` common suffix (`clienttype`, `channel`, `version`,
+    /// `devuid`, `win64`, `vip`, `vip_level`, `logid`) emitted before `sign_key` exists
+    /// (`browserengine.dll @ 0x1805c39a0`).
+    PanDesktopCommon,
     /// Desktop `pan.baidu.com` common suffix (`clienttype`, `channel`, `version`, `devuid`,
     /// `win64`, `rand`, `time`, `rand2`, `vip`, `vip_level`, `logid`).
     PanDesktopRand2,
@@ -63,8 +67,10 @@ pub enum SigningScheme {
 pub enum TransportProfile {
     /// `https://pan.baidu.com` with Desktop UA, `BDUSS` + `STOKEN` cookies, and `rand`/`rand2` suffix.
     PanDesktop,
-    /// `https://pan.baidu.com` with Desktop UA and `BDUSS` + `STOKEN` cookies, without `rand`/`rand2`
-    /// (used during initial post-login bootstrap before `uk` and `sign_key` are obtained).
+    /// `https://pan.baidu.com` with Desktop UA, `BDUSS` + `STOKEN` cookies, and the unsigned
+    /// desktop common suffix (`clienttype`, `channel`, `version`, `devuid`, `win64`, `vip`,
+    /// `vip_level`, `logid`) without `rand`/`rand2` (used during initial post-login bootstrap
+    /// before `uk` and `sign_key` are obtained; `browserengine.dll @ 0x1805c39a0`).
     PanBootstrap,
     /// `https://pan.baidu.com` with `bnusdk` Upload SDK UA and `rand`/`rand2` suffix.
     BnusdkPan,
@@ -100,10 +106,9 @@ impl TransportProfile {
     pub const fn signing_scheme(self) -> SigningScheme {
         match self {
             Self::PanDesktop | Self::BnusdkPan | Self::DssPush => SigningScheme::PanDesktopRand2,
+            Self::PanBootstrap => SigningScheme::PanDesktopCommon,
             Self::PcsKernel => SigningScheme::PcsKernelRand,
-            Self::PanBootstrap | Self::BnusdkPcs | Self::Passport | Self::External => {
-                SigningScheme::None
-            }
+            Self::BnusdkPcs | Self::Passport | Self::External => SigningScheme::None,
         }
     }
 

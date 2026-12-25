@@ -359,6 +359,8 @@ Note: `logonbd.dll @ 0x180398bc0` / `0x18039b2c0` also calls `/v3/login/api/auth
 
 ### 5.3 Post-Login Session Bootstrap
 
+`PanBootstrap` endpoints (`/api/account/uinfo`, `/api/loginStatus`, `/api/report/user`) append the unsigned desktop common query suffix (`clienttype`, `channel`, `version`, `devuid`, `win64`, `vip`, `vip_level`, `logid`) matching `browserengine.dll @ 0x1805c39a0` when `sign_key` is not yet known; omitting `clienttype` on `/api/loginStatus` causes `errno=2` (`参数错误`).
+
 | Order | Method & Path | Params / Body | Response Fields & Parsing | Ref |
 |---|---|---|---|---|
 | 1 | `POST /api/account/uinfo?udr=1` | `{}` | `uk`, `mdr`, `wdr`, `username` | `core.asar @ 827167` |

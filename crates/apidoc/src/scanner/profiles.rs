@@ -215,7 +215,9 @@ fn format_signing_scheme(
         ("PcsKernel", "PcsKernelRand") => {
             "PcsKernelRand (SHA-1 using sign_key or KERNEL_DEFAULT_SK)".to_owned()
         }
-        ("PanBootstrap", "None") => "None (used before uk and sign_key exist)".to_owned(),
+        ("PanBootstrap", "PanDesktopCommon") => {
+            "PanDesktopCommon (unsigned desktop common suffix before sign_key exists)".to_owned()
+        }
         ("BnusdkPcs", "None") => "None (authenticated by BDUSS + uploadid)".to_owned(),
         ("Passport", "None") => "PassportSig (MD5 on /v3/login/api/auth/)".to_owned(),
         ("External", "None") => "None (endpoint-specific host via host_override)".to_owned(),

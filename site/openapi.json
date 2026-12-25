@@ -61,6 +61,13 @@
               "null"
             ]
           },
+          "errmsg": {
+            "description": "Optional server error message when `errno != 0` (`errmsg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "errno": {
             "description": "API status code (`0` = success).",
             "format": "int64",
@@ -6141,6 +6148,13 @@
               }
             ],
             "description": "Active session identity and `bdstoken` details (`login_info`)."
+          },
+          "show_msg": {
+            "description": "Optional server error message when `errno != 0` (`show_msg`).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "title": "LoginStatusResponse",
@@ -6770,6 +6784,13 @@
             "description": "Membership API status code (`0` = success).",
             "format": "int64",
             "type": "integer"
+          },
+          "error_msg": {
+            "description": "Optional membership error message when `error_code != 0` (`error_msg`).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "level_info": {
             "description": "VIP growth level metadata (`level_info.current_level` supplies `vip_level`)."
@@ -8885,6 +8906,13 @@
       },
       "ReportUserResponse": {
         "properties": {
+          "errmsg": {
+            "description": "Optional server error message when `errno != 0` (`errmsg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "errno": {
             "description": "API status code (`0` = success).",
             "format": "int64",
@@ -27820,10 +27848,16 @@
                     "description": "Login event action label.",
                     "example": "web_login",
                     "type": "string"
+                  },
+                  "need_boardinfo": {
+                    "description": "Include desktop announcement/board metadata alongside encrypted `uinfo` (`need_boardinfo=1`, `core.asar @ 94690930`).",
+                    "example": "1",
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "action"
+                  "action",
+                  "need_boardinfo"
                 ],
                 "type": "object"
               }
@@ -58447,6 +58481,8 @@
                       "level_info": {},
                       "product_infos": [
                         {
+                          "cluster": "example",
+                          "detail_cluster": "example",
                           "end_time": 0,
                           "product_id": "example",
                           "product_name": "example",

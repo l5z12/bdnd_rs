@@ -16,54 +16,14 @@ use crate::crypto::compute_passport_sig;
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{BinaryStreamResponse, GenericPanResponse};
+use crate::types::{
+    BinaryStreamResponse, GenericPanResponse, deserialize_i64_or_string,
+    deserialize_opt_i64_or_string, deserialize_string_or_null, deserialize_u64_or_string_or_null,
+};
 use http::Method;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-
-fn parse_i64_value(value: serde_json::Value) -> std::result::Result<i64, String> {
-    match value {
-        serde_json::Value::Number(n) => n
-            .as_i64()
-            .ok_or_else(|| format!("expected i64 number, got {n}")),
-        serde_json::Value::String(s) => {
-            let trimmed = s.trim();
-            if trimmed.is_empty() {
-                Ok(0)
-            } else {
-                trimmed
-                    .parse::<i64>()
-                    .map_err(|e| format!("invalid integer errno `{s}`: {e}"))
-            }
-        }
-        serde_json::Value::Null => Ok(0),
-        other => Err(format!("expected integer or numeric string, got {other}")),
-    }
-}
-
-fn deserialize_i64_or_string<'de, D>(deserializer: D) -> std::result::Result<i64, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = serde_json::Value::deserialize(deserializer)?;
-    parse_i64_value(value).map_err(serde::de::Error::custom)
-}
-
-fn deserialize_opt_i64_or_string<'de, D>(
-    deserializer: D,
-) -> std::result::Result<Option<i64>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
-    match opt {
-        None | Some(serde_json::Value::Null) => Ok(None),
-        Some(value) => parse_i64_value(value)
-            .map(Some)
-            .map_err(serde::de::Error::custom),
-    }
-}
 
 /// Request a Passport QR login image URL and channel sign.
 ///
@@ -489,8 +449,11 @@ pub struct AccountUinfoResponse {
     /// API status code (`0` = success).
     #[serde(default)]
     pub errno: i64,
+    /// Optional server error message when `errno != 0` (`errmsg`).
+    #[serde(default, alias = "show_msg")]
+    pub errmsg: Option<String>,
     /// 64-bit numeric Baidu user ID (`uk`), used as the RC4 key to decrypt `uinfo` and mixed into `rand`/`rand2`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub uk: u64,
     /// Legacy account display name (`uname`).
     #[serde(default)]
@@ -504,6 +467,16 @@ pub struct AccountUinfoResponse {
     /// Netdisk-specific nickname (`netdisk_name`).
     #[serde(default)]
     pub netdisk_name: Option<String>,
+}
+
+impl AccountUinfoResponse {
+    /// Return the server `errmsg` if non-empty, otherwise `"account uinfo failed"`.
+    pub fn error_message(&self) -> &str {
+        self.errmsg
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("account uinfo failed")
+    }
 }
 
 impl Endpoint for AccountUinfo {
@@ -541,13 +514,13 @@ pub struct LoginStatus;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoginInfo {
     /// 64-bit numeric Baidu user ID (`uk`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub uk: u64,
     /// Baidu account username (`username`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub username: String,
     /// Session CSRF/action token (`bdstoken`) required by DSS and mutating endpoints.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub bdstoken: String,
     /// User profile avatar image URL (`photo_url`).
     #[serde(default)]
@@ -559,9 +532,22 @@ pub struct LoginStatusResponse {
     /// API status code (`0` = authenticated).
     #[serde(default)]
     pub errno: i64,
+    /// Optional server error message when `errno != 0` (`show_msg`).
+    #[serde(default, alias = "errmsg")]
+    pub show_msg: Option<String>,
     /// Active session identity and `bdstoken` details (`login_info`).
     #[serde(default)]
     pub login_info: Option<LoginInfo>,
+}
+
+impl LoginStatusResponse {
+    /// Return the server `show_msg` if non-empty, otherwise `"login status failed"`.
+    pub fn error_message(&self) -> &str {
+        self.show_msg
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("login status failed")
+    }
 }
 
 impl Endpoint for LoginStatus {
@@ -629,10 +615,23 @@ pub struct ReportUserResponse {
     /// API status code (`0` = success).
     #[serde(default)]
     pub errno: i64,
+    /// Optional server error message when `errno != 0` (`errmsg`).
+    #[serde(default, alias = "show_msg")]
+    pub errmsg: Option<String>,
     /// Base64 + RC4-encrypted session signing key returned upon login report (decrypt with key
     /// `str(uk)`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_or_null")]
     pub uinfo: String,
+}
+
+impl ReportUserResponse {
+    /// Return the server `errmsg` if non-empty, otherwise `"report user failed"`.
+    pub fn error_message(&self) -> &str {
+        self.errmsg
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("report user failed")
+    }
 }
 
 impl Endpoint for ReportUser {
@@ -643,7 +642,7 @@ impl Endpoint for ReportUser {
 
     fn body(&self) -> Result<RequestBody> {
         let mut form = Params::new();
-        form.push("action", self.action);
+        form.push("action", self.action).push("need_boardinfo", 1);
         Ok(form.into_form())
     }
 }

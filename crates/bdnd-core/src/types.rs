@@ -5,9 +5,136 @@
 
 use crate::error::{Error, Result};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+
+fn parse_i64_value(value: serde_json::Value) -> std::result::Result<i64, String> {
+    match value {
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .ok_or_else(|| format!("expected i64 number, got {n}")),
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(0)
+            } else {
+                trimmed
+                    .parse::<i64>()
+                    .map_err(|e| format!("invalid integer `{s}`: {e}"))
+            }
+        }
+        serde_json::Value::Null => Ok(0),
+        other => Err(format!("expected integer or numeric string, got {other}")),
+    }
+}
+
+pub(crate) fn deserialize_i64_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    parse_i64_value(value).map_err(serde::de::Error::custom)
+}
+
+pub(crate) fn deserialize_opt_i64_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => parse_i64_value(value)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
+
+pub(crate) fn deserialize_u64_or_string_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(0),
+        Some(serde_json::Value::Number(n)) => n
+            .as_u64()
+            .ok_or_else(|| serde::de::Error::custom(format!("expected u64 number, got {n}"))),
+        Some(serde_json::Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(0)
+            } else {
+                trimmed
+                    .parse::<u64>()
+                    .map_err(|e| serde::de::Error::custom(format!("invalid u64 `{s}`: {e}")))
+            }
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected u64, numeric string, or null, got {other}"
+        ))),
+    }
+}
+
+pub(crate) fn deserialize_i32_or_string_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<i32, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(0),
+        Some(value) => {
+            let v = parse_i64_value(value).map_err(serde::de::Error::custom)?;
+            i32::try_from(v).map_err(|_| serde::de::Error::custom(format!("i32 overflow: {v}")))
+        }
+    }
+}
+
+pub(crate) fn deserialize_string_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<String>::deserialize(deserializer)?;
+    Ok(opt.unwrap_or_default())
+}
+
+pub(crate) fn deserialize_opt_string_or_number<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(s)) => Ok(Some(s)),
+        Some(serde_json::Value::Number(n)) => Ok(Some(n.to_string())),
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected string, number, or null, got {other}"
+        ))),
+    }
+}
+
+pub(crate) fn deserialize_vec_or_null<'de, D, T>(
+    deserializer: D,
+) -> std::result::Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let opt = Option::<Vec<T>>::deserialize(deserializer)?;
+    Ok(opt.unwrap_or_default())
+}
 
 /// RFC 3986 unreserved character set (`ALPHA / DIGIT / "-" / "." / "_" / "~"`).
 ///

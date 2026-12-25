@@ -1507,3 +1507,160 @@ fn test_bduss_login_response_nested_string_and_legacy_shapes() {
     assert_eq!(single_stoken.errno, 0);
     assert_eq!(single_stoken.stoken_for("netdisk"), Some("FALLBACK_STOKEN"));
 }
+
+#[test]
+fn test_pan_bootstrap_attaches_unsigned_desktop_common_params() {
+    use bdnd_core::api::auth::{
+        AccountUinfo, LoginStatus, LoginStatusResponse, ReportUser, ReportUserAction, WechatQrCode,
+    };
+    use bdnd_core::api::tickets::MembershipUserQueryResponse;
+    use bdnd_core::types::VipType;
+
+    let (cfg, _session) = fixture_config_and_session();
+
+    for (name, wire) in [
+        (
+            "LoginStatus",
+            LoginStatus
+                .build_wire_request(&cfg, None, 1_700_000_000, 123_456)
+                .unwrap(),
+        ),
+        (
+            "AccountUinfo",
+            AccountUinfo
+                .build_wire_request(&cfg, None, 1_700_000_000, 123_456)
+                .unwrap(),
+        ),
+        (
+            "ReportUser",
+            ReportUser {
+                action: ReportUserAction::PcDesktopLogin,
+            }
+            .build_wire_request(&cfg, None, 1_700_000_000, 123_456)
+            .unwrap(),
+        ),
+    ] {
+        assert!(wire.url.contains("clienttype=8"), "{name}: {}", wire.url);
+        assert!(
+            wire.url
+                .contains("channel=Windows_10.0.22631_Uniyunguanjia_netdisk_"),
+            "{name}: {}",
+            wire.url
+        );
+        assert!(
+            wire.url.contains("version=8.11.2.101"),
+            "{name}: {}",
+            wire.url
+        );
+        assert!(
+            wire.url.contains("devuid=BDIMXV2-O_"),
+            "{name}: {}",
+            wire.url
+        );
+        assert!(wire.url.contains("win64=1"), "{name}: {}", wire.url);
+        assert!(wire.url.contains("vip=0"), "{name}: {}", wire.url);
+        assert!(wire.url.contains("vip_level=0"), "{name}: {}", wire.url);
+        assert!(
+            wire.url.contains("logid=MTcwMDAwMDAwMCwxMjM0NTY%3D"),
+            "{name}: {}",
+            wire.url
+        );
+        assert!(!wire.url.contains("&rand="), "{name}: {}", wire.url);
+        assert!(!wire.url.contains("&rand2="), "{name}: {}", wire.url);
+    }
+
+    let report_wire = ReportUser {
+        action: ReportUserAction::PcDesktopLogin,
+    }
+    .build_wire_request(&cfg, None, 1_700_000_000, 123_456)
+    .unwrap();
+    let (_, report_body) = report_wire.body_bytes().unwrap();
+    let report_str = String::from_utf8(report_body).unwrap();
+    assert!(report_str.contains("action=pc_uniyunguanjia_login"));
+    assert!(report_str.contains("need_boardinfo=1"));
+
+    // Explicit `clienttype` on PanBootstrap endpoints must not be duplicated.
+    let wx = WechatQrCode {
+        width: 150,
+        clienttype: 21,
+        shorturl: "https://pan.baidu.com/s/1abc".into(),
+        pwd: None,
+    }
+    .build_wire_request(&cfg, None, 1_700_000_000, 123_456)
+    .unwrap();
+    assert_eq!(wx.url.matches("clienttype=").count(), 1, "{}", wx.url);
+    assert!(wx.url.contains("clienttype=21"), "{}", wx.url);
+
+    // LoginStatusResponse loose types & show_msg error helper
+    let ls_ok: LoginStatusResponse = serde_json::from_value(serde_json::json!({
+        "errno": 0,
+        "login_info": {
+            "uk": "1234567890",
+            "username": null,
+            "bdstoken": "BDS_OK"
+        }
+    }))
+    .unwrap();
+    let info = ls_ok.login_info.unwrap();
+    assert_eq!(info.uk, 1_234_567_890);
+    assert_eq!(info.username, "");
+    assert_eq!(info.bdstoken, "BDS_OK");
+
+    let ls_err: LoginStatusResponse = serde_json::from_value(serde_json::json!({
+        "errno": 2,
+        "show_msg": "参数错误"
+    }))
+    .unwrap();
+    assert_eq!(ls_err.error_message(), "参数错误");
+
+    // MembershipUserQueryResponse loose types, null product_infos, and cluster/detail_cluster resolution
+    let mem_null: MembershipUserQueryResponse = serde_json::from_value(serde_json::json!({
+        "error_code": 0,
+        "currenttime": "1700000000",
+        "product_infos": null,
+        "level_info": { "current_level": "3" }
+    }))
+    .unwrap();
+    assert_eq!(mem_null.resolve_vip_tier(), (VipType::Normal, 3));
+
+    let mem_svip: MembershipUserQueryResponse = serde_json::from_value(serde_json::json!({
+        "error_code": 0,
+        "currenttime": 1000,
+        "product_infos": [
+            {
+                "product_name": "vip0",
+                "product_id": 12345,
+                "cluster": "vip",
+                "detail_cluster": "vip",
+                "start_time": 500,
+                "end_time": 2000
+            },
+            {
+                "product_name": "svip2_nd",
+                "product_id": 67890,
+                "cluster": "vip",
+                "detail_cluster": "svip",
+                "start_time": 500,
+                "end_time": 2000
+            }
+        ],
+        "level_info": { "current_level": 8 }
+    }))
+    .unwrap();
+    assert_eq!(mem_svip.resolve_vip_tier(), (VipType::Svip, 8));
+
+    let mem_legacy: MembershipUserQueryResponse = serde_json::from_value(serde_json::json!({
+        "error_code": 0,
+        "currenttime": 1000,
+        "product_infos": [
+            {
+                "product_name": "vip2_nd",
+                "status": "0",
+                "end_time": "2000"
+            }
+        ],
+        "level_info": { "current_level": 2 }
+    }))
+    .unwrap();
+    assert_eq!(mem_legacy.resolve_vip_tier(), (VipType::Vip, 2));
+}
