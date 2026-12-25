@@ -7,6 +7,7 @@ import {
   type IndexedSpec,
 } from "@/lib/spec";
 import { cleanFieldDesc } from "@/lib/cleanText";
+import { renderHighlightedRustType } from "@/lib/highlight";
 import { InlineMd, RefHover } from "@/components/RichText";
 import { cn } from "@/lib/utils";
 
@@ -93,12 +94,12 @@ function SchemaBranch({
                     href={`#constants/${encodeURIComponent(enumVariants[0].id)}`}
                     className="font-mono text-xs text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-3 hover:decoration-solid"
                   >
-                    {typeLabel}
+                    {renderHighlightedRustType(typeLabel, "adaptive")}
                   </a>
                 </RefHover>
               ) : (
                 <span className="font-mono text-xs text-muted-foreground">
-                  {typeLabel}
+                  {renderHighlightedRustType(typeLabel, "adaptive")}
                 </span>
               )}
               {required ? (

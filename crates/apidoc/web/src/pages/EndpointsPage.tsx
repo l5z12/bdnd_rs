@@ -8,6 +8,7 @@ import {
   type IndexedSpec,
 } from "@/lib/spec";
 import { cleanEndpointSummary } from "@/lib/cleanText";
+import { renderHighlightedUrl } from "@/lib/highlight";
 import { Badge, Button, Input, MethodBadge } from "@/components/ui/primitives";
 import {
   Select,
@@ -229,7 +230,14 @@ export function EndpointsPage({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="font-mono text-[13px] font-medium text-foreground break-all group-hover:underline underline-offset-2">
-                          <HighlightText text={getDisplayPath(ep)} tokens={tokens} />
+                          {tokens.length ? (
+                            <HighlightText
+                              text={getDisplayPath(ep)}
+                              tokens={tokens}
+                            />
+                          ) : (
+                            renderHighlightedUrl(getDisplayPath(ep), "adaptive")
+                          )}
                         </span>
                         {isTyped && ep.name && ep.name !== ep.path ? (
                           <span className="text-xs font-medium text-muted-foreground">

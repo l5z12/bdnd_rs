@@ -13,7 +13,18 @@ import {
   cleanEnumDesc,
   cleanFieldDesc,
 } from "@/lib/cleanText";
-import { Badge, MethodBadge } from "@/components/ui/primitives";
+import {
+  renderHighlightedCodeBlock,
+  renderHighlightedCookie,
+  renderHighlightedFormula,
+  renderHighlightedInlineCode,
+  renderHighlightedQuery,
+  renderHighlightedSigning,
+  renderHighlightedUrl,
+  renderHighlightedUserAgent,
+  renderHighlightedValue,
+} from "@/lib/highlight";
+import { Badge, CopyButton, MethodBadge } from "@/components/ui/primitives";
 import {
   HoverCard,
   HoverCardContent,
@@ -78,7 +89,7 @@ export function ProducerDisplay({
       <span className="inline-flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
         <MethodBadge method={parsed.method} className="text-[10px] py-0" />
         <span className="font-mono text-xs break-all text-foreground">
-          {parsed.path}
+          {renderHighlightedUrl(parsed.path, "adaptive")}
         </span>
         {parsed.queryCount > 0 ? (
           <span className="font-mono text-[10.5px] text-muted-foreground">
@@ -87,7 +98,7 @@ export function ProducerDisplay({
         ) : null}
         {parsed.field ? (
           <span className="font-mono text-[11px] text-muted-foreground">
-            → <code className="text-foreground">{parsed.field}</code>
+            → <code className="syn-key">{parsed.field}</code>
           </span>
         ) : null}
       </span>
@@ -142,7 +153,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
                 <div key={v.id} className="space-y-0.5 min-w-0">
                   <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
                     <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold break-all">
-                      {v.value}
+                      {renderHighlightedValue(v.value, "adaptive")}
                     </code>
                     <span className="font-mono text-[11px] font-medium text-foreground">
                       {variantName}
@@ -159,7 +170,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
             return (
               <div key={v.id} className="flex items-baseline gap-2 min-w-0">
                 <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold">
-                  {v.value}
+                  {renderHighlightedValue(v.value, "adaptive")}
                 </code>
                 <span className="font-mono text-[11px] font-medium text-foreground shrink-0">
                   {variantName}
@@ -198,11 +209,11 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
         <div className="space-y-1 border-t border-border pt-2 font-mono text-[11px]">
           <div className="break-all">
             <span className="text-muted-foreground">Host: </span>
-            {p.host}
+            {renderHighlightedUrl(p.host, "adaptive")}
           </div>
           <div className="break-words">
             <span className="text-muted-foreground">Signing: </span>
-            {p.signing_scheme}
+            {renderHighlightedSigning(p.signing_scheme, "adaptive")}
           </div>
         </div>
       </div>
@@ -246,7 +257,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
           </div>
           {t.example ? (
             <div className="rounded bg-muted px-2 py-1 font-mono text-[11px] break-all text-foreground">
-              {t.example}
+              {renderHighlightedValue(t.example, "adaptive")}
             </div>
           ) : null}
         </div>
@@ -266,7 +277,9 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
           </a>
         </div>
         <div className="font-mono text-sm font-semibold break-all">
-          {c.name} = <span className="text-emerald-600 dark:text-emerald-400">{c.value}</span>
+          <span className="syn-const">{c.name}</span>{" "}
+          <span className="syn-punct">=</span>{" "}
+          {renderHighlightedValue(c.value, "adaptive")}
         </div>
         <p className="text-muted-foreground leading-relaxed break-words">
           <InlineMd
@@ -303,8 +316,11 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
           <InlineMd db={db} text={e.rule} links={false} />
         </p>
         <div className="rounded bg-muted px-2 py-1.5 font-mono text-[11px] break-all space-y-0.5">
-          <div className="text-muted-foreground">{e.example_input}</div>
-          <div className="text-foreground">→ {e.example_wire}</div>
+          <div>{renderHighlightedValue(e.example_input, "adaptive")}</div>
+          <div>
+            <span className="syn-punct">→ </span>
+            {renderHighlightedValue(e.example_wire, "adaptive")}
+          </div>
         </div>
       </div>
     );
@@ -371,7 +387,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
           <InlineMd db={db} text={a.summary} links={false} />
         </p>
         <pre className="rounded bg-code-bg p-2 font-mono text-[11px] text-code-fg whitespace-pre-wrap break-all">
-          {a.formula}
+          {renderHighlightedFormula(a.formula, "dark")}
         </pre>
       </div>
     );
@@ -527,7 +543,7 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
           </a>
         </div>
         <div className="font-mono text-xs font-semibold break-all">
-          {ep.path}
+          {renderHighlightedUrl(ep.path, "adaptive")}
         </div>
         <p className="text-muted-foreground leading-relaxed break-words">
           {ep.name && ep.name !== ep.path ? (
@@ -643,7 +659,9 @@ export function InlineMd({
       const code = (m[1] ?? m[2]).trim();
       const codeEl = (
         <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.86em] text-foreground break-words">
-          {highlightTokens(code, tokens, `hc-${idx}`)}
+          {tokens?.length
+            ? highlightTokens(code, tokens, `hc-${idx}`)
+            : renderHighlightedInlineCode(code, "adaptive")}
         </code>
       );
       const linkedVarId =
@@ -747,33 +765,78 @@ export function BlockMd({
 }) {
   const raw = String(text ?? "").trim();
   if (!raw) return null;
-  const blocks = raw
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
+
+  const segments: ({ kind: "text"; content: string } | { kind: "code"; lang: string; content: string })[] = [];
+  const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  let last = 0;
+  for (const m of raw.matchAll(fenceRe)) {
+    const idx = m.index ?? 0;
+    if (idx > last) {
+      const textSeg = raw.slice(last, idx).trim();
+      if (textSeg) segments.push({ kind: "text", content: textSeg });
+    }
+    segments.push({
+      kind: "code",
+      lang: m[1] || "text",
+      content: m[2].replace(/\n$/, ""),
+    });
+    last = idx + m[0].length;
+  }
+  if (last < raw.length) {
+    const tail = raw.slice(last).trim();
+    if (tail) segments.push({ kind: "text", content: tail });
+  }
 
   return (
     <div className="space-y-2">
-      {blocks.map((block, i) => {
-        const lines = block
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        if (lines.length > 0 && lines.every((l) => /^[-*]\s+/.test(l))) {
+      {segments.map((seg, sIdx) => {
+        if (seg.kind === "code") {
           return (
-            <ul key={i} className="list-disc space-y-1 pl-4">
-              {lines.map((line, j) => (
-                <li key={j}>
-                  <InlineMd db={db} text={line.replace(/^[-*]\s+/, "")} />
-                </li>
-              ))}
-            </ul>
+            <div
+              key={sIdx}
+              className="overflow-hidden rounded-lg border border-code-border bg-code-bg"
+            >
+              <div className="flex items-center justify-between border-b border-code-border bg-code-header px-3 py-1">
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400">
+                  {seg.lang}
+                </span>
+                <CopyButton text={seg.content} label="Copy" variant="code" />
+              </div>
+              <pre className="overflow-auto p-3 font-mono text-xs leading-relaxed text-code-fg whitespace-pre-wrap break-words">
+                {renderHighlightedCodeBlock(seg.content, seg.lang)}
+              </pre>
+            </div>
           );
         }
+        const blocks = seg.content
+          .split(/\n{2,}/)
+          .map((b) => b.trim())
+          .filter(Boolean);
         return (
-          <p key={i} className="leading-relaxed">
-            <InlineMd db={db} text={block.replace(/\n/g, " ")} />
-          </p>
+          <React.Fragment key={sIdx}>
+            {blocks.map((block, i) => {
+              const lines = block
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean);
+              if (lines.length > 0 && lines.every((l) => /^[-*]\s+/.test(l))) {
+                return (
+                  <ul key={i} className="list-disc space-y-1 pl-4">
+                    {lines.map((line, j) => (
+                      <li key={j}>
+                        <InlineMd db={db} text={line.replace(/^[-*]\s+/, "")} />
+                      </li>
+                    ))}
+                  </ul>
+                );
+              }
+              return (
+                <p key={i} className="leading-relaxed">
+                  <InlineMd db={db} text={block.replace(/\n/g, " ")} />
+                </p>
+              );
+            })}
+          </React.Fragment>
         );
       })}
     </div>
@@ -787,17 +850,26 @@ export function TemplateVars({
   db,
   text,
   onDark = false,
+  mode = "plain",
 }: {
   db: IndexedSpec;
   text: string;
   onDark?: boolean;
+  mode?: "plain" | "cookie" | "query" | "ua";
 }) {
+  const surface = onDark ? "dark" : "adaptive";
+  const renderChunk = (chunk: string) => {
+    if (mode === "cookie") return renderHighlightedCookie(chunk, surface);
+    if (mode === "query") return renderHighlightedQuery(chunk, surface, "tvq");
+    if (mode === "ua") return renderHighlightedUserAgent(chunk, surface);
+    return chunk;
+  };
   const parts = text.split(/(<[a-zA-Z0-9_]+>)/g);
   return (
     <>
       {parts.map((part, i) => {
         const m = /^<([a-zA-Z0-9_]+)>$/.exec(part);
-        if (!m) return <React.Fragment key={i}>{part}</React.Fragment>;
+        if (!m) return <React.Fragment key={i}>{renderChunk(part)}</React.Fragment>;
         const id = m[1];
         const tip = db.algoById.has(id)
           ? `algo:${id}`
