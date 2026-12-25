@@ -393,7 +393,7 @@
   color: var(--foreground);
 }
 
-.ssg-shell a {
+:where(.ssg-shell a) {
   color: inherit;
   text-decoration: none;
 }

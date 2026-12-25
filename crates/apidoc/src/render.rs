@@ -869,6 +869,14 @@ fn method_dot_class(method: &str) -> &'static str {
 }
 
 fn inline_md(idx: &StaticIndex<'_>, text: &str, base: &str) -> String {
+    inline_md_inner(Some((idx, base)), text)
+}
+
+fn inline_md_plain(text: &str) -> String {
+    inline_md_inner(None, text)
+}
+
+fn inline_md_inner(ctx: Option<(&StaticIndex<'_>, &str)>, text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {
@@ -880,7 +888,9 @@ fn inline_md(idx: &StaticIndex<'_>, text: &str, base: &str) -> String {
                 let after = &rest[ti + 1..];
                 if let Some(close) = after.find('`') {
                     let code = &after[..close];
-                    if let Some(href) = idx.resolve_ref_href(code, base) {
+                    if let Some((idx, base)) = ctx
+                        && let Some(href) = idx.resolve_ref_href(code, base)
+                    {
                         let _ = write!(
                             out,
                             "<a href=\"{}\" class=\"ssg-inline-code\">{}</a>",
@@ -1610,7 +1620,7 @@ fn render_overview_page(idx: &StaticIndex<'_>, base: &str) -> String {
                 "<a href=\"{base}/workflows/index.html#item-workflows-{}\" class=\"ssg-list-row\"><div style=\"min-width:0;flex:1\"><div class=\"ssg-h3\">{}</div><div class=\"ssg-text\">{}</div></div><span class=\"ssg-badge\">{} steps</span></a>",
                 w.id,
                 escape_html(&w.name),
-                inline_md(idx, &w.summary, base),
+                inline_md_plain(&w.summary),
                 w.steps.len()
             );
         }
@@ -1645,7 +1655,7 @@ fn render_overview_page(idx: &StaticIndex<'_>, base: &str) -> String {
             "<a href=\"{base}/category/{}/index.html\" class=\"ssg-card\"><div class=\"ssg-row-between\"><span class=\"ssg-h3\">{}</span><span class=\"ssg-badge\">{count_lbl}</span></div><p class=\"ssg-text\" style=\"font-size:0.78rem\">{}</p></a>",
             cat.slug,
             escape_html(&cat.short_label),
-            inline_md(idx, &cat.description, base)
+            inline_md_plain(&cat.description)
         );
     }
     out.push_str("</div></section>");
