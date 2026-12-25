@@ -1,0 +1,40 @@
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+apidoc = { path = "crates/apidoc" }
+bdnd-core = { path = "crates/bdnd-core" }
+
+aes = "0.8"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["block-padding"] }
+cfb-mode = "0.8"
+crc32fast = "1.4"
+ctr = "0.9"
+hex = "0.4"
+http = "1.2"
+md-5 = "0.10"
+percent-encoding = "2.3"
+proc-macro2 = "1.0"
+quote = "1.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "deflate", "json"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha1 = "0.10"
+sha2 = "0.10"
+syn = { version = "2.0", features = ["full", "extra-traits"] }
+thiserror = "2.0"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+url = "2.5"

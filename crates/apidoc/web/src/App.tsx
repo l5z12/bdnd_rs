@@ -1,0 +1,335 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Download, Menu, Moon, Search, Sun } from "lucide-react";
+import type { ProtocolSpec } from "@/types/spec";
+import { buildIndex, parseHashRoute } from "@/lib/spec";
+import { Button } from "@/components/ui/primitives";
+import { ScrollArea, Sheet } from "@/components/ui/radix";
+import { SidebarNav } from "@/components/SidebarNav";
+import { CommandPalette } from "@/components/CommandPalette";
+import { OverviewPage } from "@/pages/OverviewPage";
+import { EndpointsPage } from "@/pages/EndpointsPage";
+import { EndpointDetailPage } from "@/pages/EndpointDetailPage";
+import { VariablesPage } from "@/pages/VariablesPage";
+import {
+  AlgorithmsPage,
+  ConstantsPage,
+  EncodingsPage,
+  ProfilesPage,
+  SchemasPage,
+  TokensPage,
+  WorkflowsPage,
+} from "@/pages/ReferencePages";
+
+function isTypingTarget(el: Element | null): boolean {
+  if (!el) return false;
+  const tag = el.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    (el as HTMLElement).isContentEditable
+  );
+}
+
+export function App({ spec }: { spec: ProtocolSpec }) {
+  const db = useMemo(() => buildIndex(spec), [spec]);
+  const [hash, setHash] = useState(() => window.location.hash || "#overview");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [pendingProfile, setPendingProfile] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.classList.contains("dark") ? "dark" : "light"
+  );
+  const mainRef = useRef<HTMLDivElement>(null);
+
+  const route = useMemo(() => parseHashRoute(hash), [hash]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setHash(window.location.hash || "#overview");
+      setMobileNavOpen(false);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // Scroll to deep-linked item or top of main pane on route change
+  useEffect(() => {
+    const deepKinds = new Set([
+      "profiles",
+      "tokens",
+      "constants",
+      "encodings",
+      "schemas",
+      "algorithms",
+      "workflows",
+    ]);
+    if (route.arg && deepKinds.has(route.kind)) {
+      const id = `item-${route.kind}-${route.arg}`;
+      requestAnimationFrame(() => {
+        const target = document.getElementById(id);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("apidoc-flash");
+          window.setTimeout(() => target.classList.remove("apidoc-flash"), 1600);
+        }
+      });
+      return;
+    }
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [route.kind, route.arg]);
+
+  // Global keyboard shortcuts (Ctrl/Cmd+K and '/')
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      } else if (e.key === "/" && !isTypingTarget(document.activeElement)) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Sync system theme if user hasn't explicitly chosen
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = (e: MediaQueryListEvent) => {
+      if (!localStorage.getItem("apidoc_theme")) {
+        const next = e.matches ? "dark" : "light";
+        document.documentElement.classList.toggle("dark", next === "dark");
+        document.documentElement.setAttribute("data-theme", next);
+        setTheme(next);
+      }
+    };
+    mq.addEventListener("change", listener);
+    return () => mq.removeEventListener("change", listener);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("apidoc_theme", next);
+    setTheme(next);
+  };
+
+  const navigate = useCallback((nextHash: string) => {
+    setMobileNavOpen(false);
+    if (window.location.hash === nextHash) {
+      setHash(nextHash);
+    } else {
+      window.location.hash = nextHash;
+    }
+  }, []);
+
+  const browseProfile = useCallback(
+    (profileId: string) => {
+      setPendingProfile(profileId);
+      navigate("#endpoints");
+    },
+    [navigate]
+  );
+
+  const clearPendingProfile = useCallback(() => setPendingProfile(null), []);
+
+  const exportSpec = () => {
+    const blob = new Blob([JSON.stringify(spec, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(db.brand || "apidoc").replace(/[^a-z0-9_-]+/gi, "_")}-spec.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const isMac = /Mac|iPhone|iPad/i.test(
+    navigator.platform || navigator.userAgent || ""
+  );
+
+  let pageContent: React.ReactNode;
+  if (route.kind === "profiles") {
+    pageContent = <ProfilesPage db={db} onBrowseProfile={browseProfile} />;
+  } else if (route.kind === "tokens") {
+    pageContent = <TokensPage db={db} />;
+  } else if (route.kind === "variables") {
+    pageContent = <VariablesPage db={db} selectedVarId={route.arg} />;
+  } else if (route.kind === "constants") {
+    pageContent = <ConstantsPage db={db} />;
+  } else if (route.kind === "encodings") {
+    pageContent = <EncodingsPage db={db} />;
+  } else if (route.kind === "schemas") {
+    pageContent = <SchemasPage db={db} />;
+  } else if (route.kind === "algorithms") {
+    pageContent = <AlgorithmsPage db={db} />;
+  } else if (route.kind === "workflows") {
+    pageContent = <WorkflowsPage db={db} />;
+  } else if (route.kind === "endpoints") {
+    pageContent = (
+      <EndpointsPage
+        db={db}
+        title="All Endpoints"
+        sourceList={db.spec.endpoints}
+        scopeKey="all"
+        showCategoryCol
+        initialProfile={pendingProfile}
+        onClearInitialProfile={clearPendingProfile}
+      />
+    );
+  } else if (route.kind === "typed") {
+    pageContent = (
+      <EndpointsPage
+        db={db}
+        title={`Typed in Rust (${db.crateLabel})`}
+        sourceList={db.spec.endpoints.filter((e) => e.status === "typed")}
+        scopeKey="typed"
+        showCategoryCol
+        initialProfile={pendingProfile}
+        onClearInitialProfile={clearPendingProfile}
+      />
+    );
+  } else if (route.kind === "category") {
+    const cat = db.catBySlug.get(route.arg);
+    pageContent = cat ? (
+      <EndpointsPage
+        db={db}
+        title={cat.fullLabel}
+        sourceList={cat.endpoints}
+        scopeKey={`cat:${cat.slug}`}
+        showCategoryCol={false}
+        initialProfile={pendingProfile}
+        onClearInitialProfile={clearPendingProfile}
+      />
+    ) : (
+      <OverviewPage db={db} onOpenSearch={() => setSearchOpen(true)} />
+    );
+  } else if (route.kind === "endpoint") {
+    pageContent = <EndpointDetailPage db={db} endpointId={route.arg} />;
+  } else {
+    pageContent = (
+      <OverviewPage db={db} onOpenSearch={() => setSearchOpen(true)} />
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col bg-background text-foreground">
+      {/* Header */}
+      <header className="sticky top-0 z-30 flex h-13 shrink-0 items-center justify-between gap-4 border-b border-border bg-background/90 px-4 backdrop-blur-md">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation"
+          >
+            <Menu className="size-4" />
+          </Button>
+          <a
+            href="#overview"
+            className="flex items-center gap-2 font-mono text-sm font-semibold tracking-tight text-foreground"
+          >
+            <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground">
+              {db.brand.slice(0, 2)}
+            </span>
+            <span className="truncate">{db.brand}</span>
+          </a>
+          {spec.client_version ? (
+            <span className="hidden rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-block">
+              v{spec.client_version}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Search Trigger */}
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="flex h-8 w-full max-w-[380px] min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Search className="size-3.5 shrink-0" />
+            <span className="truncate">Search documentation...</span>
+          </span>
+          <kbd className="hidden shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block">
+            {isMac ? "⌘K" : "Ctrl K"}
+          </kbd>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={exportSpec}
+            title="Download embedded spec.json"
+            className="hidden sm:inline-flex"
+          >
+            <Download className="size-3.5" />
+            <span>spec.json</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            aria-label={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+            title={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+          >
+            {theme === "dark" ? (
+              <Sun className="size-4" />
+            ) : (
+              <Moon className="size-4" />
+            )}
+          </Button>
+        </div>
+      </header>
+
+      {/* Main Shell */}
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-[272px] shrink-0 border-r border-border bg-sidebar md:flex md:flex-col">
+          <ScrollArea className="min-h-0 flex-1">
+            <SidebarNav db={db} route={route} onNavigate={() => {}} />
+          </ScrollArea>
+        </aside>
+
+        <main
+          ref={mainRef}
+          className="min-w-0 flex-1 overflow-y-auto px-5 py-7 sm:px-8 lg:px-10"
+        >
+          {pageContent}
+        </main>
+      </div>
+
+      {/* Mobile Drawer */}
+      <Sheet
+        open={mobileNavOpen}
+        onOpenChange={setMobileNavOpen}
+        title={db.brand}
+      >
+        <SidebarNav
+          db={db}
+          route={route}
+          onNavigate={() => setMobileNavOpen(false)}
+        />
+      </Sheet>
+
+      {/* Command Palette */}
+      <CommandPalette
+        db={db}
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        onNavigate={navigate}
+      />
+    </div>
+  );
+}

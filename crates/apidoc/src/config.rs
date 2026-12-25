@@ -1,0 +1,394 @@
+//! Zero-dependency loader for optional `apidoc.toml` site configuration and `Cargo.toml` metadata.
+
+use crate::spec::{ArtifactHash, CategoryMeta};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Optional declarative site configuration (`apidoc.toml`).
+///
+/// Everything about endpoints, enums, schemas, profiles, tokens, constants, algorithms, and
+/// workflows is auto-discovered from the target Rust crate's source code; `apidoc.toml` only holds
+/// optional site-level presentation metadata and external inputs (like a Markdown endpoint catalog
+/// or interactive calculator script).
+#[derive(Debug, Clone, Default)]
+pub struct ApidocConfig {
+    /// Path to the target Rust crate directory (containing `Cargo.toml` and `src/`).
+    pub crate_path: PathBuf,
+    /// Portal HTML `<title>` and top-level spec title.
+    pub title: Option<String>,
+    /// Short brand identifier shown in the sidebar header.
+    pub brand: Option<String>,
+    /// Output directory for generated `index.html`, `spec.json`, and `openapi.json`.
+    pub out_dir: Option<PathBuf>,
+    /// Optional path to a Markdown endpoint catalog table to merge alongside typed Rust endpoints.
+    pub catalog: Option<PathBuf>,
+    /// Optional path to a standalone JavaScript plugin appended to `index.html`.
+    pub extra_script: Option<PathBuf>,
+    /// Optional reference binary/package SHA-256 artifact hashes.
+    pub artifacts: Vec<ArtifactHash>,
+    /// Optional sidebar category display labels and ordering (`core` vs `extra`).
+    pub category_meta: Vec<CategoryMeta>,
+    /// Optional mapping from module short name (e.g. `"auth"`, `"fs"`) to full category label
+    /// (e.g. `"1. Authentication, Session & Anti-Abuse"`). When omitted, category labels are
+    /// automatically derived from module `//!` doc comments and module names.
+    pub module_categories: BTreeMap<String, String>,
+    /// Optional cross-reference doc-link aliases (e.g. `"DevUid" -> "algo:devuid"`).
+    pub ref_aliases: BTreeMap<String, String>,
+    /// Optional shared variable canonicalization aliases (e.g. `"fs_id" -> "fsid"`).
+    pub var_aliases: BTreeMap<String, String>,
+    /// Optional fallback descriptions for fixed or protocol-specific parameters (`"name=value"` or `"name"`).
+    pub param_docs: BTreeMap<String, String>,
+}
+
+impl ApidocConfig {
+    /// Load `apidoc.toml`, resolving relative paths against the config file's parent directory.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
+        let path = path.as_ref();
+        let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+        let content = fs::read_to_string(path)
+            .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
+        Self::parse(&content, base_dir)
+    }
+
+    /// Parse TOML text into an [`ApidocConfig`].
+    pub fn parse(content: &str, base_dir: &Path) -> Result<Self, String> {
+        let mut cfg = Self::default();
+        #[derive(PartialEq, Eq)]
+        enum Section {
+            Root,
+            ModuleCategories,
+            RefAliases,
+            VarAliases,
+            ParamDocs,
+            Artifact,
+            CategoryMeta,
+        }
+        let mut section = Section::Root;
+        let mut cur_artifact: Option<(String, String)> = None;
+        let mut cur_cat_meta: Option<(String, String, String)> = None;
+
+        let flush_artifact = |slot: &mut Option<(String, String)>, out: &mut Vec<ArtifactHash>| {
+            if let Some((name, sha256)) = slot.take()
+                && !name.is_empty()
+            {
+                out.push(ArtifactHash::new(name, sha256));
+            }
+        };
+        let flush_cat_meta = |slot: &mut Option<(String, String, String)>,
+                              out: &mut Vec<CategoryMeta>| {
+            if let Some((match_key, short_label, group)) = slot.take()
+                && !match_key.is_empty()
+            {
+                out.push(CategoryMeta {
+                    match_key,
+                    short_label,
+                    group: if group.is_empty() {
+                        "core".to_owned()
+                    } else {
+                        group
+                    },
+                });
+            }
+        };
+
+        for (line_no, raw_line) in content.lines().enumerate() {
+            let line = strip_toml_comment(raw_line).trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line.starts_with("[[") && line.ends_with("]]") {
+                flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
+                flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+                let name = line[2..line.len() - 2].trim();
+                section = match name {
+                    "artifacts" => {
+                        cur_artifact = Some((String::new(), String::new()));
+                        Section::Artifact
+                    }
+                    "category_meta" | "categories" => {
+                        cur_cat_meta = Some((String::new(), String::new(), "core".to_owned()));
+                        Section::CategoryMeta
+                    }
+                    other => {
+                        return Err(format!(
+                            "line {}: unsupported array table `[[{other}]]`",
+                            line_no + 1
+                        ));
+                    }
+                };
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
+                flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+                let name = line[1..line.len() - 1].trim();
+                section = match name {
+                    "module_categories" => Section::ModuleCategories,
+                    "ref_aliases" => Section::RefAliases,
+                    "var_aliases" => Section::VarAliases,
+                    "param_docs" => Section::ParamDocs,
+                    other => {
+                        return Err(format!(
+                            "line {}: unsupported table `[{other}]`",
+                            line_no + 1
+                        ));
+                    }
+                };
+                continue;
+            }
+
+            let Some((raw_key, raw_val)) = split_toml_kv(line) else {
+                return Err(format!(
+                    "line {}: expected `key = value`, got `{line}`",
+                    line_no + 1
+                ));
+            };
+            let key = unquote_toml_key(raw_key.trim());
+            let val = parse_toml_string(raw_val.trim())
+                .map_err(|msg| format!("line {}: {msg}", line_no + 1))?;
+
+            match section {
+                Section::Root => match key.as_str() {
+                    "crate_path" | "crate" => cfg.crate_path = resolve_rel(base_dir, &val),
+                    "title" => cfg.title = Some(val),
+                    "brand" => cfg.brand = Some(val),
+                    "out_dir" | "out" => cfg.out_dir = Some(resolve_rel(base_dir, &val)),
+                    "catalog" => cfg.catalog = Some(resolve_rel(base_dir, &val)),
+                    "extra_script" => cfg.extra_script = Some(resolve_rel(base_dir, &val)),
+                    _ => {}
+                },
+                Section::ModuleCategories => {
+                    cfg.module_categories.insert(key, val);
+                }
+                Section::RefAliases => {
+                    cfg.ref_aliases.insert(key, val);
+                }
+                Section::VarAliases => {
+                    cfg.var_aliases.insert(key, val);
+                }
+                Section::ParamDocs => {
+                    cfg.param_docs.insert(key, val);
+                }
+                Section::Artifact => {
+                    if let Some((ref mut name, ref mut sha256)) = cur_artifact {
+                        match key.as_str() {
+                            "name" => *name = val,
+                            "sha256" => *sha256 = val,
+                            _ => {}
+                        }
+                    }
+                }
+                Section::CategoryMeta => {
+                    if let Some((ref mut match_key, ref mut short_label, ref mut group)) =
+                        cur_cat_meta
+                    {
+                        match key.as_str() {
+                            "match_key" | "key" => *match_key = val,
+                            "short_label" | "label" => *short_label = val,
+                            "group" => *group = val,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+
+        flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
+        flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+
+        if cfg.crate_path.as_os_str().is_empty() {
+            cfg.crate_path = base_dir.to_path_buf();
+        }
+        Ok(cfg)
+    }
+}
+
+/// Basic `[package]` metadata parsed from a crate's `Cargo.toml`.
+#[derive(Debug, Clone, Default)]
+pub struct CratePackageMeta {
+    pub name: String,
+    pub version: String,
+    pub description: String,
+}
+
+/// Read `[package]` `name`, `version`, and `description` from `<crate_dir>/Cargo.toml`.
+pub fn read_cargo_package_meta(crate_dir: &Path) -> CratePackageMeta {
+    let manifest_path = crate_dir.join("Cargo.toml");
+    let Ok(content) = fs::read_to_string(&manifest_path) else {
+        return CratePackageMeta::default();
+    };
+    let mut meta = CratePackageMeta::default();
+    let mut in_package = false;
+    for raw_line in content.lines() {
+        let line = strip_toml_comment(raw_line).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_package = line == "[package]";
+            continue;
+        }
+        if !in_package {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = k.trim();
+            if let Ok(val) = parse_toml_string(v.trim()) {
+                match key {
+                    "name" => meta.name = val,
+                    "version" => meta.version = val,
+                    "description" => meta.description = val,
+                    _ => {}
+                }
+            }
+        }
+    }
+    meta
+}
+
+fn resolve_rel(base: &Path, raw: &str) -> PathBuf {
+    let p = PathBuf::from(raw);
+    if p.is_absolute() { p } else { base.join(p) }
+}
+
+fn split_toml_kv(line: &str) -> Option<(&str, &str)> {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_double {
+            if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else if ch == '"' {
+            in_double = true;
+        } else if ch == '\'' {
+            in_single = true;
+        } else if ch == '=' {
+            return Some((&line[..idx], &line[idx + 1..]));
+        }
+    }
+    None
+}
+
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_double {
+            if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else if ch == '"' {
+            in_double = true;
+        } else if ch == '\'' {
+            in_single = true;
+        } else if ch == '#' {
+            return &line[..idx];
+        }
+    }
+    line
+}
+
+fn unquote_toml_key(raw: &str) -> String {
+    if raw.len() >= 2
+        && ((raw.starts_with('"') && raw.ends_with('"'))
+            || (raw.starts_with('\'') && raw.ends_with('\'')))
+    {
+        raw[1..raw.len() - 1].to_owned()
+    } else {
+        raw.to_owned()
+    }
+}
+
+fn parse_toml_string(raw: &str) -> Result<String, String> {
+    if raw.starts_with('\'') && raw.ends_with('\'') && raw.len() >= 2 {
+        return Ok(raw[1..raw.len() - 1].to_owned());
+    }
+    if raw.starts_with('"') && raw.ends_with('"') && raw.len() >= 2 {
+        let inner = &raw[1..raw.len() - 1];
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\\' {
+                match chars.next() {
+                    Some('n') => out.push('\n'),
+                    Some('r') => out.push('\r'),
+                    Some('t') => out.push('\t'),
+                    Some('"') => out.push('"'),
+                    Some('\\') => out.push('\\'),
+                    Some(other) => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                    None => out.push('\\'),
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        return Ok(out);
+    }
+    Err(format!("expected quoted string value, got `{raw}`"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_apidoc_toml() {
+        let sample = r#"
+# Site configuration
+crate_path = "crates/bdnd-core"
+title = "bdnd_rs — Protocol Reference"
+brand = "bdnd_rs"
+catalog = "docs/ENDPOINTS_CATALOG.md"
+
+[[artifacts]]
+name = "app.exe"
+sha256 = "deadbeef"
+
+[[category_meta]]
+match_key = "1"
+short_label = "Auth & Session"
+group = "core"
+
+[var_aliases]
+fs_id = "fsid"
+"content-md5" = "md5"
+"#;
+        let cfg = ApidocConfig::parse(sample, Path::new(".")).expect("parse config");
+        assert_eq!(cfg.crate_path, PathBuf::from("./crates/bdnd-core"));
+        assert_eq!(cfg.title.as_deref(), Some("bdnd_rs — Protocol Reference"));
+        assert_eq!(cfg.artifacts.len(), 1);
+        assert_eq!(cfg.artifacts[0].sha256, "deadbeef");
+        assert_eq!(cfg.category_meta.len(), 1);
+        assert_eq!(
+            cfg.var_aliases.get("content-md5").map(String::as_str),
+            Some("md5")
+        );
+    }
+}
