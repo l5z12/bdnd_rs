@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Command } from "cmdk";
 import { Search, X } from "lucide-react";
 import {
+  getDisplayPath,
   matchesAllTokens,
   normalizeSearchText,
   tokenizeQuery,
@@ -73,6 +74,18 @@ export function CommandPalette({
     const toks = tokenizeQuery(query);
     const allHits: Hit[] = [];
 
+    if (matchesAllTokens("quickstart getting started bootstrap auth setup", toks)) {
+      allHits.push({
+        id: "page:quickstart",
+        scope: "workflow",
+        score: toks.length ? 120 : 14,
+        hash: "#quickstart",
+        badge: "GUIDE",
+        title: "Quickstart Guide",
+        sub: "Auth profiles, session bootstrap, first request & workflows",
+      });
+    }
+
     for (const c of db.categories) {
       const hay = normalizeSearchText(
         `${c.num} ${c.fullLabel} ${c.shortLabel} ${c.slug} category`
@@ -102,7 +115,9 @@ export function CommandPalette({
           hash: `#category/${c.slug}`,
           badge: "CATEGORY",
           title: c.fullLabel,
-          sub: `${c.endpoints.length} endpoints · ${c.typedCount} typed`,
+          sub: db.showTypedStatus
+            ? `${c.endpoints.length} endpoints · ${c.typedCount} typed`
+            : `${c.endpoints.length} endpoints`,
         });
       }
     }
@@ -309,6 +324,7 @@ export function CommandPalette({
           (ep.name.toLowerCase().includes(normQuery) ||
             ep.id.toLowerCase().includes(normQuery));
         const pathHit = normQuery && ep.path.toLowerCase().includes(normQuery);
+        const displayPath = getDisplayPath(ep);
         const cat = db.catByRaw.get(ep.category);
         allHits.push({
           id: `ep:${ep.id}`,
@@ -322,8 +338,8 @@ export function CommandPalette({
           method: ep.method,
           title:
             ep.status === "typed" && ep.name !== ep.path
-              ? `${ep.name} — ${ep.path}`
-              : ep.path,
+              ? `${ep.name} — ${displayPath}`
+              : displayPath,
           sub:
             ep.status === "typed"
               ? `${cat ? cat.shortLabel : ep.id} · ${cleanEndpointSummary(ep.summary, ep.path).replace(/`/g, "")}`

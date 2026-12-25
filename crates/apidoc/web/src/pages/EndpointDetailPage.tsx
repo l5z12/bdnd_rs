@@ -8,7 +8,13 @@ import {
   WrapText,
 } from "lucide-react";
 import type { ParamLocation, ParamSpec, ValueSource } from "@/types/spec";
-import { resolveVarId, unwrapInnerType, type IndexedSpec } from "@/lib/spec";
+import {
+  getDisplayPath,
+  getEffectiveHost,
+  resolveVarId,
+  unwrapInnerType,
+  type IndexedSpec,
+} from "@/lib/spec";
 import { cleanEndpointSummary, cleanParamDesc } from "@/lib/cleanText";
 import {
   buildCurlCommand,
@@ -46,6 +52,7 @@ import { SchemaTree } from "@/components/SchemaTree";
 import { cn } from "@/lib/utils";
 
 const DYNAMIC_LOCATION_GROUPS: { id: ParamLocation; label: string }[] = [
+  { id: "header", label: "HTTP Headers" },
   { id: "query", label: "Query Parameters" },
   { id: "form", label: "Form Body" },
   { id: "json_body", label: "JSON Body" },
@@ -399,7 +406,13 @@ export function EndpointDetailPage({
 }) {
   const ep = db.epById.get(endpointId);
   const [codeTab, setCodeTab] = useState<"http" | "curl" | "rust">("http");
-  const [httpVariant, setHttpVariant] = useState<"full" | "logical">("full");
+  const defaultHttpVariant =
+    ep?.wire_example && ep.wire_example.full_url !== ep.wire_example.logical_url
+      ? "logical"
+      : "full";
+  const [httpVariant, setHttpVariant] = useState<"full" | "logical">(
+    defaultHttpVariant
+  );
   const [wrap, setWrap] = useState(true);
   const [schemaView, setSchemaView] = useState<"tree" | "json">("tree");
 
@@ -420,13 +433,29 @@ export function EndpointDetailPage({
   const cat = db.catByRaw.get(ep.category);
   const isCatalog = ep.status !== "typed";
   const showLead = !isCatalog || !ep.response_fields.length;
+  const effectiveHost = getEffectiveHost(db, ep);
+  const displayPath = getDisplayPath(ep);
 
-  // Group dynamic parameters first, and show Fixed Query in a compact collapsible section below
+  // Group dynamic parameters and Fixed Query parameters
   const dynamicGroups = DYNAMIC_LOCATION_GROUPS.map((g) => ({
     ...g,
     items: ep.params.filter((p) => p.location === g.id),
   })).filter((g) => g.items.length > 0);
   const fixedQueryParams = ep.params.filter((p) => p.location === "fixed_query");
+  const fixedHasDiscriminator = fixedQueryParams.some((p) =>
+    ["method", "a", "opera", "do", "type"].includes(p.name)
+  );
+  const defaultFixedOpen =
+    dynamicGroups.length === 0 ||
+    fixedQueryParams.length <= 4 ||
+    fixedHasDiscriminator;
+
+  const isBinaryResponse =
+    ep.response_schema?.title === "BinaryStreamResponse";
+  const responseExampleJson =
+    !isBinaryResponse && ep.response_example
+      ? JSON.stringify(ep.response_example, null, 2)
+      : "";
 
   // Unified code tabs availability
   const hasWire = Boolean(ep.wire_example);
@@ -504,7 +533,7 @@ export function EndpointDetailPage({
             <span>/</span>
           </>
         ) : null}
-        <span className="font-mono text-foreground break-all">{ep.path}</span>
+        <span className="font-mono text-foreground break-all">{displayPath}</span>
       </div>
 
       {/* Main 2-column docs layout */}
@@ -513,24 +542,29 @@ export function EndpointDetailPage({
         <div className="min-w-0 space-y-8">
           {/* Header */}
           <header className="space-y-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={isCatalog ? "neutral" : "get"}>
-                {isCatalog ? "Cataloged" : "Typed in Rust"}
-              </Badge>
-              <RefBadge
-                db={db}
-                tip={`profile:${ep.profile}`}
-                label={ep.profile}
-              />
-              {ep.ref_addr ? (
-                <span className="font-mono text-[11.5px] text-muted-foreground">
-                  {ep.ref_addr}
-                </span>
-              ) : null}
-            </div>
+            {db.showTypedStatus ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={isCatalog ? "neutral" : "get"}>
+                  {isCatalog ? "Cataloged" : "Typed in Rust"}
+                </Badge>
+                <RefBadge
+                  db={db}
+                  tip={`profile:${ep.profile}`}
+                  label={ep.profile}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <RefBadge
+                  db={db}
+                  tip={`profile:${ep.profile}`}
+                  label={ep.profile}
+                />
+              </div>
+            )}
 
             <h1 className="text-2xl font-bold tracking-tight text-foreground break-words">
-              {ep.name && ep.name !== ep.path ? ep.name : ep.path}
+              {ep.name && ep.name !== ep.path ? ep.name : displayPath}
             </h1>
 
             {showLead && ep.summary ? (
@@ -547,16 +581,16 @@ export function EndpointDetailPage({
               <div className="flex min-w-0 items-center gap-2.5">
                 <MethodBadge method={ep.method} className="shrink-0" />
                 <code className="min-w-0 font-mono text-[13px] break-all">
-                  {prof && !ep.path.startsWith("http") ? (
-                    <span className="text-muted-foreground">{prof.host}</span>
+                  {effectiveHost && !ep.path.startsWith("http") ? (
+                    <span className="text-muted-foreground">{effectiveHost}</span>
                   ) : null}
                   <span className="font-semibold text-foreground">
-                    {ep.path}
+                    {displayPath}
                   </span>
                 </code>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <CopyButton text={ep.path} label="Copy" variant="ghost" />
+                <CopyButton text={displayPath} label="Copy" variant="ghost" />
                 <CopyButton
                   text={window.location.href}
                   label="Link"
@@ -567,17 +601,32 @@ export function EndpointDetailPage({
               </div>
             </div>
 
-            {ep.required_tokens.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-                <KeyRound className="size-3.5 shrink-0" />
-                <span className="mr-1 font-medium text-foreground">
-                  Requires:
+            {/* Auth & Signing summary block */}
+            <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <KeyRound className="size-3.5 text-muted-foreground" />
+                  Auth &amp; Signing
                 </span>
-                {ep.required_tokens.map((tok) => (
-                  <RefBadge key={tok} db={db} tip={`token:${tok}`} label={tok} />
-                ))}
+                {prof ? (
+                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground break-words">
+                    {prof.signing_scheme}
+                  </code>
+                ) : null}
               </div>
-            ) : null}
+              {ep.required_tokens.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-muted-foreground">
+                  <span>Tokens:</span>
+                  {ep.required_tokens.map((tok) => (
+                    <RefBadge key={tok} db={db} tip={`token:${tok}`} label={tok} />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-muted-foreground">
+                  No session token required for this endpoint.
+                </div>
+              )}
+            </div>
           </header>
 
           {isCatalog ? (
@@ -628,6 +677,15 @@ export function EndpointDetailPage({
               </p>
             ) : (
               <div className="space-y-6">
+                {fixedQueryParams.length > 0 && fixedHasDiscriminator ? (
+                  <FixedQuerySection
+                    key={`fq-sec:${ep.id}`}
+                    db={db}
+                    params={fixedQueryParams}
+                    defaultOpen={defaultFixedOpen}
+                  />
+                ) : null}
+
                 {dynamicGroups.map((group) => (
                   <div key={group.id}>
                     <div className="mb-1 flex items-center justify-between text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -648,12 +706,12 @@ export function EndpointDetailPage({
                   </div>
                 ))}
 
-                {fixedQueryParams.length > 0 ? (
+                {fixedQueryParams.length > 0 && !fixedHasDiscriminator ? (
                   <FixedQuerySection
                     key={`fq-sec:${ep.id}`}
                     db={db}
                     params={fixedQueryParams}
-                    defaultOpen={dynamicGroups.length === 0}
+                    defaultOpen={defaultFixedOpen}
                   />
                 ) : null}
               </div>
@@ -891,6 +949,51 @@ export function EndpointDetailPage({
             </div>
           ) : null}
 
+          {isBinaryResponse ? (
+            <div className="overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-sm">
+              <div className="flex items-center justify-between border-b border-code-border bg-code-header px-3.5 py-2">
+                <span className="font-mono text-[11.5px] font-medium text-zinc-200">
+                  Response Example
+                </span>
+                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                  200 OK
+                </span>
+              </div>
+              <div className="p-4 font-mono text-[12px] text-zinc-300 space-y-1">
+                <div>Content-Type: application/octet-stream</div>
+                <div className="text-zinc-400">
+                  &lt;raw binary stream — use client.execute_bytes(...)&gt;
+                </div>
+              </div>
+            </div>
+          ) : responseExampleJson ? (
+            <div className="overflow-hidden rounded-xl border border-code-border bg-code-bg shadow-sm">
+              <div className="flex items-center justify-between border-b border-code-border bg-code-header px-3.5 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11.5px] font-medium text-zinc-200">
+                    Response Example
+                  </span>
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                    200 OK
+                  </span>
+                </div>
+                <CopyButton
+                  text={responseExampleJson}
+                  label="Copy"
+                  variant="code"
+                />
+              </div>
+              <pre
+                className={cn(
+                  "max-h-[40vh] overflow-auto p-4 font-mono text-[12px] leading-relaxed text-code-fg",
+                  wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+                )}
+              >
+                {renderHighlightedJson(responseExampleJson)}
+              </pre>
+            </div>
+          ) : null}
+
           {prof ? (
             <div className="rounded-xl border border-border bg-card p-4 text-xs">
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -911,7 +1014,7 @@ export function EndpointDetailPage({
                 <div className="flex gap-2">
                   <dt className="w-14 shrink-0">Host</dt>
                   <dd className="min-w-0 font-mono text-foreground break-all">
-                    {prof.host}
+                    {effectiveHost || prof.host}
                   </dd>
                 </div>
                 <div className="flex gap-2">

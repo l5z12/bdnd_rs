@@ -112,6 +112,7 @@ pub fn merge_catalog_markdown(spec: &mut ProtocolSpec, path: &Path) {
             params,
             response_fields,
             response_schema: None,
+            response_example: None,
             wire_example: None,
             rust_snippet: None,
         });

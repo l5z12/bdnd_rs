@@ -97,6 +97,7 @@ export interface WorkflowSpec {
 export type ParamLocation =
   | "fixed_query"
   | "query"
+  | "header"
   | "form"
   | "json_body"
   | "raw_bytes";
@@ -169,6 +170,7 @@ export interface EndpointSpec {
   params: ParamSpec[];
   response_fields: string[];
   response_schema?: JsonSchemaNode | null;
+  response_example?: unknown | null;
   wire_example?: WireExample | null;
   rust_snippet?: string | null;
 }
@@ -184,6 +186,8 @@ export interface ProtocolSpec {
   category_meta?: CategoryMeta[];
   ref_aliases?: Record<string, string>;
   var_aliases?: Record<string, string>;
+  show_typed_status?: boolean;
+  ignored_vars?: string[];
   profiles: ProfileSpec[];
   tokens: TokenSpec[];
   constants: ConstSpec[];
@@ -236,6 +240,7 @@ export interface SharedVar {
 export interface ParsedRoute {
   kind:
     | "overview"
+    | "quickstart"
     | "profiles"
     | "tokens"
     | "variables"

@@ -1,5 +1,6 @@
 //! Standalone CLI for generating interactive API documentation portals directly from Rust ASTs.
 
+use apidoc::config::parse_typed_status_mode;
 use apidoc::{ApidocConfig, generate_from_config, write_site_with_script};
 use std::fs;
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ fn run() -> Result<(), String> {
     let mut out_override: Option<PathBuf> = None;
     let mut catalog_override: Option<PathBuf> = None;
     let mut extra_script_override: Option<PathBuf> = None;
+    let mut show_typed_override: Option<String> = None;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -28,12 +30,13 @@ fn run() -> Result<(), String> {
                     "Usage: apidoc [OPTIONS]\n\
                      \n\
                      Options:\n\
-                       --config <path>        Path to apidoc.toml (auto-loads ./apidoc.toml if present)\n\
-                       --crate <dir>          Override target Rust crate directory\n\
-                       --out <dir>            Override output directory (default: site)\n\
-                       --catalog <path>       Override Markdown endpoint catalog path\n\
-                       --extra-script <path>  Override extra JavaScript plugin path\n\
-                       -h, --help             Print this help message"
+                       --config <path>                Path to apidoc.toml (auto-loads ./apidoc.toml if present)\n\
+                       --crate <dir>                  Override target Rust crate directory\n\
+                       --out <dir>                    Override output directory (default: site)\n\
+                       --catalog <path>               Override Markdown endpoint catalog path\n\
+                       --extra-script <path>          Override extra JavaScript plugin path\n\
+                       --show-typed <auto|always|never>  Control typed-vs-cataloged UI visibility (default: auto)\n\
+                       -h, --help                     Print this help message"
                 );
                 return Ok(());
             }
@@ -55,6 +58,10 @@ fn run() -> Result<(), String> {
             }
             "--extra-script" if i + 1 < args.len() => {
                 extra_script_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--show-typed" if i + 1 < args.len() => {
+                show_typed_override = Some(args[i + 1].clone());
                 i += 2;
             }
             other => {
@@ -90,6 +97,9 @@ fn run() -> Result<(), String> {
     }
     if let Some(p) = extra_script_override {
         cfg.extra_script = Some(p);
+    }
+    if let Some(mode) = show_typed_override {
+        cfg.show_typed_status = parse_typed_status_mode(&mode)?;
     }
 
     let out_dir = cfg.out_dir.clone().unwrap_or_else(|| PathBuf::from("site"));

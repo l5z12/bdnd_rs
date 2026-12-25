@@ -70,6 +70,8 @@ pub fn to_openapi(spec: &ProtocolSpec) -> Value {
         paths_obj.insert(k, Value::Object(v));
     }
 
+    let security_schemes = extract_security_schemes(spec);
+
     json!({
         "openapi": "3.1.0",
         "info": {
@@ -87,23 +89,52 @@ pub fn to_openapi(spec: &ProtocolSpec) -> Value {
         "tags": tags,
         "paths": Value::Object(paths_obj),
         "components": {
-            "securitySchemes": {
-                "bdussCookie": {
-                    "type": "apiKey",
-                    "in": "cookie",
-                    "name": "BDUSS",
-                    "description": "Baidu Passport session cookie attached by Netdisk and PCS profiles."
-                },
-                "stokenCookie": {
-                    "type": "apiKey",
-                    "in": "cookie",
-                    "name": "STOKEN",
-                    "description": "Product-scoped Netdisk session cookie attached on pan.baidu.com requests."
-                }
-            },
+            "securitySchemes": security_schemes,
             "schemas": Value::Object(components_schemas),
         },
     })
+}
+
+fn extract_security_schemes(spec: &ProtocolSpec) -> Value {
+    let mut cookies = BTreeMap::<String, BTreeSet<String>>::new();
+    for profile in &spec.profiles {
+        let raw = profile.cookies.trim();
+        if raw.is_empty() || raw.eq_ignore_ascii_case("none") {
+            continue;
+        }
+        let body = raw.strip_prefix("Cookie:").unwrap_or(raw);
+        for part in body.split(';') {
+            let Some((name, _)) = part.split_once('=') else {
+                continue;
+            };
+            let cookie_name = name.trim();
+            if cookie_name.is_empty() {
+                continue;
+            }
+            cookies
+                .entry(cookie_name.to_owned())
+                .or_default()
+                .insert(profile.id.clone());
+        }
+    }
+    let mut schemes = Map::new();
+    for (cookie_name, prof_ids) in cookies {
+        let key = format!(
+            "{}Cookie",
+            cookie_name.to_ascii_lowercase().replace('-', "_")
+        );
+        let prof_list = prof_ids.into_iter().collect::<Vec<_>>().join(", ");
+        schemes.insert(
+            key,
+            json!({
+                "type": "apiKey",
+                "in": "cookie",
+                "name": cookie_name,
+                "description": format!("Session cookie attached by transport profile(s): {prof_list}."),
+            }),
+        );
+    }
+    Value::Object(schemes)
 }
 
 fn build_operation(
@@ -283,18 +314,22 @@ fn build_operation(
         .and_then(|s| s.get("title"))
         .and_then(Value::as_str)
         == Some("BinaryStreamResponse");
+    let mut json_media = json!({ "schema": response_schema });
+    if let Some(example) = &ep.response_example
+        && let Some(obj) = json_media.as_object_mut()
+    {
+        obj.insert("example".into(), example.clone());
+    }
     let response_content = if is_binary_response {
         json!({
             "application/octet-stream": {
                 "schema": { "type": "string", "format": "binary" }
             },
-            "application/json": {
-                "schema": response_schema
-            }
+            "application/json": json_media
         })
     } else {
         json!({
-            "application/json": { "schema": response_schema }
+            "application/json": json_media
         })
     };
 

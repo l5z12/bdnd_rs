@@ -12,7 +12,7 @@ pub mod schema;
 pub mod tokens;
 pub mod workflows;
 
-use crate::config::ApidocConfig;
+use crate::config::{ApidocConfig, TypedStatusMode};
 use crate::spec::{
     AlgorithmSpec, ConstSpec, EncodingSpec, EndpointSpec, ParamLocation, ProfileSpec, ProtocolSpec,
     TokenSpec, ValueSource, WorkflowSpec,
@@ -110,6 +110,8 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
         category_meta: cfg.category_meta.clone(),
         ref_aliases: cfg.ref_aliases.clone(),
         var_aliases: cfg.var_aliases.clone(),
+        show_typed_status: false,
+        ignored_vars: cfg.ignored_vars.clone(),
         profiles,
         tokens,
         constants,
@@ -125,6 +127,18 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
     {
         crate::catalog::merge_catalog_markdown(&mut spec, catalog_path);
     }
+
+    let typed_count = spec
+        .endpoints
+        .iter()
+        .filter(|e| e.status == "typed")
+        .count();
+    let cataloged_count = spec.endpoints.len().saturating_sub(typed_count);
+    spec.show_typed_status = match cfg.show_typed_status {
+        TypedStatusMode::Auto => typed_count > 0 && cataloged_count > 0,
+        TypedStatusMode::Always => true,
+        TypedStatusMode::Never => false,
+    };
 
     Ok(spec)
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import type { EndpointSpec } from "@/types/spec";
 import {
+  getDisplayPath,
   matchesAllTokens,
   tokenizeQuery,
   type IndexedSpec,
@@ -108,7 +109,9 @@ export function EndpointsPage({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            {typedInScope} typed · {sourceList.length - typedInScope} cataloged
+            {db.showTypedStatus
+              ? `${typedInScope} typed · ${sourceList.length - typedInScope} cataloged`
+              : `${sourceList.length} endpoint${sourceList.length === 1 ? "" : "s"}`}
           </span>
         </div>
       </div>
@@ -135,16 +138,18 @@ export function EndpointsPage({
           ) : null}
         </div>
 
-        <Tabs
-          value={status}
-          onValueChange={(v) => setStatus(v as "all" | "typed" | "cataloged")}
-        >
-          <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="typed">Typed</TabsTrigger>
-            <TabsTrigger value="cataloged">Catalog</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {db.showTypedStatus ? (
+          <Tabs
+            value={status}
+            onValueChange={(v) => setStatus(v as "all" | "typed" | "cataloged")}
+          >
+            <TabsList>
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="typed">Typed</TabsTrigger>
+              <TabsTrigger value="cataloged">Catalog</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
 
         <Tabs
           value={method}
@@ -217,7 +222,7 @@ export function EndpointsPage({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="font-mono text-[13px] font-medium text-foreground break-all group-hover:underline underline-offset-2">
-                          <HighlightText text={ep.path} tokens={tokens} />
+                          <HighlightText text={getDisplayPath(ep)} tokens={tokens} />
                         </span>
                         {isTyped && ep.name && ep.name !== ep.path ? (
                           <span className="text-xs font-medium text-muted-foreground">
@@ -239,11 +244,13 @@ export function EndpointsPage({
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-[86px] sm:pl-0">
-                    {isTyped ? (
-                      <Badge tone="get">Typed</Badge>
-                    ) : (
-                      <Badge tone="neutral">Catalog</Badge>
-                    )}
+                    {db.showTypedStatus ? (
+                      isTyped ? (
+                        <Badge tone="get">Typed</Badge>
+                      ) : (
+                        <Badge tone="neutral">Catalog</Badge>
+                      )
+                    ) : null}
                     <RefHover db={db} tip={`profile:${ep.profile}`}>
                       <Badge tone="neutral">{ep.profile}</Badge>
                     </RefHover>
