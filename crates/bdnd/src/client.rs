@@ -440,15 +440,67 @@ fn truncate_body(s: &str, max: usize) -> String {
     }
 }
 
-/// Fluent builder for customizing every layer of [`Bdnd`].
-pub struct BdndBuilder {
-    config: Option<ClientConfig>,
-    platform: Platform,
+/// Explicit device/protocol overrides preserved across [`BdndBuilder::build_and_load`].
+#[derive(Debug, Clone, Default)]
+struct DeviceOverrides {
+    platform: Option<Platform>,
+    os_ver: Option<String>,
+    channel_id: Option<String>,
+    win64: Option<bool>,
     devuid: Option<DevUid>,
     app_ver: Option<String>,
+    sdk_ver: Option<String>,
+    kernel_ver: Option<String>,
     eck: Option<u8>,
     ehps: Option<u8>,
     ndut_fmt: Option<String>,
+}
+
+impl DeviceOverrides {
+    fn apply_to(&self, config: &mut ClientConfig, update_platform_channel: bool) {
+        if let Some(p) = self.platform {
+            config.platform = p;
+            if update_platform_channel && self.channel_id.is_none() {
+                config.channel_id = p.default_channel_id().to_owned();
+            }
+        }
+        if let Some(ref v) = self.os_ver {
+            config.os_ver = v.clone();
+        }
+        if let Some(ref v) = self.channel_id {
+            config.channel_id = v.clone();
+        }
+        if let Some(w) = self.win64 {
+            config.win64 = w;
+        }
+        if let Some(ref d) = self.devuid {
+            config.devuid = d.clone();
+        }
+        if let Some(ref v) = self.app_ver {
+            config.app_ver = v.clone();
+        }
+        if let Some(ref v) = self.sdk_ver {
+            config.sdk_ver = v.clone();
+        }
+        if let Some(ref v) = self.kernel_ver {
+            config.kernel_ver = v.clone();
+        }
+        if let Some(e) = self.eck {
+            config.eck = e;
+        }
+        if let Some(e) = self.ehps {
+            config.ehps = e;
+        }
+        if let Some(ref n) = self.ndut_fmt {
+            config.ndut_fmt = Some(n.clone());
+        }
+    }
+}
+
+/// Fluent builder for customizing every layer of [`Bdnd`].
+pub struct BdndBuilder {
+    config: Option<ClientConfig>,
+    overrides: DeviceOverrides,
     session: Option<SessionState>,
     dss: Option<DssDeviceCredentials>,
     store: Option<Arc<dyn SessionStore>>,
@@ -478,12 +530,7 @@ impl BdndBuilder {
     pub fn new() -> Self {
         Self {
             config: None,
-            platform: Platform::Windows,
-            devuid: None,
-            app_ver: None,
-            eck: None,
-            ehps: None,
-            ndut_fmt: None,
+            overrides: DeviceOverrides::default(),
             session: None,
             dss: None,
             store: None,
@@ -510,40 +557,70 @@ impl BdndBuilder {
         self
     }
 
-    /// Override the desktop [`Platform`] when generating a default config.
+    /// Override the desktop [`Platform`] when generating or loading a config.
     pub fn platform(mut self, platform: Platform) -> Self {
-        self.platform = platform;
+        self.overrides.platform = Some(platform);
+        self
+    }
+
+    /// Override the numeric OS version string (e.g. `"10.0.22631"`, `"14.6.1"`).
+    pub fn os_ver(mut self, os_ver: impl Into<String>) -> Self {
+        self.overrides.os_ver = Some(os_ver.into());
+        self
+    }
+
+    /// Override the installer distribution `channel_id`.
+    pub fn channel_id(mut self, channel_id: impl Into<String>) -> Self {
+        self.overrides.channel_id = Some(channel_id.into());
+        self
+    }
+
+    /// Override the 64-bit Windows flag (`win64`).
+    pub fn win64(mut self, win64: bool) -> Self {
+        self.overrides.win64 = Some(win64);
         self
     }
 
     /// Supply a persistent [`DevUid`].
     pub fn devuid(mut self, devuid: DevUid) -> Self {
-        self.devuid = Some(devuid);
+        self.overrides.devuid = Some(devuid);
         self
     }
 
     /// Override client version string (e.g. `"8.11.2.101"`).
     pub fn app_ver(mut self, app_ver: impl Into<String>) -> Self {
-        self.app_ver = Some(app_ver.into());
+        self.overrides.app_ver = Some(app_ver.into());
+        self
+    }
+
+    /// Override upload SDK version string (e.g. `"1.2.1.212"`).
+    pub fn sdk_ver(mut self, sdk_ver: impl Into<String>) -> Self {
+        self.overrides.sdk_ver = Some(sdk_ver.into());
+        self
+    }
+
+    /// Override P2SP kernel version string (e.g. `"3.0.20.234"`).
+    pub fn kernel_ver(mut self, kernel_ver: impl Into<String>) -> Self {
+        self.overrides.kernel_ver = Some(kernel_ver.into());
         self
     }
 
     /// Set transit encryption request flag (`0` plaintext, `1` encrypted).
     pub fn eck(mut self, eck: u8) -> Self {
-        self.eck = Some(eck);
+        self.overrides.eck = Some(eck);
         self.transfer_defaults.eck = eck;
         self
     }
 
     /// Set HTTPS locate flag (`ehps`).
     pub fn ehps(mut self, ehps: u8) -> Self {
-        self.ehps = Some(ehps);
+        self.overrides.ehps = Some(ehps);
         self
     }
 
     /// Set optional PCS kernel `ndut_fmt` query parameter.
     pub fn ndut_fmt(mut self, ndut_fmt: impl Into<String>) -> Self {
-        self.ndut_fmt = Some(ndut_fmt.into());
+        self.overrides.ndut_fmt = Some(ndut_fmt.into());
         self
     }
 
@@ -675,28 +752,18 @@ impl BdndBuilder {
         let mut config = match self.config {
             Some(c) => c,
             None => {
-                let devuid = match self.devuid {
-                    Some(d) => d,
-                    None => generate_random_devuid(self.platform)?,
+                let plat = self.overrides.platform.unwrap_or(Platform::Windows);
+                let devuid = match self.overrides.devuid {
+                    Some(ref d) => d.clone(),
+                    None => generate_random_devuid(plat)?,
                 };
                 let mut c = ClientConfig::windows_default(devuid);
-                c.platform = self.platform;
-                c.channel_id = self.platform.default_channel_id().to_owned();
+                c.platform = plat;
+                c.channel_id = plat.default_channel_id().to_owned();
                 c
             }
         };
-        if let Some(v) = self.app_ver {
-            config.app_ver = v;
-        }
-        if let Some(e) = self.eck {
-            config.eck = e;
-        }
-        if let Some(e) = self.ehps {
-            config.ehps = e;
-        }
-        if let Some(n) = self.ndut_fmt {
-            config.ndut_fmt = Some(n);
-        }
+        self.overrides.apply_to(&mut config, false);
 
         let transport: Arc<dyn Transport> = match self.transport {
             Some(t) => t,
@@ -764,10 +831,16 @@ impl BdndBuilder {
         })
     }
 
-    /// Build a [`Bdnd`] instance and immediately load any stored profile from [`SessionStore`].
+    /// Build a [`Bdnd`] instance, load any stored profile from [`SessionStore`], and re-apply
+    /// any explicit builder device overrides so config files and CLI flags always take effect.
     pub async fn build_and_load(self) -> Result<Bdnd> {
+        let overrides = self.overrides.clone();
         let client = self.build()?;
-        let _ = client.load_session().await?;
+        if client.load_session().await?.is_some() {
+            let mut cfg = client.config().await;
+            overrides.apply_to(&mut cfg, true);
+            client.set_config(cfg).await;
+        }
         Ok(client)
     }
 }

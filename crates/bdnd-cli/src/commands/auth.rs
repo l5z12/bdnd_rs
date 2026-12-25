@@ -31,7 +31,12 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
             let mut attempt = 0usize;
             let sess = loop {
                 attempt += 1;
-                let qr = client.auth().start_qr_login().await?;
+                let auth_svc = client.auth();
+                let qr = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(Error::Cancelled),
+                    res = auth_svc.start_qr_login() => res?,
+                };
                 let img_url = if qr.img_url.starts_with("//") {
                     format!("https:{}", qr.img_url)
                 } else {
@@ -40,7 +45,12 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
 
                 let want_png = save_qr.is_some() || open || (!no_qr && !as_json);
                 let png_bytes = if want_png {
-                    match qr.qr_png_bytes().await {
+                    let fetched = tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(Error::Cancelled),
+                        res = qr.qr_png_bytes() => res,
+                    };
+                    match fetched {
                         Ok(b) => Some(b),
                         Err(e) => {
                             if !as_json {

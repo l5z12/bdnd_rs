@@ -1,6 +1,6 @@
 //! `clap` command-line definition for `bdnd`.
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use std::path::PathBuf;
 
@@ -77,6 +77,8 @@ pub enum Command {
         #[arg(default_value = "/")]
         path: String,
     },
+    /// Interactively configure device identity, client settings, and optional sign-in.
+    Init(InitArgs),
     /// Manage authentication and saved session state.
     Auth {
         #[command(subcommand)]
@@ -244,6 +246,64 @@ pub enum Command {
     },
     /// Generate shell completion scripts.
     Completions { shell: Shell },
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct InitArgs {
+    /// Overwrite or update an existing `config.toml` without prompting.
+    #[arg(long)]
+    pub force: bool,
+    /// Skip interactive prompts and apply flags + defaults directly.
+    #[arg(long)]
+    pub non_interactive: bool,
+    /// Numeric OS version string (e.g. `10.0.22631`, `14.6.1`, `6.8.0`).
+    #[arg(long)]
+    pub os_ver: Option<String>,
+    /// Installer distribution channel ID.
+    #[arg(long)]
+    pub channel_id: Option<String>,
+    /// 64-bit Windows flag (`true` / `false`).
+    #[arg(long)]
+    pub win64: Option<bool>,
+    /// Override desktop client version string (e.g. `8.11.2.101`).
+    #[arg(long)]
+    pub app_ver: Option<String>,
+    /// Override upload SDK version string (e.g. `1.2.1.212`).
+    #[arg(long)]
+    pub sdk_ver: Option<String>,
+    /// Override P2SP kernel version string (e.g. `3.0.20.234`).
+    #[arg(long)]
+    pub kernel_ver: Option<String>,
+    /// Reuse an existing persisted `devuid` (`BDIMXV2-O_...`).
+    #[arg(long)]
+    pub devuid: Option<String>,
+    /// Derive a deterministic `devuid` from a 32-char uppercase hex `pc_code`.
+    #[arg(long)]
+    pub pc_code: Option<String>,
+    /// CPU serial component used with `--pc-code`.
+    #[arg(long, default_value = "0")]
+    pub cpu: String,
+    /// System drive serial component used with `--pc-code`.
+    #[arg(long, default_value = "0")]
+    pub disk: String,
+    /// Adapter MAC (12 uppercase hex chars) used with `--pc-code`.
+    #[arg(long)]
+    pub mac: Option<String>,
+    /// System volume serial (8 uppercase hex chars) used with `--pc-code`.
+    #[arg(long)]
+    pub vol: Option<String>,
+    /// HTTPS flag for PCS locate requests (`0` or `1`).
+    #[arg(long)]
+    pub ehps: Option<u8>,
+    /// Optional PCS kernel `ndut_fmt` query parameter.
+    #[arg(long)]
+    pub ndut_fmt: Option<String>,
+    /// Concurrent chunk upload workers.
+    #[arg(long)]
+    pub upload_concurrency: Option<usize>,
+    /// Concurrent range download workers.
+    #[arg(long)]
+    pub download_concurrency: Option<usize>,
 }
 
 #[derive(Debug, Subcommand)]

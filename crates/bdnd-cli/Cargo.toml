@@ -19,6 +19,7 @@ comfy-table.workspace = true
 crc32fast.workspace = true
 crossterm.workspace = true
 dirs.workspace = true
+getrandom.workspace = true
 hex.workspace = true
 indicatif.workspace = true
 inquire.workspace = true

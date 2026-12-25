@@ -7,6 +7,7 @@ use bdnd::{
     Bdnd, BdndBuilder, JsonFileCheckpointer, JsonFileSessionStore, Result, TracingInterceptor,
     TransferDefaults,
 };
+use bdnd_core::crypto::DevUid;
 use bdnd_core::types::Platform;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,18 @@ pub struct CliConfig {
     /// Default desktop platform (`windows`, `mac`, `linux`).
     #[serde(default)]
     pub platform: Option<String>,
+    /// Persistent device identifier (`BDIMXV2-O_...`).
+    #[serde(default)]
+    pub devuid: Option<String>,
+    /// Numeric OS version string embedded in `channel` and `User-Agent`.
+    #[serde(default)]
+    pub os_ver: Option<String>,
+    /// Installer distribution channel ID.
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    /// 64-bit Windows flag (`win64`).
+    #[serde(default)]
+    pub win64: Option<bool>,
     /// HTTP/HTTPS/SOCKS proxy URL.
     #[serde(default)]
     pub proxy: Option<String>,
@@ -57,6 +70,12 @@ pub struct CliConfig {
     /// Override desktop client version string.
     #[serde(default)]
     pub app_ver: Option<String>,
+    /// Override upload SDK version string.
+    #[serde(default)]
+    pub sdk_ver: Option<String>,
+    /// Override P2SP kernel version string.
+    #[serde(default)]
+    pub kernel_ver: Option<String>,
 }
 
 impl CliConfig {
@@ -70,6 +89,29 @@ impl CliConfig {
     /// Default OS checkpoint directory (`<cache_dir>/bdnd/checkpoints`).
     pub fn default_checkpoint_dir() -> Option<PathBuf> {
         dirs::cache_dir().map(|b| b.join("bdnd").join("checkpoints"))
+    }
+
+    /// Detect the current host OS as a Netdisk desktop [`Platform`].
+    pub fn detect_host_platform() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else if cfg!(target_os = "linux") {
+            Platform::Linux
+        } else {
+            Platform::Windows
+        }
+    }
+
+    /// Default OS version string for a given desktop [`Platform`].
+    pub const fn default_os_ver(platform: Platform) -> &'static str {
+        match platform {
+            Platform::Windows => "10.0.22631",
+            Platform::Mac => "14.6.1",
+            Platform::Linux
+            | Platform::LinuxAarch64
+            | Platform::LinuxLoong64
+            | Platform::LinuxMips64el => "6.8.0",
+        }
     }
 
     /// Load config from `path`, returning defaults if the file does not exist.
@@ -135,6 +177,18 @@ impl CliConfig {
         if let Some(ref plat_str) = self.platform {
             builder = builder.platform(parse_platform(plat_str)?);
         }
+        if let Some(ref devuid) = self.devuid {
+            builder = builder.devuid(DevUid::from_raw(devuid.clone()));
+        }
+        if let Some(ref os_ver) = self.os_ver {
+            builder = builder.os_ver(os_ver.clone());
+        }
+        if let Some(ref ch) = self.channel_id {
+            builder = builder.channel_id(ch.clone());
+        }
+        if let Some(win64) = self.win64 {
+            builder = builder.win64(win64);
+        }
         if let Some(ref proxy) = self.proxy {
             builder = builder.proxy(proxy.clone());
         }
@@ -165,6 +219,12 @@ impl CliConfig {
         }
         if let Some(ref ver) = self.app_ver {
             builder = builder.app_ver(ver.clone());
+        }
+        if let Some(ref ver) = self.sdk_ver {
+            builder = builder.sdk_ver(ver.clone());
+        }
+        if let Some(ref ver) = self.kernel_ver {
+            builder = builder.kernel_ver(ver.clone());
         }
 
         let mut defaults = TransferDefaults::default();

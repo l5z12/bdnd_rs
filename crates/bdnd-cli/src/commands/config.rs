@@ -29,6 +29,27 @@ pub fn run(action: ConfigCommand, cfg_path: &Path, cfg: &CliConfig, as_json: boo
                 if let Some(ref p) = cfg.platform {
                     pairs.push(("platform", p.clone()));
                 }
+                if let Some(ref v) = cfg.os_ver {
+                    pairs.push(("os_ver", v.clone()));
+                }
+                if let Some(ref v) = cfg.channel_id {
+                    pairs.push(("channel_id", v.clone()));
+                }
+                if let Some(w) = cfg.win64 {
+                    pairs.push(("win64", w.to_string()));
+                }
+                if let Some(ref d) = cfg.devuid {
+                    pairs.push(("devuid", d.clone()));
+                }
+                if let Some(ref v) = cfg.app_ver {
+                    pairs.push(("app_ver", v.clone()));
+                }
+                if let Some(ref v) = cfg.sdk_ver {
+                    pairs.push(("sdk_ver", v.clone()));
+                }
+                if let Some(ref v) = cfg.kernel_ver {
+                    pairs.push(("kernel_ver", v.clone()));
+                }
                 if let Some(ref p) = cfg.proxy {
                     pairs.push(("proxy", p.clone()));
                 }
@@ -46,6 +67,18 @@ pub fn run(action: ConfigCommand, cfg_path: &Path, cfg: &CliConfig, as_json: boo
                 }
                 if let Some(e) = cfg.eck {
                     pairs.push(("eck", e.to_string()));
+                }
+                if let Some(e) = cfg.ehps {
+                    pairs.push(("ehps", e.to_string()));
+                }
+                if let Some(ref n) = cfg.ndut_fmt {
+                    pairs.push(("ndut_fmt", n.clone()));
+                }
+                if let Some(c) = cfg.upload_concurrency {
+                    pairs.push(("upload_concurrency", c.to_string()));
+                }
+                if let Some(c) = cfg.download_concurrency {
+                    pairs.push(("download_concurrency", c.to_string()));
                 }
                 print_kv_card("Effective Configuration", &pairs);
                 Ok(())
