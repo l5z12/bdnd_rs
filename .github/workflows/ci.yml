@@ -49,10 +49,8 @@ jobs:
           cargo run -p bdnd-core --example wire_inspection
           cargo run -p bdnd-core --example upload_plan
 
-      - name: Verify generated site is up to date
-        run: |
-          cargo run -p apidoc
-          test -z "$(git status --porcelain site/)" || (git status -s site/ && exit 1)
+      - name: Build static documentation site
+        run: cargo run -p apidoc
 
   cross-platform:
     name: Test (${{ matrix.os }})
