@@ -4,12 +4,12 @@ use clap::{Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use std::path::PathBuf;
 
-/// Command-line interface for Baidu Netdisk built on the `bdnd` SDK.
+/// Command-line interface and interactive TUI for Baidu Netdisk built on the `bdnd` SDK.
 #[derive(Debug, Parser)]
 #[command(
     name = "bdnd",
     version,
-    about = "Baidu Netdisk CLI (v8.11.2.101 desktop protocol)"
+    about = "Baidu Netdisk CLI & TUI (v8.11.2.101 desktop protocol)"
 )]
 pub struct Cli {
     /// Path to TOML config file (default: <config_dir>/bdnd/config.toml).
@@ -23,6 +23,14 @@ pub struct Cli {
     /// Emit machine-readable JSON output.
     #[arg(long, global = true)]
     pub json: bool,
+
+    /// Skip confirmation prompts on destructive commands.
+    #[arg(short, long, global = true)]
+    pub yes: bool,
+
+    /// Disable ANSI colors and decorative styling.
+    #[arg(long, global = true, env = "NO_COLOR")]
+    pub no_color: bool,
 
     /// HTTP/HTTPS/SOCKS proxy URL.
     #[arg(long, global = true, env = "BDND_PROXY")]
@@ -56,12 +64,19 @@ pub struct Cli {
     #[arg(short, long, global = true)]
     pub verbose: bool,
 
+    /// Subcommand to run. Omit in an interactive terminal to launch the full-screen TUI.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Launch the interactive full-screen terminal UI (default when run with no arguments).
+    Tui {
+        /// Starting remote directory path.
+        #[arg(default_value = "/")]
+        path: String,
+    },
     /// Manage authentication and saved session state.
     Auth {
         #[command(subcommand)]
@@ -233,28 +248,34 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum AuthCommand {
-    /// Start interactive QR-code login.
+    /// Start interactive QR-code login (renders a scannable QR code in the terminal).
     Login {
         /// Save the QR code PNG image to this path.
         #[arg(long)]
         save_qr: Option<PathBuf>,
+        /// Open the QR code PNG in the default OS image viewer.
+        #[arg(long)]
+        open: bool,
+        /// Do not render the QR code in the terminal (print URL only).
+        #[arg(long)]
+        no_qr: bool,
         /// Timeout in seconds waiting for scan confirmation.
         #[arg(long, default_value_t = 180)]
         timeout: u64,
     },
-    /// Bootstrap session from `BDUSS` and Netdisk `STOKEN` cookies.
+    /// Bootstrap session from `BDUSS` and Netdisk `STOKEN` cookies (prompts securely if omitted).
     Cookies {
         #[arg(long, env = "BDND_BDUSS")]
-        bduss: String,
+        bduss: Option<String>,
         #[arg(long, env = "BDND_STOKEN")]
-        stoken: String,
+        stoken: Option<String>,
     },
     /// Exchange `BDUSS` and `ptoken` for Netdisk `STOKEN` and bootstrap session.
     Passport {
         #[arg(long, env = "BDND_BDUSS")]
-        bduss: String,
+        bduss: Option<String>,
         #[arg(long, env = "BDND_PTOKEN")]
-        ptoken: String,
+        ptoken: Option<String>,
     },
     /// Re-bootstrap `uk`, `bdstoken`, `sign_key`, and VIP tier using stored cookies.
     Refresh,
@@ -276,12 +297,26 @@ pub enum ShareCommand {
         #[arg(long)]
         public: bool,
     },
-    /// Verify a share passcode and print `randsk` (`sekey`).
-    Verify { surl: String, pwd: String },
-    /// List files inside a share link.
+    /// Inspect share metadata from a full `pan.baidu.com/s/...` URL or slug.
+    Info { link: String },
+    /// Verify a share passcode from a URL or slug and print `randsk` (`sekey`).
+    Verify {
+        link: String,
+        /// Passcode (uses `?pwd=` from URL or prompts interactively if omitted).
+        pwd: Option<String>,
+    },
+    /// List files inside a share link (by `--link` or `--shareid`/`--uk`).
     List {
-        shareid: u64,
-        uk: u64,
+        /// Full share URL or slug (auto-resolves `shareid`/`uk` and optional `pwd`).
+        #[arg(long)]
+        link: Option<String>,
+        /// Optional extraction passcode (used with `--link`).
+        #[arg(long)]
+        pwd: Option<String>,
+        #[arg(long)]
+        shareid: Option<u64>,
+        #[arg(long)]
+        uk: Option<u64>,
         #[arg(long)]
         dir: Option<String>,
         #[arg(long)]
@@ -291,10 +326,18 @@ pub enum ShareCommand {
         #[arg(long, default_value_t = 100)]
         num: u32,
     },
-    /// Save shared `fs_id`s into a destination directory.
+    /// Save shared `fs_id`s into a destination directory (by `--link` or `--shareid`/`--from-uk`).
     Save {
-        shareid: u64,
-        from_uk: u64,
+        /// Full share URL or slug (auto-resolves `shareid`/`uk` and optional `pwd`).
+        #[arg(long)]
+        link: Option<String>,
+        /// Optional extraction passcode (used with `--link`).
+        #[arg(long)]
+        pwd: Option<String>,
+        #[arg(long)]
+        shareid: Option<u64>,
+        #[arg(long)]
+        from_uk: Option<u64>,
         #[arg(long)]
         dest: String,
         #[arg(long)]
@@ -399,11 +442,11 @@ pub enum CryptoCommand {
     },
     /// Compute the PCS upload chunk size for a file size (bytes or e.g. `10GiB`).
     ChunkSize { size: String },
-    /// Compute lowercase hex MD5 of a local file.
+    /// Compute lowercase hex MD5 of a local file (streaming).
     Md5 { path: PathBuf },
-    /// Compute first-256 KiB `slice-md5` of a local file.
+    /// Compute first-256 KiB `slice-md5` of a local file (streaming).
     SliceMd5 { path: PathBuf },
-    /// Compute IEEE CRC-32 of a local file.
+    /// Compute IEEE CRC-32 of a local file (streaming).
     Crc32 { path: PathBuf },
     /// Decrypt a Base64+RC4 `uinfo` payload into plaintext `sign_key`.
     SignKey { uk: u64, uinfo: String },

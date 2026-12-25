@@ -1,9 +1,58 @@
 use crate::cli::RecycleCommand;
-use crate::output::print_json;
+use crate::ui::prompts::prompt_confirm;
+use crate::ui::table::{right_cell, styled_table};
+use crate::ui::theme::{
+    accent, badge_dir, badge_file, format_bytes, format_timestamp, muted, print_json, success,
+};
 use bdnd::{Bdnd, Result};
 use bdnd_core::types::RemotePath;
 
-pub async fn run(client: &Bdnd, action: RecycleCommand, as_json: bool) -> Result<()> {
+fn print_recycle_table(items: &[serde_json::Value]) {
+    if items.is_empty() {
+        println!("{}", muted("(recycle bin empty)"));
+        return;
+    }
+    let mut table = styled_table(&["TYPE", "PATH", "SIZE", "DELETED", "LEFT (D)", "FS_ID"]);
+    for item in items {
+        let isdir = item.get("isdir").and_then(|v| v.as_u64()).unwrap_or(0) == 1;
+        let path = item
+            .get("path")
+            .or_else(|| item.get("server_filename"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("-");
+        let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+        let del_time = item
+            .get("delete_time")
+            .and_then(|v| v.as_u64())
+            .map(format_timestamp)
+            .unwrap_or_else(|| "-".into());
+        let left = item
+            .get("leftTime")
+            .and_then(|v| v.as_i64())
+            .map(|d| d.to_string())
+            .unwrap_or_else(|| "-".into());
+        let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
+        table.add_row(vec![
+            comfy_table::Cell::new(if isdir { badge_dir() } else { badge_file() }),
+            comfy_table::Cell::new(if isdir {
+                accent(&format!("{path}/"))
+            } else {
+                path.to_owned()
+            }),
+            right_cell(if isdir {
+                muted("-")
+            } else {
+                format_bytes(size)
+            }),
+            comfy_table::Cell::new(del_time),
+            right_cell(left),
+            right_cell(fs_id),
+        ]);
+    }
+    println!("{table}");
+}
+
+pub async fn run(client: &Bdnd, action: RecycleCommand, yes: bool, as_json: bool) -> Result<()> {
     match action {
         RecycleCommand::List { dir, page, num } => {
             let remote = RemotePath::new(&dir)?;
@@ -11,12 +60,7 @@ pub async fn run(client: &Bdnd, action: RecycleCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!("{} item(s) in recycle bin", resp.list.len());
-                for item in &resp.list {
-                    let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let path = item.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                    println!("  {fs_id}  {path}");
-                }
+                print_recycle_table(&resp.list);
                 Ok(())
             }
         }
@@ -25,12 +69,7 @@ pub async fn run(client: &Bdnd, action: RecycleCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!("{} match(es)", resp.list.len());
-                for item in &resp.list {
-                    let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let path = item.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                    println!("  {fs_id}  {path}");
-                }
+                print_recycle_table(&resp.list);
                 Ok(())
             }
         }
@@ -39,25 +78,52 @@ pub async fn run(client: &Bdnd, action: RecycleCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Restored {} item(s)", fs_ids.len());
+                println!("{} Restored {} item(s)", success("✓"), fs_ids.len());
                 Ok(())
             }
         }
         RecycleCommand::Delete { fs_ids } => {
+            if !as_json
+                && !prompt_confirm(
+                    &format!(
+                        "Permanently delete {} item(s) from the recycle bin? This cannot be undone.",
+                        fs_ids.len()
+                    ),
+                    yes,
+                    as_json,
+                )?
+            {
+                println!("{}", muted("Aborted."));
+                return Ok(());
+            }
             let resp = client.recycle().delete(&fs_ids).await?;
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Permanently deleted {} item(s)", fs_ids.len());
+                println!(
+                    "{} Permanently deleted {} item(s)",
+                    success("✓"),
+                    fs_ids.len()
+                );
                 Ok(())
             }
         }
         RecycleCommand::Clear => {
+            if !as_json
+                && !prompt_confirm(
+                    "Empty the entire recycle bin? This cannot be undone.",
+                    yes,
+                    as_json,
+                )?
+            {
+                println!("{}", muted("Aborted."));
+                return Ok(());
+            }
             let resp = client.recycle().clear().await?;
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Recycle bin cleared.");
+                println!("{} Recycle bin cleared.", success("✓"));
                 Ok(())
             }
         }

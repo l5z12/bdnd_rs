@@ -10,7 +10,7 @@ Baidu Netdisk PC desktop (`v8.11.2.101`) protocol research, API specification, a
 - [`crates/apidoc/`](crates/apidoc/) — Smart, zero-annotation Rust AST API & protocol documentation generator (`cargo run -p apidoc`). Parses ordinary Rust `struct`s, `enum`s, `const`s (including private helpers), `impl Endpoint` blocks, `extra_headers`, standard Rustdoc comments (`///` and `//!`), and `#[cfg(test)]` vectors directly with `syn`, emitting `site/index.html`, `site/spec.json`, and OpenAPI 3.1.0 `site/openapi.json`.
 - [`crates/bdnd-core/`](crates/bdnd-core/) — Pure core Rust protocol library (`types`, `profile`, `session`, `crypto`, `transit`, `endpoint`, `api::*`, optional async `BdndClient` with `prepare_at`, `execute`, `execute_envelope`, `execute_text`, `execute_bytes`, `execute_raw`, `download_range`, `download_slice`, and `bootstrap_session`). Contains **zero** documentation-framework dependencies, annotations, or doc-only trait members.
 - [`crates/bdnd/`](crates/bdnd/) — Customizable high-level async SDK built on `bdnd-core` with pluggable `Transport`, `Interceptor`, `RetryPolicy`, `RateLimiter`, `Clock`, `SessionStore`, `TransferObserver`, `UrlSelector`, `ServerSelector`, and `TransferCheckpointer` traits, plus ergonomic services (`auth`, `fs`, `transfer`, `share`, `recycle`, `cloud_dl`, `tickets`).
-- [`crates/bdnd-cli/`](crates/bdnd-cli/) — Full-featured `bdnd` CLI with TOML config + env + flag layering, progress bars, `--json` output on every command, and offline `crypto` utilities.
+- [`crates/bdnd-cli/`](crates/bdnd-cli/) — Full-featured `bdnd` CLI & interactive full-screen Ratatui TUI (`bdnd` / `bdnd tui`) with in-terminal scannable QR login, rounded `comfy-table` tables, `inquire` prompts, streaming hashes, TOML config + env + flag layering, progress bars, `--json` output on every command, and offline `crypto` utilities.
 - [`crates/bdnd-core/examples/`](crates/bdnd-core/examples/) — Runnable offline examples (`wire_inspection`, `upload_plan`).
 
 ## SDK & CLI Quick Start
@@ -32,8 +32,11 @@ let files = client.fs().list_all(&RemotePath::root(), &Default::default()).await
 ```
 
 ```sh
-cargo run -p bdnd-cli -- --help
-cargo run -p bdnd-cli -- auth login
+cargo run -p bdnd-cli                              # launch full-screen interactive TUI
+cargo run -p bdnd-cli -- tui /Movies               # launch TUI at a starting path
+cargo run -p bdnd-cli -- auth login                # render scannable QR code in terminal
+cargo run -p bdnd-cli -- auth login --open         # also open QR PNG in default viewer
+cargo run -p bdnd-cli -- share info "https://pan.baidu.com/s/1AbCd?pwd=wxyz"
 cargo run -p bdnd-cli -- ls / --json
 cargo run -p bdnd-cli -- upload ./file.bin /file.bin
 cargo run -p bdnd-cli -- download /file.bin ./out.bin

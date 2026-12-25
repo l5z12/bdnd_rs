@@ -1,6 +1,6 @@
 use crate::cli::ConfigCommand;
 use crate::config::CliConfig;
-use crate::output::print_json;
+use crate::ui::theme::{print_json, print_kv_card, success};
 use bdnd::{JsonFileSessionStore, Result};
 use serde_json::json;
 use std::path::Path;
@@ -15,36 +15,39 @@ pub fn run(action: ConfigCommand, cfg_path: &Path, cfg: &CliConfig, as_json: boo
                     "config": cfg,
                 }))
             } else {
-                println!("Config file: {}", cfg_path.display());
-                println!(
-                    "Session:     {}",
-                    cfg.session_path
-                        .as_deref()
-                        .or(default_session.as_deref())
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "<unset>".into())
-                );
+                let mut pairs = vec![
+                    ("config", cfg_path.display().to_string()),
+                    (
+                        "session",
+                        cfg.session_path
+                            .as_deref()
+                            .or(default_session.as_deref())
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "<unset>".into()),
+                    ),
+                ];
                 if let Some(ref p) = cfg.platform {
-                    println!("Platform:    {p}");
+                    pairs.push(("platform", p.clone()));
                 }
                 if let Some(ref p) = cfg.proxy {
-                    println!("Proxy:       {p}");
+                    pairs.push(("proxy", p.clone()));
                 }
                 if let Some(t) = cfg.timeout_secs {
-                    println!("Timeout:     {t}s");
+                    pairs.push(("timeout", format!("{t}s")));
                 }
                 if let Some(r) = cfg.max_retries {
-                    println!("Max retries: {r}");
+                    pairs.push(("max_retries", r.to_string()));
                 }
                 if let Some(rps) = cfg.rate_limit_rps {
-                    println!("Rate limit:  {rps} req/s");
+                    pairs.push(("rate_limit", format!("{rps} req/s")));
                 }
                 if let Some(ref bw) = cfg.bandwidth_limit {
-                    println!("Bandwidth:   {bw}/s");
+                    pairs.push(("bandwidth", format!("{bw}/s")));
                 }
                 if let Some(e) = cfg.eck {
-                    println!("eck:         {e}");
+                    pairs.push(("eck", e.to_string()));
                 }
+                print_kv_card("Effective Configuration", &pairs);
                 Ok(())
             }
         }
@@ -56,22 +59,27 @@ pub fn run(action: ConfigCommand, cfg_path: &Path, cfg: &CliConfig, as_json: boo
                     "checkpoint_dir": cfg.checkpoint_dir.clone().or_else(CliConfig::default_checkpoint_dir),
                 }))
             } else {
-                println!("config:      {}", cfg_path.display());
-                println!(
-                    "session:     {}",
-                    cfg.session_path
-                        .as_deref()
-                        .or(default_session.as_deref())
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "<unset>".into())
-                );
-                println!(
-                    "checkpoints: {}",
-                    cfg.checkpoint_dir
-                        .clone()
-                        .or_else(CliConfig::default_checkpoint_dir)
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "<unset>".into())
+                print_kv_card(
+                    "Paths",
+                    &[
+                        ("config", cfg_path.display().to_string()),
+                        (
+                            "session",
+                            cfg.session_path
+                                .as_deref()
+                                .or(default_session.as_deref())
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|| "<unset>".into()),
+                        ),
+                        (
+                            "checkpoints",
+                            cfg.checkpoint_dir
+                                .clone()
+                                .or_else(CliConfig::default_checkpoint_dir)
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|| "<unset>".into()),
+                        ),
+                    ],
                 );
                 Ok(())
             }
@@ -96,7 +104,11 @@ pub fn run(action: ConfigCommand, cfg_path: &Path, cfg: &CliConfig, as_json: boo
             if as_json {
                 print_json(&json!({ "created": cfg_path }))
             } else {
-                println!("Wrote starter config to {}", cfg_path.display());
+                println!(
+                    "{} Wrote starter config to {}",
+                    success("✓"),
+                    cfg_path.display()
+                );
                 Ok(())
             }
         }

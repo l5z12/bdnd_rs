@@ -11,10 +11,62 @@ fn test_cli_help() {
     let out = bdnd_bin().arg("--help").output().expect("run bdnd --help");
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("tui"));
     assert!(stdout.contains("auth"));
     assert!(stdout.contains("upload"));
     assert!(stdout.contains("download"));
     assert!(stdout.contains("crypto"));
+}
+
+#[test]
+fn test_cli_subcommand_helps() {
+    for args in [
+        &["tui", "--help"][..],
+        &["auth", "login", "--help"][..],
+        &["share", "info", "--help"][..],
+    ] {
+        let out = bdnd_bin().args(args).output().expect("run --help");
+        assert!(out.status.success(), "failed for {args:?}");
+    }
+    let auth_out = bdnd_bin()
+        .args(["auth", "login", "--help"])
+        .output()
+        .unwrap();
+    let auth_help = String::from_utf8_lossy(&auth_out.stdout);
+    assert!(auth_help.contains("--open"));
+    assert!(auth_help.contains("--no-qr"));
+}
+
+#[test]
+fn test_cli_crypto_streaming_hashes_json() {
+    let tmp = std::env::temp_dir().join(format!("bdnd-cli-hash-{}.bin", std::process::id()));
+    std::fs::write(&tmp, b"hello baidu netdisk").unwrap();
+    let path_str = tmp.to_str().unwrap();
+
+    let md5_out = bdnd_bin()
+        .args(["crypto", "md5", path_str, "--json"])
+        .output()
+        .unwrap();
+    let slice_out = bdnd_bin()
+        .args(["crypto", "slice-md5", path_str, "--json"])
+        .output()
+        .unwrap();
+    let crc_out = bdnd_bin()
+        .args(["crypto", "crc32", path_str, "--json"])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&tmp);
+
+    assert!(md5_out.status.success());
+    assert!(slice_out.status.success());
+    assert!(crc_out.status.success());
+
+    let md5_val: serde_json::Value = serde_json::from_slice(&md5_out.stdout).unwrap();
+    let slice_val: serde_json::Value = serde_json::from_slice(&slice_out.stdout).unwrap();
+    let crc_val: serde_json::Value = serde_json::from_slice(&crc_out.stdout).unwrap();
+    // File is smaller than 256 KiB so md5 == slice_md5.
+    assert_eq!(md5_val["md5"], slice_val["slice_md5"]);
+    assert!(crc_val["crc32"].as_u64().is_some());
 }
 
 #[test]

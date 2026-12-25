@@ -14,7 +14,7 @@ pub use fs::{
     FileOpOptions, FsService, ListOptions, MetaOptions, SearchOptions, WalkEntry, WalkOptions,
 };
 pub use recycle::RecycleService;
-pub use share::ShareService;
+pub use share::{ParsedShareLink, ShareService, parse_share_link};
 pub use tickets::TicketsService;
 pub use transfer::{DownloadOptions, DownloadReport, TransferService, UploadOptions, UploadReport};
 

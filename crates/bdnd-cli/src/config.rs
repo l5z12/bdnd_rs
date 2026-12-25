@@ -1,7 +1,7 @@
 //! TOML configuration file and CLI override layering (`flags > env > TOML > defaults`).
 
 use crate::cli::Cli;
-use crate::output::parse_byte_size;
+use crate::ui::theme::parse_byte_size;
 use bdnd::policy::ExponentialBackoff;
 use bdnd::{
     Bdnd, BdndBuilder, JsonFileCheckpointer, JsonFileSessionStore, Result, TracingInterceptor,
