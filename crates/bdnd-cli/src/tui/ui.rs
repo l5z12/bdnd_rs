@@ -477,7 +477,7 @@ fn draw_shares_tab(frame: &mut Frame, app: &mut AppState, area: Rect) {
         )))
         .title(
             Line::from(Span::styled(
-                " i inspect link  x cancel  R refresh ",
+                " i inspect  o open  x cancel  R refresh ",
                 Style::new().fg(FG_MUTED),
             ))
             .right_aligned(),
@@ -880,9 +880,9 @@ fn draw_modal(frame: &mut Frame, app: &AppState, area: Rect) {
                     Style::new().fg(BG_ACCENT).add_modifier(Modifier::BOLD),
                 )),
                 Line::from("  1-6 / Tab / Shift+Tab  Switch workspace tabs"),
-                Line::from("  j/k or ↑/↓             Move selection (PgUp/PgDn, g/G)"),
+                Line::from("  j/k or ↑/↓             Move selection (Ctrl+D/U, PgUp/Dn, g/G)"),
                 Line::from("  Enter / l              Open directory (or redeem/restore)"),
-                Line::from("  Backspace / h          Parent directory / clear search"),
+                Line::from("  Backspace / h  /  ~    Parent dir / clear search / jump to /"),
                 Line::from(""),
                 Line::from(Span::styled(
                     "Files & Transfers",
@@ -890,16 +890,17 @@ fn draw_modal(frame: &mut Frame, app: &AppState, area: Rect) {
                 )),
                 Line::from("  Space / a              Toggle selection / select all"),
                 Line::from("  /  /  Ctrl+F           Inline filter / remote search"),
-                Line::from("  s  /  R                Cycle sort order / refresh"),
+                Line::from("  s  /  R, F5, Ctrl+R    Cycle sort / refresh (tab or all)"),
                 Line::from("  d  /  u                Download / upload file"),
                 Line::from("  n  /  r  /  x  /  S    Mkdir / rename / delete / share"),
+                Line::from("  o (Shares tab)         Open selected share link in browser"),
                 Line::from(""),
                 Line::from(Span::styled(
                     "Account & General",
                     Style::new().fg(BG_ACCENT).add_modifier(Modifier::BOLD),
                 )),
                 Line::from("  L  /  Ctrl+K           QR login / Cookie login"),
-                Line::from("  ?  /  Esc  /  q        Toggle help / close modal / quit"),
+                Line::from("  ?, F1  /  Esc  /  q    Toggle help / close modal / quit"),
             ];
             let p = Paragraph::new(text).block(
                 Block::bordered()

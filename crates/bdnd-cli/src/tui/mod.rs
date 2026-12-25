@@ -284,7 +284,7 @@ fn handle_key(
             app.running = false;
             return;
         }
-        KeyCode::Char('?') => {
+        KeyCode::Char('?') | KeyCode::F(1) => {
             app.modal = Modal::Help;
             return;
         }
@@ -299,6 +299,19 @@ fn handle_key(
                 stoken: String::new(),
                 error: None,
             };
+            return;
+        }
+        KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            actions::spawn_account_refresh(client.clone(), tx.clone());
+            refresh_tab(client, app, app.active_tab, tx);
+            return;
+        }
+        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.move_selection(10);
+            return;
+        }
+        KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.move_selection(-10);
             return;
         }
         KeyCode::Tab => {
@@ -333,7 +346,7 @@ fn handle_key(
             switch_tab(client, app, ActiveTab::Tickets, tx);
             return;
         }
-        KeyCode::Char('R') => {
+        KeyCode::Char('R') | KeyCode::F(5) => {
             refresh_tab(client, app, app.active_tab, tx);
             return;
         }
@@ -400,6 +413,19 @@ fn handle_key(
                     value: String::new(),
                     action: InputAction::ShareInspect,
                 };
+            }
+            KeyCode::Char('o') => {
+                if let Some(idx) = app.shares_table.selected()
+                    && let Some(item) = app.shares.get(idx)
+                    && let Some(link) = item
+                        .get("shortlink")
+                        .or_else(|| item.get("link"))
+                        .and_then(|v| v.as_str())
+                    && !link.is_empty()
+                {
+                    let _ = open::that(link);
+                    app.set_toast(ToastLevel::Info, format!("Opened {link}"));
+                }
             }
             KeyCode::Char('x') => {
                 if let Some(idx) = app.shares_table.selected()
@@ -544,6 +570,20 @@ fn handle_files_key(
                         tx.clone(),
                     );
                 }
+            }
+        }
+        KeyCode::Char('~') => {
+            if app.current_path != "/" || app.search_label.is_some() {
+                app.current_path = "/".to_owned();
+                app.filter.clear();
+                app.busy_count += 1;
+                actions::spawn_load_dir(
+                    client.clone(),
+                    "/".to_owned(),
+                    app.sort_order,
+                    app.sort_desc,
+                    tx.clone(),
+                );
             }
         }
         KeyCode::Char(' ') => {
@@ -1107,5 +1147,66 @@ mod tests {
         assert!(cancel_esc.is_cancelled());
         assert!(app.running);
         assert!(matches!(app.modal, Modal::None));
+    }
+
+    #[tokio::test]
+    async fn test_tui_extra_shortcuts() {
+        let client = test_client();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let mut app = AppState::new("/sub/dir".into());
+        for i in 0..15 {
+            app.files.push(bdnd_core::api::fs::FileMeta {
+                fs_id: i,
+                path: format!("/sub/dir/f{i}.txt"),
+                server_filename: format!("f{i}.txt"),
+                size: 10,
+                isdir: 0,
+                category: 6,
+                md5: None,
+                server_ctime: None,
+                server_mtime: None,
+                local_ctime: None,
+                local_mtime: None,
+                dlink: None,
+                thumbs: None,
+                block_list: None,
+            });
+        }
+        app.files_table.select(Some(0));
+
+        // Ctrl+D jumps down 10 rows; Ctrl+U jumps back up 10 rows.
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL),
+            &tx,
+        );
+        assert_eq!(app.files_table.selected(), Some(10));
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
+            &tx,
+        );
+        assert_eq!(app.files_table.selected(), Some(0));
+
+        // F1 opens Help modal.
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+            &tx,
+        );
+        assert!(matches!(app.modal, Modal::Help));
+        app.modal = Modal::None;
+
+        // `~` jumps to root `/`.
+        handle_key(
+            &client,
+            &mut app,
+            KeyEvent::new(KeyCode::Char('~'), KeyModifiers::NONE),
+            &tx,
+        );
+        assert_eq!(app.current_path, "/");
     }
 }

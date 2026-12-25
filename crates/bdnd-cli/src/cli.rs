@@ -85,6 +85,7 @@ pub enum Command {
         action: AuthCommand,
     },
     /// Show the currently authenticated account profile.
+    #[command(visible_alias = "me")]
     Whoami,
     /// List files and directories inside a remote path.
     Ls {
@@ -117,6 +118,7 @@ pub enum Command {
         max_depth: Option<usize>,
     },
     /// Search remote files by keyword.
+    #[command(visible_alias = "find")]
     Search {
         keyword: String,
         #[arg(long)]
@@ -176,6 +178,7 @@ pub enum Command {
         no_blocks: bool,
     },
     /// Upload a local file or directory to Netdisk.
+    #[command(visible_alias = "up")]
     Upload {
         local: PathBuf,
         remote: String,
@@ -193,6 +196,7 @@ pub enum Command {
         rtype: String,
     },
     /// Download a remote file to disk.
+    #[command(visible_alias = "dl")]
     Download {
         remote: String,
         #[arg(default_value = ".")]
@@ -220,11 +224,13 @@ pub enum Command {
         action: ShareCommand,
     },
     /// Manage the recycle bin.
+    #[command(visible_alias = "trash")]
     Recycle {
         #[command(subcommand)]
         action: RecycleCommand,
     },
     /// Manage offline download (`cloud_dl`) tasks.
+    #[command(visible_alias = "cdl")]
     CloudDl {
         #[command(subcommand)]
         action: CloudDlCommand,
