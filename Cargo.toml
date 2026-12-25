@@ -15,16 +15,24 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 apidoc = { path = "crates/apidoc" }
+bdnd = { path = "crates/bdnd" }
 bdnd-core = { path = "crates/bdnd-core" }
 
 aes = "0.8"
+async-trait = "0.1"
 base64 = "0.22"
+bytes = "1"
 cbc = { version = "0.1", features = ["block-padding"] }
 cfb-mode = "0.8"
+clap = { version = "4.6", features = ["derive", "env"] }
+clap_complete = "4.6"
 crc32fast = "1.4"
 ctr = "0.9"
+dirs = "7.0"
+getrandom = "0.2"
 hex = "0.4"
 http = "1.2"
+indicatif = "0.18"
 md-5 = "0.10"
 percent-encoding = "2.3"
 proc-macro2 = "1.0"
@@ -37,4 +45,7 @@ sha2 = "0.10"
 syn = { version = "2.0", features = ["full", "extra-traits"] }
 thiserror = "2.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+toml = "1.2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2.5"
