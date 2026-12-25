@@ -179,6 +179,7 @@ export interface EndpointSpec {
 export interface ProtocolSpec {
   title: string;
   brand?: string;
+  logo?: string;
   crate_name?: string;
   client_version: string;
   sdk_version: string;

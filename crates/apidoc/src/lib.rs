@@ -19,5 +19,7 @@ pub use docparse::{ParsedDoc, ResponseCodeDoc, parse_doc_comment};
 pub use openapi::to_openapi;
 pub use scanner::{generate_from_config, generate_from_crate};
 pub use serde_json;
-pub use site::{check_spec, validate_spec, write_site, write_site_with_script};
+pub use site::{
+    check_spec, validate_spec, write_site, write_site_with_assets, write_site_with_script,
+};
 pub use spec::*;

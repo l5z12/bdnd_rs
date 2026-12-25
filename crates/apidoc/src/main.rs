@@ -1,7 +1,7 @@
 //! Standalone CLI for generating interactive API documentation portals directly from Rust ASTs.
 
 use apidoc::config::parse_typed_status_mode;
-use apidoc::{ApidocConfig, generate_from_config, write_site_with_script};
+use apidoc::{ApidocConfig, generate_from_config, write_site_with_assets};
 use std::fs;
 use std::path::PathBuf;
 use std::process;
@@ -20,6 +20,7 @@ fn run() -> Result<(), String> {
     let mut out_override: Option<PathBuf> = None;
     let mut catalog_override: Option<PathBuf> = None;
     let mut extra_script_override: Option<PathBuf> = None;
+    let mut logo_override: Option<PathBuf> = None;
     let mut show_typed_override: Option<String> = None;
 
     let mut i = 0usize;
@@ -35,6 +36,7 @@ fn run() -> Result<(), String> {
                        --out <dir>                    Override output directory (default: site)\n\
                        --catalog <path>               Override Markdown endpoint catalog path\n\
                        --extra-script <path>          Override extra JavaScript plugin path\n\
+                       --logo <path>                  Override brand logo image path\n\
                        --show-typed <auto|always|never>  Control typed-vs-cataloged UI visibility (default: auto)\n\
                        -h, --help                     Print this help message"
                 );
@@ -58,6 +60,10 @@ fn run() -> Result<(), String> {
             }
             "--extra-script" if i + 1 < args.len() => {
                 extra_script_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--logo" if i + 1 < args.len() => {
+                logo_override = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--show-typed" if i + 1 < args.len() => {
@@ -98,6 +104,9 @@ fn run() -> Result<(), String> {
     if let Some(p) = extra_script_override {
         cfg.extra_script = Some(p);
     }
+    if let Some(p) = logo_override {
+        cfg.logo = Some(p);
+    }
     if let Some(mode) = show_typed_override {
         cfg.show_typed_status = parse_typed_status_mode(&mode)?;
     }
@@ -110,6 +119,28 @@ fn run() -> Result<(), String> {
         ),
         _ => None,
     };
+    let logo_asset = match cfg.logo {
+        Some(ref path) if path.exists() => {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| {
+                    e.chars()
+                        .filter(|c| c.is_ascii_alphanumeric())
+                        .collect::<String>()
+                        .to_ascii_lowercase()
+                })
+                .filter(|e| !e.is_empty())
+                .unwrap_or_else(|| "svg".to_owned());
+            let bytes = fs::read(path)
+                .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
+            Some((format!("logo.{ext}"), bytes))
+        }
+        _ => None,
+    };
+    let logo_arg = logo_asset
+        .as_ref()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()));
 
     let spec = generate_from_config(&cfg)?;
     let typed_count = spec
@@ -117,7 +148,7 @@ fn run() -> Result<(), String> {
         .iter()
         .filter(|e| e.status == "typed")
         .count();
-    write_site_with_script(&spec, &out_dir, extra_script.as_deref())
+    write_site_with_assets(&spec, &out_dir, extra_script.as_deref(), logo_arg)
         .map_err(|err| format!("failed to write {}: {err}", out_dir.display()))?;
 
     println!(

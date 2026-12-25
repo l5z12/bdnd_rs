@@ -177,6 +177,15 @@ export function App({
     }
   }, [effectiveRoot]);
 
+  const logoHref = useMemo(() => {
+    if (!spec.logo) return null;
+    try {
+      return new URL(spec.logo, effectiveRoot).href;
+    } catch {
+      return spec.logo;
+    }
+  }, [spec.logo, effectiveRoot]);
+
   useEffect(() => {
     const sync = () => {
       setHash(routeFromLocation(effectiveRoot, fallback));
@@ -462,9 +471,19 @@ export function App({
             href="#overview"
             className="flex items-center gap-2 font-mono text-sm font-semibold tracking-tight text-foreground"
           >
-            <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground">
-              {db.brand.slice(0, 2)}
-            </span>
+            {logoHref ? (
+              <img
+                src={logoHref}
+                alt=""
+                width={24}
+                height={24}
+                className="size-6 shrink-0 rounded-md"
+              />
+            ) : (
+              <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground">
+                {db.brand.slice(0, 2)}
+              </span>
+            )}
             <span className="truncate">{db.brand}</span>
           </a>
           {spec.client_version ? (

@@ -39,7 +39,32 @@ pub fn write_site_with_script(
     out_dir: impl AsRef<Path>,
     extra_script: Option<&str>,
 ) -> std::io::Result<()> {
-    validate_spec(spec);
+    write_site_with_assets(spec, out_dir, extra_script, None)
+}
+
+/// Validate cross-references and emit `spec.json`, `openapi.json`, shared assets, and all
+/// static MPA HTML pages into `out_dir` with optional extra JS plugin and brand logo bytes.
+pub fn write_site_with_assets(
+    spec: &ProtocolSpec,
+    out_dir: impl AsRef<Path>,
+    extra_script: Option<&str>,
+    logo: Option<(&str, &[u8])>,
+) -> std::io::Result<()> {
+    let mut effective_spec = spec.clone();
+    let logo_asset = if let Some((filename, bytes)) = logo {
+        let safe_name = Path::new(filename)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or("logo.svg");
+        effective_spec.logo = Some(format!("assets/{safe_name}"));
+        Some((safe_name.to_owned(), bytes))
+    } else {
+        effective_spec.logo = None;
+        None
+    };
+
+    validate_spec(&effective_spec);
     let out_dir = out_dir.as_ref();
     fs::create_dir_all(out_dir)?;
 
@@ -50,11 +75,11 @@ pub fn write_site_with_script(
         }
     }
 
-    let pretty = serde_json::to_string_pretty(spec)
+    let pretty = serde_json::to_string_pretty(&effective_spec)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
     fs::write(out_dir.join("spec.json"), pretty.replace("\r\n", "\n"))?;
 
-    let openapi_doc = crate::openapi::to_openapi(spec);
+    let openapi_doc = crate::openapi::to_openapi(&effective_spec);
     let openapi_pretty = serde_json::to_string_pretty(&openapi_doc)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
     fs::write(
@@ -69,8 +94,20 @@ pub fn write_site_with_script(
     if let Some(js) = extra_script {
         fs::write(assets_dir.join("extra.js"), js.replace("\r\n", "\n"))?;
     }
+    if let Some((safe_name, bytes)) = logo_asset {
+        let dest = assets_dir.join(&safe_name);
+        let is_svg = Path::new(&safe_name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+        if is_svg && let Ok(text) = std::str::from_utf8(bytes) {
+            fs::write(dest, text.replace("\r\n", "\n"))?;
+        } else {
+            fs::write(dest, bytes)?;
+        }
+    }
 
-    crate::render::emit_static_pages(spec, out_dir, extra_script.is_some())?;
+    crate::render::emit_static_pages(&effective_spec, out_dir, extra_script.is_some())?;
     Ok(())
 }
 

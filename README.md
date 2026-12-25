@@ -1,3 +1,7 @@
+<p>
+  <img src="assets/logo.svg" alt="bdnd_rs logo" width="64" height="64" />
+</p>
+
 # `bdnd_rs`
 
 Baidu Netdisk PC desktop (`v8.11.2.101`) protocol research, API specification, and Rust client workspace.
@@ -12,6 +16,7 @@ Documentation: [https://l5z12.github.io/bdnd_rs/](https://l5z12.github.io/bdnd_r
 
 ## Layout
 
+- [`assets/logo.svg`](assets/logo.svg) - Custom SVG project logo and favicon referenced by [`apidoc.toml`](apidoc.toml) and this README.
 - [`assets/calculator.js`](assets/calculator.js) - Interactive signing (including HMAC-SHA1, SAPI MD5, PCS adv, taskscore, `devuid`/RC4, AES slice key/IV, and upload chunking) calculator plugin loaded via [`apidoc.toml`](apidoc.toml).
 - [`crates/apidoc/`](crates/apidoc/) - Smart, zero-annotation Rust AST API & protocol documentation generator (`cargo run -p apidoc`). Parses ordinary Rust `struct`s, `enum`s, `const`s (including private helpers), `impl Endpoint` blocks, `extra_headers`, standard Rustdoc comments (`///` and `//!`), and `#[cfg(test)]` vectors directly with `syn`, emitting a multi-page static HTML portal (readable with or without JS), `spec.json`, and OpenAPI 3.1.0 `openapi.json` into `site/` (gitignored, deployed via GitHub Pages).
 - [`crates/bdnd-core/`](crates/bdnd-core/) - Pure core Rust protocol library (`types`, `profile`, `session`, `crypto`, `transit`, `endpoint`, `api::*`, optional async `BdndClient` with `prepare_at`, `execute`, `execute_envelope`, `execute_text`, `execute_bytes`, `execute_raw`, `download_range`, `download_slice`, and `bootstrap_session`). Contains **zero** documentation-framework dependencies, annotations, or doc-only trait members.
