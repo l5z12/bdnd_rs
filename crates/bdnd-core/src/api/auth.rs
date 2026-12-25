@@ -18,9 +18,52 @@ use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::types::{BinaryStreamResponse, GenericPanResponse};
 use http::Method;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
+
+fn parse_i64_value(value: serde_json::Value) -> std::result::Result<i64, String> {
+    match value {
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .ok_or_else(|| format!("expected i64 number, got {n}")),
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(0)
+            } else {
+                trimmed
+                    .parse::<i64>()
+                    .map_err(|e| format!("invalid integer errno `{s}`: {e}"))
+            }
+        }
+        serde_json::Value::Null => Ok(0),
+        other => Err(format!("expected integer or numeric string, got {other}")),
+    }
+}
+
+fn deserialize_i64_or_string<'de, D>(deserializer: D) -> std::result::Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    parse_i64_value(value).map_err(serde::de::Error::custom)
+}
+
+fn deserialize_opt_i64_or_string<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => parse_i64_value(value)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
 
 /// Request a Passport QR login image URL and channel sign.
 ///
@@ -135,7 +178,9 @@ impl Endpoint for UnicastPoll {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `bduss`, `ptoken`, `stoken`, `uid`, and `username`.
+/// - `0` or `110000`: Success — returns credentials inside the nested `res` JSON object
+///   (`bduss`, `ptoken`, `stoken_list.netdisk`, `stoken`, `uid`, `uname`, `displayname`),
+///   or at the top level on legacy responses (`logonbd.dll @ 0x1803792e0, 0x180345430, 0x180367af0`).
 ///
 /// # Example
 /// ```ignore
@@ -152,8 +197,8 @@ pub struct BdussLogin {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BdussLoginResponse {
-    /// Passport status code (`0` or absent = login succeeded).
-    #[serde(default)]
+    /// Passport status code (`0`, `110000`, or absent = login succeeded; accepts integer or numeric string).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
     pub errno: Option<i64>,
     /// Primary Baidu session cookie (`BDUSS`).
     #[serde(default)]
@@ -164,6 +209,9 @@ pub struct BdussLoginResponse {
     /// Passport-scoped `STOKEN` (`PASS_STOKEN`, distinct from Netdisk `STOKEN`).
     #[serde(default)]
     pub stoken: String,
+    /// Map of product template name (e.g. `"netdisk"`) to product-scoped `STOKEN` value when returned at the top level.
+    #[serde(default)]
+    pub stoken_list: HashMap<String, String>,
     /// Stringified Baidu user ID (`uid`).
     #[serde(default)]
     pub uid: String,
@@ -173,9 +221,135 @@ pub struct BdussLoginResponse {
     /// Optional error message returned when `errno != 0` (`errmsg`).
     #[serde(default)]
     pub errmsg: Option<String>,
-    /// Nested JSON response payload (`res`).
+    /// Nested JSON response payload (`res`) containing `bduss`, `ptoken`, `stoken_list`, `stoken`, `uid`, and `uname`.
     #[serde(default)]
     pub res: Option<serde_json::Value>,
+}
+
+impl BdussLoginResponse {
+    /// Returns `true` when `errno` indicates success (`0`, `110000`, or absent).
+    ///
+    /// Ref: `logonbd.dll @ 0x180345430`.
+    pub fn is_ok(&self) -> bool {
+        matches!(self.errno.unwrap_or(0), 0 | 110000)
+    }
+
+    fn res_object(&self) -> Option<Cow<'_, serde_json::Map<String, serde_json::Value>>> {
+        match self.res.as_ref()? {
+            serde_json::Value::Object(map) => Some(Cow::Borrowed(map)),
+            serde_json::Value::String(raw) => {
+                match serde_json::from_str::<serde_json::Value>(raw).ok()? {
+                    serde_json::Value::Object(map) => Some(Cow::Owned(map)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn res_non_empty_str(&self, key: &str) -> Option<String> {
+        self.res_object()?
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    }
+
+    /// Extract non-empty `bduss` from `res.bduss`, falling back to top-level `bduss`.
+    pub fn effective_bduss(&self) -> Option<String> {
+        self.res_non_empty_str("bduss")
+            .or_else(|| (!self.bduss.is_empty()).then(|| self.bduss.clone()))
+    }
+
+    /// Extract non-empty `ptoken` from `res.ptoken`, falling back to top-level `ptoken`.
+    pub fn effective_ptoken(&self) -> Option<String> {
+        self.res_non_empty_str("ptoken")
+            .or_else(|| (!self.ptoken.is_empty()).then(|| self.ptoken.clone()))
+    }
+
+    /// Extract non-empty product-scoped `stoken` for `tpl` from `res.stoken_list[tpl]`
+    /// (object or JSON-encoded string), falling back to top-level `stoken_list[tpl]`.
+    ///
+    /// Ref: `logonbd.dll @ 0x180367af0`.
+    pub fn effective_stoken_for(&self, tpl: &str) -> Option<String> {
+        if let Some(res) = self.res_object()
+            && let Some(val) = res.get("stoken_list")
+        {
+            match val {
+                serde_json::Value::Object(map) => {
+                    if let Some(s) = map
+                        .get(tpl)
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty())
+                    {
+                        return Some(s.to_owned());
+                    }
+                }
+                serde_json::Value::String(raw) => {
+                    if let Ok(serde_json::Value::Object(map)) =
+                        serde_json::from_str::<serde_json::Value>(raw)
+                        && let Some(s) = map
+                            .get(tpl)
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|s| !s.is_empty())
+                    {
+                        return Some(s.to_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.stoken_list.get(tpl).filter(|s| !s.is_empty()).cloned()
+    }
+
+    /// Extract non-empty Passport-scoped `stoken` from `res.stoken`, falling back to top-level `stoken`.
+    pub fn effective_pass_stoken(&self) -> Option<String> {
+        self.res_non_empty_str("stoken")
+            .or_else(|| (!self.stoken.is_empty()).then(|| self.stoken.clone()))
+    }
+
+    /// Extract non-empty `uid` from `res.uid` (string, `i64`, or `u64`), falling back to top-level `uid`.
+    ///
+    /// Ref: `YunLogic.dll @ 0x1800df730`.
+    pub fn effective_uid(&self) -> Option<String> {
+        if let Some(res) = self.res_object()
+            && let Some(val) = res.get("uid")
+        {
+            match val {
+                serde_json::Value::String(s) if !s.is_empty() => return Some(s.clone()),
+                serde_json::Value::Number(n) => {
+                    if let Some(u) = n.as_u64() {
+                        return Some(u.to_string());
+                    }
+                    if let Some(i) = n.as_i64() {
+                        return Some(i.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        (!self.uid.is_empty()).then(|| self.uid.clone())
+    }
+
+    /// Extract non-empty username from `res.username`, `res.uname`, `res.displayname`,
+    /// falling back to top-level `username`.
+    pub fn effective_username(&self) -> Option<String> {
+        self.res_non_empty_str("username")
+            .or_else(|| self.res_non_empty_str("uname"))
+            .or_else(|| self.res_non_empty_str("displayname"))
+            .or_else(|| (!self.username.is_empty()).then(|| self.username.clone()))
+    }
+
+    /// Build [`crate::session::PassportCredentials`] from the effective nested/top-level fields.
+    pub fn to_passport_credentials(&self) -> crate::session::PassportCredentials {
+        crate::session::PassportCredentials {
+            bduss: self.effective_bduss().unwrap_or_default(),
+            ptoken: self.effective_ptoken().unwrap_or_default(),
+            pass_stoken: self.effective_pass_stoken().unwrap_or_default(),
+            uid: self.effective_uid().unwrap_or_default(),
+            username: self.effective_username().unwrap_or_default(),
+        }
+    }
 }
 
 impl Endpoint for BdussLogin {
@@ -239,12 +413,37 @@ impl PassportAuth {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PassportAuthResponse {
-    /// Passport status code (`0` = success).
-    #[serde(default)]
+    /// Passport status code (`0` = success; accepts integer or numeric string).
+    #[serde(default, deserialize_with = "deserialize_i64_or_string")]
     pub errno: i64,
+    /// Optional Passport error message returned when `errno != 0` (`errmsg`).
+    #[serde(default)]
+    pub errmsg: Option<String>,
+    /// Single-product `STOKEN` fallback returned when `stoken_list` is absent (`logonbd.dll @ 0x180397b70`).
+    #[serde(default)]
+    pub stoken: Option<String>,
     /// Map of product template name (e.g. `"netdisk"`) to product-scoped `STOKEN` value.
     #[serde(default)]
     pub stoken_list: HashMap<String, String>,
+}
+
+impl PassportAuthResponse {
+    /// Resolve the non-empty `STOKEN` for `tpl`, falling back to the single-product `stoken` field.
+    pub fn stoken_for(&self, tpl: &str) -> Option<&str> {
+        self.stoken_list
+            .get(tpl)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.stoken.as_deref().filter(|s| !s.is_empty()))
+    }
+
+    /// Return the server `errmsg` if non-empty, otherwise `"passport auth failed"`.
+    pub fn error_message(&self) -> &str {
+        self.errmsg
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("passport auth failed")
+    }
 }
 
 impl Endpoint for PassportAuth {

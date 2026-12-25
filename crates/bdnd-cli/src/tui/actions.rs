@@ -180,11 +180,7 @@ pub fn spawn_qr_login(client: Bdnd, cancel: CancelToken, tx: UnboundedSender<App
                     return;
                 }
             };
-            let img_url = if qr.img_url.starts_with("//") {
-                format!("https:{}", qr.img_url)
-            } else {
-                qr.img_url.clone()
-            };
+            let img_url = qr.qr_url();
             let matrix = match qr.qr_png_bytes().await {
                 Ok(bytes) => QrMatrix::from_png_bytes(&bytes).ok(),
                 Err(_) => None,

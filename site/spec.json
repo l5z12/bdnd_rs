@@ -6829,8 +6829,8 @@
       "summary": "Exchange confirmed QR login ticket for `BDUSS`, `ptoken`, and `PASS_STOKEN`.",
       "responses": [
         {
-          "code": "0",
-          "description": "Success — returns `bduss`, `ptoken`, `stoken`, `uid`, and `username`."
+          "code": "0 or 110000",
+          "description": "Success — returns credentials inside the nested `res` JSON object"
         }
       ],
       "see_also": [
@@ -6941,6 +6941,7 @@
         "ptoken",
         "res",
         "stoken",
+        "stoken_list",
         "uid",
         "username"
       ],
@@ -6959,7 +6960,7 @@
             ]
           },
           "errno": {
-            "description": "Passport status code (`0` or absent = login succeeded).",
+            "description": "Passport status code (`0`, `110000`, or absent = login succeeded; accepts integer or numeric string).",
             "format": "int64",
             "type": [
               "integer",
@@ -6971,11 +6972,18 @@
             "type": "string"
           },
           "res": {
-            "description": "Nested JSON response payload (`res`)."
+            "description": "Nested JSON response payload (`res`) containing `bduss`, `ptoken`, `stoken_list`, `stoken`, `uid`, and `uname`."
           },
           "stoken": {
             "description": "Passport-scoped `STOKEN` (`PASS_STOKEN`, distinct from Netdisk `STOKEN`).",
             "type": "string"
+          },
+          "stoken_list": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Map of product template name (e.g. `\"netdisk\"`) to product-scoped `STOKEN` value when returned at the top level.",
+            "type": "object"
           },
           "uid": {
             "description": "Stringified Baidu user ID (`uid`).",
@@ -6995,6 +7003,9 @@
         "ptoken": "example",
         "res": {},
         "stoken": "example",
+        "stoken_list": {
+          "key": "example"
+        },
         "uid": "example",
         "username": "example"
       },
@@ -8011,16 +8022,32 @@
         }
       ],
       "response_fields": [
+        "errmsg",
         "errno",
+        "stoken",
         "stoken_list"
       ],
       "response_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "properties": {
+          "errmsg": {
+            "description": "Optional Passport error message returned when `errno != 0` (`errmsg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "errno": {
-            "description": "Passport status code (`0` = success).",
+            "description": "Passport status code (`0` = success; accepts integer or numeric string).",
             "format": "int64",
             "type": "integer"
+          },
+          "stoken": {
+            "description": "Single-product `STOKEN` fallback returned when `stoken_list` is absent (`logonbd.dll @ 0x180397b70`).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "stoken_list": {
             "additionalProperties": {
@@ -8035,6 +8062,7 @@
       },
       "response_example": {
         "errno": 0,
+        "stoken": "example",
         "stoken_list": {
           "key": "example"
         }
@@ -9971,9 +9999,7 @@
           "encoding": "plain",
           "required": true,
           "source": {
-            "kind": "produced_by",
-            "endpoint_id": "auth.bduss_login",
-            "field": "stoken"
+            "kind": "user_input"
           },
           "example": "example_stoken",
           "description": "Product-scoped `STOKEN`."
@@ -10109,9 +10135,7 @@
           "encoding": "plain",
           "required": true,
           "source": {
-            "kind": "produced_by",
-            "endpoint_id": "auth.bduss_login",
-            "field": "stoken"
+            "kind": "user_input"
           },
           "example": "example_stoken",
           "description": "Product-scoped `STOKEN`."

@@ -37,11 +37,7 @@ pub async fn run(client: &Bdnd, action: AuthCommand, as_json: bool) -> Result<()
                     _ = cancel.cancelled() => return Err(Error::Cancelled),
                     res = auth_svc.start_qr_login() => res?,
                 };
-                let img_url = if qr.img_url.starts_with("//") {
-                    format!("https:{}", qr.img_url)
-                } else {
-                    qr.img_url.clone()
-                };
+                let img_url = qr.qr_url();
 
                 let want_png = save_qr.is_some() || open || (!no_qr && !as_json);
                 let png_bytes = if want_png {

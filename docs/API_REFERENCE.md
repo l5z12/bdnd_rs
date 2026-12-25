@@ -345,7 +345,7 @@ Long-poll until confirmed; returns `channel_v` containing the login `v` (`bduss`
 #### `GET https://passport.baidu.com/v2/api/bdusslogin` (`logonbd.dll @ 0x1803792e0`)
 Query: `bduss=<bduss>&callback=&tpl=netdisk&clientfrom=winsdk&client=windows&apiver=v3&display=pcsdk`
 
-Returns `bduss`, `ptoken`, `stoken` (`PASS_STOKEN`), `uid`, `username` (and `res` / `errmsg`).
+Treats both `errno == 0` and `errno == 110000` as success (`logonbd.dll @ 0x180345430`). Credentials are returned inside the nested `res` JSON object (`bduss`, `ptoken`, `stoken_list.netdisk`, `stoken`, `uid`, `uname`/`displayname`). When `res.stoken_list["netdisk"]` is present, `logonbd.dll @ 0x180367af0` and `YunLogic.dll @ 0x180077bc0` use it directly as the product-scoped `netdisk` `STOKEN` without calling `/v3/login/api/auth/`.
 
 ### 5.2 Product `STOKEN` Exchange
 

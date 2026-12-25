@@ -182,6 +182,12 @@ impl BdndClient {
     /// 4. `POST /api/report/user` ([`ReportUser`]) → RC4 `uinfo` → `sign_key`
     /// 5. `GET /rest/2.0/membership/user?method=query` ([`MembershipUserQuery`]) → `vip` / `vip_level`
     pub async fn bootstrap_session(&mut self, creds: &PassportCredentials) -> Result<SessionState> {
+        if creds.bduss.is_empty() {
+            return Err(Error::MissingSessionState("PassportCredentials.bduss"));
+        }
+        if creds.ptoken.is_empty() {
+            return Err(Error::MissingSessionState("PassportCredentials.ptoken"));
+        }
         let auth_resp = self
             .execute(&PassportAuth {
                 bduss: creds.bduss.clone(),
@@ -192,13 +198,12 @@ impl BdndClient {
         if auth_resp.errno != 0 {
             return Err(Error::Api {
                 code: auth_resp.errno,
-                message: "passport auth failed".to_owned(),
+                message: auth_resp.error_message().to_owned(),
             });
         }
         let stoken = auth_resp
-            .stoken_list
-            .get("netdisk")
-            .cloned()
+            .stoken_for("netdisk")
+            .map(str::to_owned)
             .ok_or(Error::MissingSessionState("stoken_list.netdisk"))?;
 
         let cookies = NetdiskCookies {

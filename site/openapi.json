@@ -1383,7 +1383,7 @@
             ]
           },
           "errno": {
-            "description": "Passport status code (`0` or absent = login succeeded).",
+            "description": "Passport status code (`0`, `110000`, or absent = login succeeded; accepts integer or numeric string).",
             "format": "int64",
             "type": [
               "integer",
@@ -1395,11 +1395,18 @@
             "type": "string"
           },
           "res": {
-            "description": "Nested JSON response payload (`res`)."
+            "description": "Nested JSON response payload (`res`) containing `bduss`, `ptoken`, `stoken_list`, `stoken`, `uid`, and `uname`."
           },
           "stoken": {
             "description": "Passport-scoped `STOKEN` (`PASS_STOKEN`, distinct from Netdisk `STOKEN`).",
             "type": "string"
+          },
+          "stoken_list": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Map of product template name (e.g. `\"netdisk\"`) to product-scoped `STOKEN` value when returned at the top level.",
+            "type": "object"
           },
           "uid": {
             "description": "Stringified Baidu user ID (`uid`).",
@@ -8194,10 +8201,24 @@
       },
       "PassportAuthResponse": {
         "properties": {
+          "errmsg": {
+            "description": "Optional Passport error message returned when `errno != 0` (`errmsg`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "errno": {
-            "description": "Passport status code (`0` = success).",
+            "description": "Passport status code (`0` = success; accepts integer or numeric string).",
             "format": "int64",
             "type": "integer"
+          },
+          "stoken": {
+            "description": "Single-product `STOKEN` fallback returned when `stoken_list` is absent (`logonbd.dll @ 0x180397b70`).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "stoken_list": {
             "additionalProperties": {
@@ -66232,6 +66253,9 @@
                   "ptoken": "example",
                   "res": {},
                   "stoken": "example",
+                  "stoken_list": {
+                    "key": "example"
+                  },
                   "uid": "example",
                   "username": "example"
                 },
@@ -66240,7 +66264,7 @@
                 }
               }
             },
-            "description": "0: Success — returns `bduss`, `ptoken`, `stoken`, `uid`, and `username`."
+            "description": "0 or 110000: Success — returns credentials inside the nested `res` JSON object"
           }
         },
         "servers": [
@@ -66259,8 +66283,8 @@
         ],
         "x-responses": [
           {
-            "code": "0",
-            "description": "Success — returns `bduss`, `ptoken`, `stoken`, `uid`, and `username`."
+            "code": "0 or 110000",
+            "description": "Success — returns credentials inside the nested `res` JSON object"
           }
         ],
         "x-status": "typed"
@@ -66994,6 +67018,7 @@
               "application/json": {
                 "example": {
                   "errno": 0,
+                  "stoken": "example",
                   "stoken_list": {
                     "key": "example"
                   }

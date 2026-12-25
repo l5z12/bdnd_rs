@@ -1403,3 +1403,107 @@ fn test_report_device_feedback_prepare_at_and_extra_headers() {
             .any(|(k, v)| k == "x-wiki-access" && v == "wiki_token_abc")
     );
 }
+
+#[test]
+fn test_bduss_login_response_nested_string_and_legacy_shapes() {
+    use bdnd_core::api::auth::{BdussLoginResponse, PassportAuthResponse};
+
+    // 1. Real nested `res` JSON object with errno 110000 and numeric uid
+    let nested: BdussLoginResponse = serde_json::from_value(serde_json::json!({
+        "errno": 110000,
+        "errmsg": "",
+        "res": {
+            "bduss": "REAL_BDUSS",
+            "ptoken": "REAL_PTOKEN",
+            "stoken": "PASS_STOKEN_VAL",
+            "stoken_list": { "netdisk": "NETDISK_STOKEN_VAL" },
+            "uid": 12345u64,
+            "uname": "alice"
+        }
+    }))
+    .unwrap();
+    assert!(nested.is_ok());
+    assert_eq!(nested.effective_bduss().as_deref(), Some("REAL_BDUSS"));
+    assert_eq!(nested.effective_ptoken().as_deref(), Some("REAL_PTOKEN"));
+    assert_eq!(
+        nested.effective_stoken_for("netdisk").as_deref(),
+        Some("NETDISK_STOKEN_VAL")
+    );
+    assert_eq!(
+        nested.effective_pass_stoken().as_deref(),
+        Some("PASS_STOKEN_VAL")
+    );
+    assert_eq!(nested.effective_uid().as_deref(), Some("12345"));
+    assert_eq!(nested.effective_username().as_deref(), Some("alice"));
+    let creds = nested.to_passport_credentials();
+    assert_eq!(creds.bduss, "REAL_BDUSS");
+    assert_eq!(creds.ptoken, "REAL_PTOKEN");
+    assert_eq!(creds.pass_stoken, "PASS_STOKEN_VAL");
+    assert_eq!(creds.uid, "12345");
+    assert_eq!(creds.username, "alice");
+
+    // 2. Stringified `errno`, JSON-stringified `res`, and JSON-stringified `stoken_list`
+    let stringified: BdussLoginResponse = serde_json::from_value(serde_json::json!({
+        "errno": "0",
+        "res": r#"{"bduss":"STR_BDUSS","ptoken":"STR_PTOKEN","stoken_list":"{\"netdisk\":\"STR_NETDISK_STOKEN\"}","uid":"67890","displayname":"Alice Display"}"#
+    }))
+    .unwrap();
+    assert!(stringified.is_ok());
+    assert_eq!(stringified.effective_bduss().as_deref(), Some("STR_BDUSS"));
+    assert_eq!(
+        stringified.effective_ptoken().as_deref(),
+        Some("STR_PTOKEN")
+    );
+    assert_eq!(
+        stringified.effective_stoken_for("netdisk").as_deref(),
+        Some("STR_NETDISK_STOKEN")
+    );
+    assert_eq!(stringified.effective_uid().as_deref(), Some("67890"));
+    assert_eq!(
+        stringified.effective_username().as_deref(),
+        Some("Alice Display")
+    );
+
+    // 3. Legacy top-level fallback
+    let legacy: BdussLoginResponse = serde_json::from_value(serde_json::json!({
+        "errno": 0,
+        "bduss": "LEG_BDUSS",
+        "ptoken": "LEG_PTOKEN",
+        "stoken": "LEG_PASS_STOKEN",
+        "stoken_list": { "netdisk": "LEG_NETDISK_STOKEN" },
+        "uid": "999",
+        "username": "legacy_user"
+    }))
+    .unwrap();
+    assert!(legacy.is_ok());
+    assert_eq!(legacy.effective_bduss().as_deref(), Some("LEG_BDUSS"));
+    assert_eq!(legacy.effective_ptoken().as_deref(), Some("LEG_PTOKEN"));
+    assert_eq!(
+        legacy.effective_stoken_for("netdisk").as_deref(),
+        Some("LEG_NETDISK_STOKEN")
+    );
+    assert_eq!(
+        legacy.effective_pass_stoken().as_deref(),
+        Some("LEG_PASS_STOKEN")
+    );
+    assert_eq!(legacy.effective_uid().as_deref(), Some("999"));
+    assert_eq!(legacy.effective_username().as_deref(), Some("legacy_user"));
+
+    // 4. PassportAuthResponse stringified errno, errmsg, and single-product stoken fallback
+    let err_resp: PassportAuthResponse = serde_json::from_value(serde_json::json!({
+        "errno": "2",
+        "errmsg": "Auth Login Params Not Corret"
+    }))
+    .unwrap();
+    assert_eq!(err_resp.errno, 2);
+    assert_eq!(err_resp.error_message(), "Auth Login Params Not Corret");
+    assert_eq!(err_resp.stoken_for("netdisk"), None);
+
+    let single_stoken: PassportAuthResponse = serde_json::from_value(serde_json::json!({
+        "errno": 0,
+        "stoken": "FALLBACK_STOKEN"
+    }))
+    .unwrap();
+    assert_eq!(single_stoken.errno, 0);
+    assert_eq!(single_stoken.stoken_for("netdisk"), Some("FALLBACK_STOKEN"));
+}
