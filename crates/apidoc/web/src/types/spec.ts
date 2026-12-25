@@ -2,6 +2,7 @@ export interface CategoryMeta {
   match_key: string;
   short_label: string;
   group: string;
+  description?: string;
 }
 
 export interface ArtifactHash {
@@ -206,6 +207,7 @@ export interface CategoryGroup {
   fullLabel: string;
   shortLabel: string;
   group: string;
+  description: string;
   endpoints: EndpointSpec[];
   typedCount: number;
 }

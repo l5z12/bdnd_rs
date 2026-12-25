@@ -35,87 +35,104 @@
     {
       "match_key": "1",
       "short_label": "Auth & Session",
-      "group": "core"
+      "group": "core",
+      "description": "Authentication, Passport QR login, `STOKEN` exchange, and post-login session bootstrap."
     },
     {
       "match_key": "2",
       "short_label": "Tickets & VIP",
-      "group": "core"
+      "group": "core",
+      "description": "Acceleration tickets, membership queries, privilege checks, and video overspeed APIs."
     },
     {
       "match_key": "3",
       "short_label": "Account & Quota",
-      "group": "core"
+      "group": "core",
+      "description": "Account settings, sidebar sliders, service agreements, device feature switches, SafeBox (`/sbox/*`), traffic flow quota, enterprise quota, certification/onboarding (`/api/certuser/*`), AI collection (`/api/jiancang/*`), friend/group pan-codes (`/api/mg/pcode/*`), and user profile endpoints."
     },
     {
       "match_key": "4",
       "short_label": "Upload & Download",
-      "group": "core"
+      "group": "core",
+      "description": "PCS download URL location (`locatedownload` v4.0) with optional transit encryption metadata.\n\nUpload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` → `partcommit` → `create?a=commit`).\n\nUse [`crate::crypto::compute_upload_chunk_size`], [`crate::crypto::compute_slice_md5`], and [`crate::crypto::compute_part_crc32`] to prepare chunk hashes for uploads."
     },
     {
       "match_key": "5",
       "short_label": "Files & Search",
-      "group": "core"
+      "group": "core",
+      "description": "Personal file system, incremental sync (`filediff`), search, metadata, quota, and batch ops. Recent-activity history (`/recent/*`) and duplicate/junk file cleaner (`/api/garbage*`) APIs. Recycle bin endpoints (`/api/recycle/*`)."
     },
     {
       "match_key": "7",
       "short_label": "Sharing",
-      "group": "core"
+      "group": "core",
+      "description": "Sharing, passcode verification, share-to-drive transfer, and async task polling."
     },
     {
       "match_key": "9",
       "short_label": "Offline Download",
-      "group": "core"
+      "group": "core",
+      "description": "Offline download (`cloud_dl`) endpoints on `/rest/2.0/services/cloud_dl`."
     },
     {
       "match_key": "6",
       "short_label": "Sync & Backup",
-      "group": "extra"
+      "group": "extra",
+      "description": "Sync engine, auto-backup center, differential check, and personal/enterprise workspace revision endpoints."
     },
     {
       "match_key": "8",
       "short_label": "IM & Friends",
-      "group": "extra"
+      "group": "extra",
+      "description": "IM / Mbox messaging, friends, groups, auto-reply console, shared-transfer info, transfer cards, AI knowledge notifications, and message media streaming endpoints."
     },
     {
       "match_key": "10",
       "short_label": "Video & Audio",
-      "group": "extra"
+      "group": "extra",
+      "description": "Video/audio streaming, media metadata, and VideoWall management endpoints."
     },
     {
       "match_key": "11",
       "short_label": "AI Features",
-      "group": "extra"
+      "group": "extra",
+      "description": "AI search, query intent, OCR, screenshot cleanup (`/aipic/online/screenclear/*`), AIGC image editing, document conversion (`/api/img2doc/*`), and enterprise AI image metadata endpoints."
     },
     {
       "match_key": "12",
       "short_label": "Knowledge & Wiki",
-      "group": "extra"
+      "group": "extra",
+      "description": "Knowledge base and enterprise wiki endpoints (`/knowledge/*`, `/mid_enterprise_v2/api/knowledge/*`, `/klgbase/path_wiki/wiki/*`)."
     },
     {
       "match_key": "13",
       "short_label": "Enterprise",
-      "group": "extra"
+      "group": "extra",
+      "description": "Enterprise Netdisk (`mid_enterprise_v2`, ACP permissions, and APAAS transcoding) endpoints."
     },
     {
       "match_key": "14",
       "short_label": "Shared Spaces (OSTP)",
-      "group": "extra"
+      "group": "extra",
+      "description": "OSTP multi-user shared space endpoints (`/api/ostp/*`, `/ostp/sharedspace/*`, `/mid_mucw/*`)."
     },
     {
       "match_key": "15",
       "short_label": "DSS Push & Invoker",
-      "group": "extra"
+      "group": "extra",
+      "description": "DSS push, device registration, remote commands, browser invoker (`/api/invoker/*`), and push channel SDK (`/rest/2.0/channel*` on `channel.api.duapp.com`) endpoints."
     },
     {
       "match_key": "16",
       "short_label": "Activities & Coins",
-      "group": "extra"
+      "group": "extra",
+      "description": "Promotional activities, channel banners, unread notification counters, coins/check-in, reward center, recommendation suggestions, and template endpoints."
     },
     {
       "match_key": "17",
       "short_label": "Config & Telemetry",
-      "group": "extra"
+      "group": "extra",
+      "description": "Client configuration, multi-device checks, XPAN IoT/FX, P2P FGID/IPv6 signaling, HTTPDNS, risk reporting, and telemetry endpoints."
     }
   ],
   "ref_aliases": {

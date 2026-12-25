@@ -14,10 +14,10 @@ pub mod workflows;
 
 use crate::config::{ApidocConfig, TypedStatusMode};
 use crate::spec::{
-    AlgorithmSpec, ConstSpec, EncodingSpec, EndpointSpec, ParamLocation, ProfileSpec, ProtocolSpec,
-    TokenSpec, ValueSource, WorkflowSpec,
+    AlgorithmSpec, CategoryMeta, ConstSpec, EncodingSpec, EndpointSpec, ParamLocation, ProfileSpec,
+    ProtocolSpec, TokenSpec, ValueSource, WorkflowSpec,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// Scan a standalone Rust crate directory with default settings (no `apidoc.toml` required).
@@ -99,6 +99,9 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
         }
     });
 
+    let mut category_meta = cfg.category_meta.clone();
+    populate_category_descriptions(&mut category_meta, &endpoints, &index);
+
     let mut spec = ProtocolSpec {
         title,
         brand,
@@ -107,7 +110,7 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
         sdk_version,
         kernel_version,
         artifacts: cfg.artifacts.clone(),
-        category_meta: cfg.category_meta.clone(),
+        category_meta,
         ref_aliases: cfg.ref_aliases.clone(),
         var_aliases: cfg.var_aliases.clone(),
         show_typed_status: false,
@@ -141,6 +144,102 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
     };
 
     Ok(spec)
+}
+
+fn populate_category_descriptions(
+    category_meta: &mut Vec<CategoryMeta>,
+    endpoints: &[EndpointSpec],
+    index: &index::CrateIndex,
+) {
+    let mut mod_counts_by_cat: BTreeMap<String, HashMap<String, usize>> = BTreeMap::new();
+    for ep in endpoints {
+        if ep.module_path.is_empty() {
+            continue;
+        }
+        *mod_counts_by_cat
+            .entry(ep.category.clone())
+            .or_default()
+            .entry(ep.module_path.clone())
+            .or_insert(0) += 1;
+    }
+
+    for (cat, mod_counts) in mod_counts_by_cat {
+        let mut mods: Vec<(String, usize)> = mod_counts.into_iter().collect();
+        mods.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+        let mut preambles: Vec<String> = Vec::new();
+        for (mod_path, _) in mods {
+            if let Some(m) = index.modules.get(&mod_path) {
+                let p = extract_module_preamble(&m.doc_raw);
+                if !p.is_empty() && !preambles.contains(&p) {
+                    preambles.push(p);
+                }
+            }
+        }
+        if preambles.is_empty() {
+            continue;
+        }
+
+        let has_multi_para = preambles.iter().any(|p| p.contains("\n\n"));
+        let combined = if has_multi_para {
+            preambles.join("\n\n")
+        } else {
+            preambles.join(" ")
+        };
+
+        let (num_prefix, clean_name) = split_category_label(&cat);
+        if let Some(meta) = category_meta.iter_mut().find(|m| {
+            (num_prefix.is_some() && num_prefix == Some(m.match_key.as_str()))
+                || m.match_key == cat
+                || m.match_key == clean_name
+        }) {
+            if meta.description.is_empty() {
+                meta.description = combined;
+            }
+        } else {
+            category_meta.push(CategoryMeta {
+                match_key: cat,
+                short_label: String::new(),
+                group: String::new(),
+                description: combined,
+            });
+        }
+    }
+}
+
+fn split_category_label(category: &str) -> (Option<&str>, String) {
+    if let Some((prefix, rest)) = category.split_once('.')
+        && !prefix.is_empty()
+        && prefix.bytes().all(|b| b.is_ascii_digit())
+    {
+        return (Some(prefix), rest.trim().replace('`', ""));
+    }
+    (None, category.replace('`', ""))
+}
+
+fn extract_module_preamble(doc_raw: &str) -> String {
+    let mut paragraphs: Vec<String> = Vec::new();
+    let mut cur: Vec<&str> = Vec::new();
+
+    for raw_line in doc_raw.lines() {
+        let line = raw_line.strip_prefix(' ').unwrap_or(raw_line);
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') {
+            break;
+        }
+        if trimmed.is_empty() {
+            if !cur.is_empty() {
+                paragraphs.push(cur.join(" "));
+                cur.clear();
+            }
+        } else {
+            cur.push(trimmed);
+        }
+    }
+    if !cur.is_empty() {
+        paragraphs.push(cur.join(" "));
+    }
+    paragraphs.join("\n\n")
 }
 
 fn propagate_stage_labels(tokens: &mut [TokenSpec]) {

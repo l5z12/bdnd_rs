@@ -322,8 +322,16 @@ export function OverviewPage({
                         : cat.endpoints.length}
                     </Badge>
                   </div>
-                  <p className="mt-1.5 line-clamp-1 text-xs text-muted-foreground">
-                    {cat.name}
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                    {cat.description ? (
+                      <InlineMd
+                        db={db}
+                        text={cat.description.split("\n\n")[0]}
+                        links={false}
+                      />
+                    ) : (
+                      cat.name
+                    )}
                   </p>
                 </div>
                 {db.showTypedStatus ? (

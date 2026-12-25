@@ -362,6 +362,46 @@ fn test_auto_generated_bdnd_core_spec_complete_and_valid() {
     assert!(openapi_str.contains(r#""application/octet-stream""#));
     assert!(openapi_str.contains("https://openapi.baidu.com"));
 
+    // Verify category descriptions are populated from module //! doc comments
+    assert!(!spec.category_meta.is_empty());
+    for meta in &spec.category_meta {
+        assert!(
+            !meta.description.is_empty(),
+            "category `{}` is missing description",
+            meta.match_key
+        );
+    }
+    let cat2 = spec
+        .category_meta
+        .iter()
+        .find(|m| m.match_key == "2")
+        .expect("category 2 meta");
+    assert!(
+        cat2.description.contains("Acceleration tickets"),
+        "unexpected category 2 description: {}",
+        cat2.description
+    );
+    let cat4 = spec
+        .category_meta
+        .iter()
+        .find(|m| m.match_key == "4")
+        .expect("category 4 meta");
+    assert!(
+        cat4.description.contains("Upload pipeline") && cat4.description.contains("locatedownload"),
+        "expected combined upload+download description on category 4, got: {}",
+        cat4.description
+    );
+    let tags = openapi["tags"].as_array().expect("openapi tags array");
+    assert!(!tags.is_empty());
+    for tag in tags {
+        assert!(
+            tag.get("description")
+                .and_then(|v| v.as_str())
+                .is_some_and(|d| !d.is_empty()),
+            "openapi tag missing description: {tag}"
+        );
+    }
+
     // Verify show_typed_status switch: Auto hides when 100% typed, Always forces on, Never forces off
     assert!(
         !spec.show_typed_status,

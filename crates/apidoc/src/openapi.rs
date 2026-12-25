@@ -33,7 +33,13 @@ pub fn to_openapi(spec: &ProtocolSpec) -> Value {
 
     for ep in &spec.endpoints {
         if tags_seen.insert(ep.category.clone()) {
-            tags.push(json!({ "name": ep.category }));
+            let mut tag = json!({ "name": ep.category });
+            if let Some(desc) = find_category_description(spec, &ep.category)
+                && let Some(obj) = tag.as_object_mut()
+            {
+                obj.insert("description".into(), Value::String(desc.to_owned()));
+            }
+            tags.push(tag);
         }
 
         let (raw_path, url_server) = split_host_and_path(&ep.path);
@@ -135,6 +141,26 @@ fn extract_security_schemes(spec: &ProtocolSpec) -> Value {
         );
     }
     Value::Object(schemes)
+}
+
+fn find_category_description<'a>(spec: &'a ProtocolSpec, category: &str) -> Option<&'a str> {
+    let (num_prefix, clean_name) = if let Some((prefix, rest)) = category.split_once('.')
+        && !prefix.is_empty()
+        && prefix.bytes().all(|b| b.is_ascii_digit())
+    {
+        (Some(prefix), rest.trim().replace('`', ""))
+    } else {
+        (None, category.replace('`', ""))
+    };
+    spec.category_meta
+        .iter()
+        .find(|m| {
+            (num_prefix.is_some() && num_prefix == Some(m.match_key.as_str()))
+                || m.match_key == category
+                || m.match_key == clean_name
+        })
+        .map(|m| m.description.as_str())
+        .filter(|d| !d.is_empty())
 }
 
 fn build_operation(
