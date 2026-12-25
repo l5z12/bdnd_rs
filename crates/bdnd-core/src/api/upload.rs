@@ -1,0 +1,797 @@
+//! Upload pipeline endpoints (`rapidupload` → `precreate` → `locateupload` → `superfile2` →
+//! `partcommit` → `create?a=commit`).
+//!
+//! Use [`crate::crypto::compute_upload_chunk_size`], [`crate::crypto::compute_slice_md5`], and
+//! [`crate::crypto::compute_part_crc32`] to prepare chunk hashes for uploads.
+//!
+//! # Workflow: File Upload Pipeline (Rapid -> Chunked)
+//!
+//! Deduplicated `rapidupload` attempt followed by chunked `precreate` → `superfile2` → `partcommit` → `commit`.
+//!
+//! 1. **Compute Hashes & Block Size**: Compute `upload_chunk_size(file_size)`, `content-md5`, `256 KiB` `slice-md5`, and per-chunk MD5 `block_list`. Produces: `block_list`, `slice-md5`.
+//! 2. **Attempt Rapid Upload** ([`RapidUpload`]): If `errno == 0`, file is instantly deduplicated and upload is done. Produces: `fs_id`.
+//! 3. **Initialize Session (Precreate)** ([`Precreate`]): Obtain `uploadid` and list of missing chunk indices. Produces: `uploadid`.
+//! 4. **Resolve Edge Upload Servers** ([`LocateUpload`]): Fetch nearest PCS upload server origin. Produces: `server_origin`.
+//! 5. **Upload Chunks & Commit Parts** ([`Superfile2Upload`]): POST each chunk with `partseq` + `partoffset` to `superfile2`, then checkpoint via `/api/batch/partcommit` with `part_crc32`. Produces: `part_md5`.
+//! 6. **Finalize File** ([`CreateCommit`]): POST `/api/create?a=commit` with `uploadid` and full `block_list`. Produces: `fs_id`.
+
+use crate::endpoint::{Endpoint, Params, RequestBody};
+use crate::error::Result;
+use crate::profile::TransportProfile;
+use crate::types::{AppId, HexMd5Lower, RemotePath, UploadRtype};
+use http::Method;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+/// Attempts instant server-side deduplication using full file MD5 and first-256 KiB `slice-md5`.
+///
+/// If `errno == 0`, the file is instantly created with zero chunk uploads. Otherwise fall back
+/// to [`Precreate`]. Enterprise uploads use `/mid_enterprise_v2/api/rapidupload`.
+///
+/// Ref: `bnusdk.dll @ 0x180223ce0, 0x18028f250`.
+///
+/// # Responses
+///
+/// - `0`: Deduplication hit — file created immediately.
+/// - `404`: File not found on server; proceed with chunked upload.
+///
+/// # Example
+/// ```ignore
+/// let r = client.execute(&upload::RapidUpload {
+///     path,
+///     content_length,
+///     content_md5,
+///     slice_md5,
+///     rtype: UploadRtype::Rename,
+///     local_ctime: None,
+///     local_mtime: None,
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`Precreate`]
+/// - [`crate::crypto::compute_upload_chunk_size`]
+#[derive(Debug, Clone)]
+pub struct RapidUpload {
+    /// Target remote path.
+    pub path: RemotePath,
+    /// Exact file size in bytes.
+    pub content_length: u64,
+    /// MD5 of complete file.
+    pub content_md5: HexMd5Lower,
+    /// MD5 of first `min(size, 256 KiB)` bytes (`compute_slice_md5`).
+    pub slice_md5: HexMd5Lower,
+    /// Duplicate policy: `0`=fail, `1`=rename, `2`=rename-on-diff, `3`=overwrite.
+    pub rtype: UploadRtype,
+    /// Optional local creation Unix timestamp.
+    pub local_ctime: Option<u64>,
+    /// Optional local modification Unix timestamp.
+    pub local_mtime: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RapidUploadResponse {
+    /// API status code (`0` = instant rapid-upload hit; `404` = miss, proceed to [`Precreate`]).
+    pub errno: i64,
+    /// Created file metadata (`fs_id`, `path`, `size`, `md5`) when `errno == 0`.
+    #[serde(default)]
+    pub info: Option<serde_json::Value>,
+}
+
+impl Endpoint for RapidUpload {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/rapidupload";
+    type Response = RapidUploadResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("path", &self.path)
+            .push("content-length", self.content_length)
+            .push("autoinit", 1)
+            .push("method", "post")
+            .push("rtype", self.rtype)
+            .push("content-md5", &self.content_md5)
+            .push("slice-md5", &self.slice_md5)
+            .push_opt("local_ctime", self.local_ctime)
+            .push_opt("local_mtime", self.local_mtime);
+        Ok(form.into_form())
+    }
+}
+
+/// Initializes a chunked upload session and returns `uploadid` + missing block indices.
+///
+/// Enterprise uploads use `/mid_enterprise_v2/api/precreate`; OSTP shared-space uploads use
+/// `/api/ostp/file/upload/precreate` with `app_id=118511220`.
+///
+/// Ref: `bnusdk.dll @ 0x180221570`.
+///
+/// # Responses
+///
+/// - `0`: Session created — check `return_type` (`1`=chunked upload, `2`=rapid upload hit).
+///
+/// # Example
+/// ```ignore
+/// let pre = client.execute(&upload::Precreate {
+///     path,
+///     size,
+///     isdir: false,
+///     rtype: UploadRtype::Rename,
+///     block_list,
+///     content_md5: None,
+///     slice_md5: None,
+///     local_ctime: None,
+///     local_mtime: None,
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`LocateUpload`]
+/// - [`Superfile2Upload`]
+#[derive(Debug, Clone)]
+pub struct Precreate {
+    /// Target remote file path.
+    pub path: RemotePath,
+    /// File size in bytes.
+    pub size: u64,
+    /// `0`=file, `1`=directory.
+    pub isdir: bool,
+    /// Duplicate resolution policy (`UploadRtype`).
+    pub rtype: UploadRtype,
+    /// JSON array of lowercase hex MD5 per chunk (sized via `upload_chunk_size`).
+    pub block_list: Vec<HexMd5Lower>,
+    /// Optional full file MD5 for rapid-upload shortcut.
+    pub content_md5: Option<HexMd5Lower>,
+    /// Optional first-256 KiB slice MD5.
+    pub slice_md5: Option<HexMd5Lower>,
+    /// Optional local file creation Unix timestamp in seconds.
+    pub local_ctime: Option<u64>,
+    /// Optional local file modification Unix timestamp in seconds.
+    pub local_mtime: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PrecreateResponse {
+    /// API status code (`0` = upload session allocated).
+    pub errno: i64,
+    /// Per-file multipart upload session identifier.
+    #[serde(default)]
+    pub uploadid: String,
+    /// `1` = chunked upload required, `2` = rapid upload succeeded directly.
+    #[serde(default)]
+    pub return_type: u8,
+    /// Zero-based indices of chunks the server still needs uploaded.
+    #[serde(default)]
+    pub block_list: Vec<u32>,
+}
+
+impl Endpoint for Precreate {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/precreate";
+    type Response = PrecreateResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("path", &self.path)
+            .push("size", self.size)
+            .push_bool("isdir", self.isdir)
+            .push("autoinit", 1)
+            .push("method", "post")
+            .push("rtype", self.rtype)
+            .push_json("block_list", &self.block_list)?
+            .push_opt("content-md5", self.content_md5.as_ref())
+            .push_opt("slice-md5", self.slice_md5.as_ref())
+            .push_opt("local_ctime", self.local_ctime)
+            .push_opt("local_mtime", self.local_mtime);
+        Ok(form.into_form())
+    }
+}
+
+/// Resolves edge PCS upload servers for `superfile2` chunk uploads.
+///
+/// Defaults to `esl=1`, `ehps=0`, `upload_version=2.0`, and `x-enable-resume=1`; workspace uploads
+/// also pass `product_type=workspace`.
+///
+/// Ref: `bnusdk.dll @ 0x18028ce30, 0x180220400`.
+///
+/// # Responses
+///
+/// - `0`: HTTP `200` / `errno: 0`: returns `host` and ranked `servers[]` origins.
+/// - `31023/31024`: Invalid `uploadid` or parameter error.
+///
+/// # Example
+/// ```ignore
+/// let loc = client.execute(&upload::LocateUpload {
+///     app_id: AppId::Personal,
+///     path,
+///     uploadid: pre.uploadid,
+///     ehps: 0,
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`Superfile2Upload`]
+#[derive(Debug, Clone)]
+pub struct LocateUpload {
+    /// Personal/Enterprise/OSTP `app_id`.
+    pub app_id: AppId,
+    /// Target remote path.
+    pub path: RemotePath,
+    /// Session ID from [`Precreate`].
+    pub uploadid: String,
+    /// HTTPS flag (`0` default).
+    pub ehps: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocateUploadServer {
+    /// PCS edge server origin URL (e.g. `https://c3.pcs.baidu.com`).
+    pub server: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LocateUploadResponse {
+    /// Primary recommended PCS upload hostname.
+    #[serde(default)]
+    pub host: String,
+    /// Ranked list of candidate PCS upload edge servers (`servers[]`).
+    #[serde(default)]
+    pub servers: Vec<LocateUploadServer>,
+}
+
+impl Endpoint for LocateUpload {
+    const METHOD: Method = Method::GET;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPcs;
+    const PATH: &'static str = "/rest/2.0/pcs/file";
+    type Response = LocateUploadResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query
+            .push("method", "locateupload")
+            .push("esl", 1)
+            .push("ehps", self.ehps)
+            .push("upload_version", "2.0")
+            .push("app_id", self.app_id)
+            .push("uploadid", &self.uploadid)
+            .push("path", &self.path)
+            .push("x-enable-resume", 1);
+        Ok(query.into_vec())
+    }
+}
+
+/// Uploads a single chunk to PCS `superfile2` (`method=upload`).
+///
+/// Accepts either `multipart/form-data` (`name="filename"`, `filename="name"`, part
+/// `Content-Type: application/octet-stream`) or a raw `application/octet-stream` body. Enterprise
+/// uploads append `product_type=enterprise`; resumable uploads pass `x-enable-resume=1`. Record
+/// the returned `md5` into [`PartCommit`] (with `part_crc32`) and into the final `block_list`
+/// passed to [`CreateCommit`].
+///
+/// Ref: `bnusdk.dll @ 0x18028f970, 0x1800852e0`.
+///
+/// # Responses
+///
+/// - `200`: Chunk stored — returns server-verified `md5` and `request_id`.
+/// - `31299/31363`: Invalid `uploadid` or chunk offset mismatch.
+///
+/// # Example
+/// ```ignore
+/// let part = client.execute(&upload::Superfile2Upload {
+///     server_origin: None,
+///     app_id: AppId::Personal,
+///     path,
+///     uploadid,
+///     partseq: 0,
+///     partoffset: 0,
+///     chunk_bytes,
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`PartCommit`]
+#[derive(Debug, Clone)]
+pub struct Superfile2Upload {
+    /// Edge server origin from [`LocateUpload`] (e.g. `"https://c3.pcs.baidu.com"`), or `None`
+    /// for `d.pcs.baidu.com`.
+    pub server_origin: Option<String>,
+    /// Personal/Enterprise/OSTP `app_id`.
+    pub app_id: AppId,
+    /// Target remote path.
+    pub path: RemotePath,
+    /// Session ID from [`Precreate`].
+    pub uploadid: String,
+    /// 0-based chunk index.
+    pub partseq: u32,
+    /// Byte offset of this chunk within the source file (`partseq * block_size`).
+    pub partoffset: u64,
+    /// Raw file chunk bytes (`application/octet-stream`).
+    pub chunk_bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Superfile2UploadResponse {
+    /// Server-verified 32-char lowercase hex MD5 of the uploaded chunk (collect into `block_list` for [`CreateCommit`]).
+    pub md5: String,
+    /// Server-assigned trace/request identifier.
+    #[serde(default)]
+    pub request_id: Option<serde_json::Value>,
+}
+
+impl Endpoint for Superfile2Upload {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPcs;
+    const PATH: &'static str = "/rest/2.0/pcs/superfile2";
+    type Response = Superfile2UploadResponse;
+
+    fn host_override(&self) -> Option<&str> {
+        self.server_origin.as_deref()
+    }
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query
+            .push("method", "upload")
+            .push("path", &self.path)
+            .push("uploadid", &self.uploadid)
+            .push("partseq", self.partseq)
+            .push("partoffset", self.partoffset)
+            .push("x-enable-resume", 1)
+            .push("app_id", self.app_id);
+        Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        Ok(RequestBody::RawBytes {
+            content_type: "application/octet-stream",
+            bytes: self.chunk_bytes.clone(),
+        })
+    }
+}
+
+/// Single uploaded chunk entry submitted inside `part_info` for [`PartCommit`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PartCommitEntry {
+    /// 0-based chunk index (`part_id`).
+    pub part_id: u32,
+    /// Exact chunk byte length (`part_size`).
+    pub part_size: u64,
+    /// 32-char lowercase hex MD5 returned by [`Superfile2Upload`] (`part_md5`).
+    pub part_md5: HexMd5Lower,
+    /// Unsigned 32-bit IEEE 802.3 CRC-32 of the chunk bytes (`part_crc32`).
+    pub part_crc32: u32,
+}
+
+#[derive(Serialize)]
+struct PartInfoEnvelope<'a> {
+    part_info: &'a [PartCommitEntry],
+}
+
+/// Registers one or more completed `superfile2` chunks with their size, MD5, and IEEE CRC-32.
+///
+/// Serializes `part_info={"part_info":[{"part_id":...,"part_size":...,"part_md5":"...","part_crc32":...}]}`.
+/// Enterprise uploads use `/mid_enterprise_v2/api/partcommit`.
+///
+/// Ref: `bnusdk.dll @ 0x18028d430, 0x18021fd20, 0x1802284d0`.
+///
+/// # Responses
+/// - `0`: Success — chunk checkpoint recorded.
+/// - `!= 0`: Checksum mismatch or expired `uploadid`.
+///
+/// # Example
+/// ```ignore
+/// client.execute(&upload::PartCommit {
+///     part_info: vec![upload::PartCommitEntry {
+///         part_id: 0,
+///         part_size: 4_194_304,
+///         part_md5,
+///         part_crc32,
+///     }],
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`CreateCommit`]
+#[derive(Debug, Clone)]
+pub struct PartCommit {
+    /// Batch of uploaded chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) serialized inside `{"part_info":[...]}`.
+    pub part_info: Vec<PartCommitEntry>,
+}
+
+/// Response returned by [`PartCommit`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PartCommitResponse {
+    /// API status code (`0` = chunk checkpoint recorded).
+    #[serde(default)]
+    pub errno: i64,
+    /// Server-assigned trace/request identifier.
+    #[serde(default)]
+    pub request_id: Option<serde_json::Value>,
+    /// Additional server response fields.
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+impl Endpoint for PartCommit {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/batch/partcommit";
+    type Response = PartCommitResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push_json(
+            "part_info",
+            &PartInfoEnvelope {
+                part_info: &self.part_info,
+            },
+        )?;
+        Ok(form.into_form())
+    }
+}
+
+/// Queries already-committed chunk descriptors (`part_id`, `part_md5`, `part_crc32`, `part_size`)
+/// for resuming an interrupted upload.
+///
+/// Enterprise uploads use `/mid_enterprise_v2/api/getpartlist`. The response `part_list[]` array
+/// contains objects with `part_id`, `part_md5`, `part_crc32`, and `part_size`.
+///
+/// Ref: `bnusdk.dll @ 0x18028d9a0, 0x180220940, 0x180227a10`.
+///
+/// # Responses
+/// - `0`: Success — returns committed `part_list[]` entries (`part_id`, `part_md5`, `part_crc32`, `part_size`).
+/// - `!= 0`: Upload session not found or expired.
+///
+/// # Example
+/// ```ignore
+/// let parts = client.execute(&upload::GetPartList { path, uploadid, part_list: vec![0, 1] }).await?;
+/// ```
+#[derive(Debug, Clone)]
+pub struct GetPartList {
+    /// Target remote path.
+    pub path: RemotePath,
+    /// Session ID from [`Precreate`].
+    pub uploadid: String,
+    /// 0-based chunk indices to check (`part_list=[0,1,...]`).
+    pub part_list: Vec<u32>,
+}
+
+/// Response returned by [`GetPartList`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GetPartListResponse {
+    /// API status code (`0` = success).
+    #[serde(default)]
+    pub errno: i64,
+    /// Committed chunk descriptors (`part_id`, `part_size`, `part_md5`, `part_crc32`) for resume.
+    #[serde(default)]
+    pub part_list: Vec<serde_json::Value>,
+    /// Server-assigned trace/request identifier.
+    #[serde(default)]
+    pub request_id: Option<serde_json::Value>,
+    /// Additional server response fields.
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+impl Endpoint for GetPartList {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/batch/getpartlist";
+    type Response = GetPartListResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("path", &self.path)
+            .push_json("part_list", &self.part_list)?
+            .push("uploadid", &self.uploadid)
+            .push("method", "post");
+        Ok(form.into_form())
+    }
+}
+
+/// Finalizes all uploaded chunks into a permanent Netdisk file (or creates a folder when
+/// `isdir=true`).
+///
+/// Omit `uploadid` when `isdir=true`. Enterprise uploads use
+/// `/mid_enterprise_v2/api/create?a=commit`; OSTP shared-space uploads use
+/// `/api/ostp/file/upload/create?a=commit` with `app_id=118511220`. Incremental/diff uploads may
+/// also include `dst_size`, `diff_md5`, `dst_md5`, and `dst_block_list`.
+///
+/// Ref: `bnusdk.dll @ 0x18021df70, 0x18028bd30`.
+///
+/// # Responses
+///
+/// - `0`: Success — returns committed `fs_id`, `path`, `size`, and `md5`.
+/// - `-7`: Invalid filename or illegal characters in `path`.
+/// - `-8`: Target file/directory already exists (`rtype=0`).
+/// - `10`: Target parent directory does not exist or quota exceeded.
+/// - `31079`: Chunk MD5 `block_list` mismatch against uploaded parts.
+///
+/// # Example
+/// ```ignore
+/// let file = client.execute(&upload::CreateCommit {
+///     path,
+///     size,
+///     isdir: false,
+///     uploadid: Some(uploadid),
+///     block_list,
+///     rtype: UploadRtype::Rename,
+///     local_ctime: None,
+///     local_mtime: None,
+/// }).await?;
+/// ```
+#[derive(Debug, Clone)]
+pub struct CreateCommit {
+    /// Target remote path.
+    pub path: RemotePath,
+    /// Total file size in bytes.
+    pub size: u64,
+    /// `0`=file, `1`=create directory.
+    pub isdir: bool,
+    /// Upload session ID from [`Precreate`] (omit when creating a directory).
+    pub uploadid: Option<String>,
+    /// Ordered chunk MD5 list serialized as JSON array.
+    pub block_list: Vec<HexMd5Lower>,
+    /// Duplicate filename policy (`UploadRtype`).
+    pub rtype: UploadRtype,
+    /// Optional local file creation Unix timestamp in seconds.
+    pub local_ctime: Option<u64>,
+    /// Optional local file modification Unix timestamp in seconds.
+    pub local_mtime: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CreateCommitResponse {
+    /// API status code (`0` = file or directory committed).
+    pub errno: i64,
+    /// Newly assigned 64-bit unique file or directory ID (`fs_id`).
+    #[serde(default)]
+    pub fs_id: u64,
+    /// Committed remote POSIX path (may differ from requested path if renamed by `rtype`).
+    #[serde(default)]
+    pub path: String,
+    /// Final committed file size in bytes (`0` for directories).
+    #[serde(default)]
+    pub size: u64,
+    /// Final file MD5 digest (`None` for directories).
+    #[serde(default)]
+    pub md5: Option<String>,
+    /// Server creation Unix timestamp in seconds.
+    #[serde(default)]
+    pub ctime: Option<u64>,
+    /// Server modification Unix timestamp in seconds.
+    #[serde(default)]
+    pub mtime: Option<u64>,
+}
+
+impl Endpoint for CreateCommit {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/create";
+    type Response = CreateCommitResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query.push("a", "commit");
+        Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("path", &self.path)
+            .push("size", self.size)
+            .push_bool("isdir", self.isdir)
+            .push("method", "post")
+            .push("rtype", self.rtype)
+            .push_json("block_list", &self.block_list)?
+            .push_opt("uploadid", self.uploadid.as_deref())
+            .push_opt("local_ctime", self.local_ctime)
+            .push_opt("local_mtime", self.local_mtime);
+        Ok(form.into_form())
+    }
+}
+
+/// Response for batch precreate / file-list / commit operations.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BatchUploadResponse {
+    /// API status code (`0` = success).
+    #[serde(default, alias = "error_code")]
+    pub errno: i64,
+    /// Per-file batch result entries (`file_res`, containing `hit` and `info`; keyed by task ID in the JSON map).
+    #[serde(default)]
+    pub file_res: Vec<serde_json::Value>,
+    /// Batch upload session ID (`uploadid`).
+    #[serde(default)]
+    pub uploadid: Option<String>,
+    /// Additional batch upload metadata fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// Batch precreate for small-file uploads (`/api/batchprecreate`).
+///
+/// Form field `param` carries a JSON object containing `file_info` as a task-ID-keyed JSON map
+/// (not an array), with each entry holding `path`, `target_path`, `size`, `isdir`, `block_list`,
+/// `content-md5`, `slice-md5`, `local_ctime`, `local_mtime`, and optional `rtype`. Enterprise
+/// uploads use `/mid_enterprise_v2/api/batchprecreate`.
+///
+/// Ref: `bnusdk.dll @ 0x18028a160, 0x1801e55a0`.
+///
+/// # Responses
+///
+/// - `0`: Success — returns `uploadid` and per-file `file_res`.
+///
+/// # Example
+/// ```ignore
+/// let resp = client.execute(&upload::BatchPrecreate {
+///     param: serde_json::json!({ "file_info": [] }).to_string(),
+/// }).await?;
+/// ```
+///
+/// # See also
+/// - [`BatchGetFileList`]
+/// - [`Superfile2BatchUpload`]
+/// - [`BatchCreateCommit`]
+#[derive(Debug, Clone)]
+pub struct BatchPrecreate {
+    /// JSON-serialized batch file descriptors (`param`).
+    pub param: String,
+}
+
+impl Endpoint for BatchPrecreate {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/batchprecreate";
+    type Response = BatchUploadResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("param", &self.param);
+        Ok(form.into_form())
+    }
+}
+
+/// Queries per-file rapid-upload hits during a batch upload (`/api/batch/getfilelist`).
+///
+/// Form field `param` carries `uploadid` and `file_info` as a task-ID-keyed JSON map (not an
+/// array), with each entry containing `path`, `size`, `md5`, and `slice_md5`. Enterprise uploads
+/// use `/mid_enterprise_v2/api/getfilelist`.
+///
+/// Ref: `bnusdk.dll @ 0x18028c8c0, 0x1801e4b60, 0x1801f0110`.
+///
+/// # Responses
+///
+/// - `0`: HTTP `200` / `errno: 0`: success — returns task-ID-keyed `file_res` entries containing `hit` and `info`.
+///
+/// # Example
+/// ```ignore
+/// let resp = client.execute(&upload::BatchGetFileList {
+///     param: serde_json::json!({ "file_info": [] }).to_string(),
+/// }).await?;
+/// ```
+#[derive(Debug, Clone)]
+pub struct BatchGetFileList {
+    /// JSON-serialized batch lookup payload (`param`).
+    pub param: String,
+}
+
+impl Endpoint for BatchGetFileList {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/batch/getfilelist";
+    type Response = BatchUploadResponse;
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("param", &self.param);
+        Ok(form.into_form())
+    }
+}
+
+/// Uploads a batched small-file blob part to `superfile2` (`method=batchupload`).
+///
+/// Default max batch block size is `6 MiB` (`batch_upload_max_block_size`). Enterprise uploads
+/// append `product_type=enterprise`; retries append `wp_retry_num`.
+///
+/// Ref: `bnusdk.dll @ 0x18028a6d0, 0x1801df650`.
+///
+/// # Responses
+///
+/// - `0`: HTTP `200` / `errno: 0`: success — returns uploaded batch part `md5` and `request_id`.
+///
+/// # Example
+/// ```ignore
+/// let resp = client.execute(&upload::Superfile2BatchUpload {
+///     uploadid: "<uploadid>".into(),
+///     partseq: 0,
+///     enterprise: false,
+///     wp_retry_num: None,
+///     chunk: bytes,
+/// }).await?;
+/// ```
+#[derive(Debug, Clone)]
+pub struct Superfile2BatchUpload {
+    /// Upload session ID (`uploadid`) from [`BatchPrecreate`].
+    pub uploadid: String,
+    /// 0-based batch part sequence number (`partseq`).
+    pub partseq: u32,
+    /// Appends `product_type=enterprise` when `true`.
+    pub enterprise: bool,
+    /// Optional retry counter (`wp_retry_num`).
+    pub wp_retry_num: Option<u32>,
+    /// Raw concatenated small-file batch payload bytes.
+    pub chunk: Vec<u8>,
+}
+
+impl Endpoint for Superfile2BatchUpload {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPcs;
+    const PATH: &'static str = "/rest/2.0/pcs/superfile2";
+    type Response = Superfile2UploadResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query
+            .push("method", "batchupload")
+            .push("uploadid", &self.uploadid)
+            .push("partseq", self.partseq);
+        if self.enterprise {
+            query.push("product_type", "enterprise");
+        }
+        query.push_opt("wp_retry_num", self.wp_retry_num);
+        Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        Ok(RequestBody::RawBytes {
+            content_type: "application/octet-stream",
+            bytes: self.chunk.clone(),
+        })
+    }
+}
+
+/// Finalizes a small-file batch upload session (`/api/batchcreate?a=commit`).
+///
+/// Form field `param` carries `uploadid` and `file_info` as a task-ID-keyed JSON map (not an
+/// array), with each entry containing `path`, `target_path`, `size`, `isdir`, `block_list`,
+/// `content-md5`, `local_ctime`, `local_mtime`, and optional `rtype`. Enterprise uploads use
+/// `/mid_enterprise_v2/api/batchcreate` (omitting `?a=commit`).
+///
+/// Ref: `bnusdk.dll @ 0x180289ba0, 0x1801e3640`.
+///
+/// # Responses
+///
+/// - `0`: Success — returns created file metadata inside `file_res`.
+///
+/// # Example
+/// ```ignore
+/// let resp = client.execute(&upload::BatchCreateCommit {
+///     param: serde_json::json!({ "file_info": [] }).to_string(),
+/// }).await?;
+/// ```
+#[derive(Debug, Clone)]
+pub struct BatchCreateCommit {
+    /// JSON-serialized batch commit payload (`param`).
+    pub param: String,
+}
+
+impl Endpoint for BatchCreateCommit {
+    const METHOD: Method = Method::POST;
+    const PROFILE: TransportProfile = TransportProfile::BnusdkPan;
+    const PATH: &'static str = "/api/batchcreate";
+    type Response = BatchUploadResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        let mut query = Params::new();
+        query.push("a", "commit");
+        Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("param", &self.param);
+        Ok(form.into_form())
+    }
+}
