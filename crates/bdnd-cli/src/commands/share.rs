@@ -1,6 +1,12 @@
 use crate::cli::ShareCommand;
-use crate::output::print_json;
-use bdnd::{Bdnd, PollOptions, Result};
+use crate::ui::progress::spinner;
+use crate::ui::prompts::prompt_text;
+use crate::ui::table::{right_cell, styled_table};
+use crate::ui::theme::{
+    accent, badge_dir, badge_file, format_bytes, format_timestamp, muted, print_json,
+    print_kv_card, success,
+};
+use bdnd::{Bdnd, Error, PollOptions, Result, parse_share_link};
 use bdnd_core::types::{OnDup, RemotePath, SharePeriod};
 
 fn parse_period(days: u32) -> Result<SharePeriod> {
@@ -9,10 +15,86 @@ fn parse_period(days: u32) -> Result<SharePeriod> {
         1 => Ok(SharePeriod::OneDay),
         7 => Ok(SharePeriod::SevenDays),
         30 => Ok(SharePeriod::ThirtyDays),
-        other => Err(bdnd::Error::Config(format!(
+        other => Err(Error::Config(format!(
             "unsupported share duration `{other}` days (expected 0, 1, 7, or 30)"
         ))),
     }
+}
+
+fn print_share_entries(items: &[serde_json::Value]) {
+    if items.is_empty() {
+        println!("{}", muted("(no entries)"));
+        return;
+    }
+    let mut table = styled_table(&["TYPE", "PATH", "SIZE", "MODIFIED", "FS_ID"]);
+    for item in items {
+        let isdir = item.get("isdir").and_then(|v| v.as_u64()).unwrap_or(0) == 1;
+        let path = item
+            .get("path")
+            .or_else(|| item.get("server_filename"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("-");
+        let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+        let mtime = item
+            .get("server_mtime")
+            .and_then(|v| v.as_u64())
+            .map(format_timestamp)
+            .unwrap_or_else(|| "-".into());
+        let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
+        table.add_row(vec![
+            comfy_table::Cell::new(if isdir { badge_dir() } else { badge_file() }),
+            comfy_table::Cell::new(if isdir {
+                accent(&format!("{path}/"))
+            } else {
+                path.to_owned()
+            }),
+            right_cell(if isdir {
+                muted("-")
+            } else {
+                format_bytes(size)
+            }),
+            comfy_table::Cell::new(mtime),
+            right_cell(fs_id),
+        ]);
+    }
+    println!("{table}");
+}
+
+async fn resolve_share_target(
+    client: &Bdnd,
+    link: Option<&str>,
+    pwd: Option<&str>,
+    shareid: Option<u64>,
+    uk: Option<u64>,
+    sekey: Option<&str>,
+) -> Result<(u64, u64, Option<String>)> {
+    if let Some(raw_link) = link {
+        let parsed = parse_share_link(raw_link);
+        let info = client.share().short_url_info(&parsed.shorturl).await?;
+        let sid = shareid.or(info.shareid).ok_or_else(|| {
+            Error::Config(format!(
+                "shorturlinfo did not return shareid for `{raw_link}`"
+            ))
+        })?;
+        let owner_uk = uk.or(info.uk).ok_or_else(|| {
+            Error::Config(format!("shorturlinfo did not return uk for `{raw_link}`"))
+        })?;
+        let resolved_sekey = if let Some(k) = sekey {
+            Some(k.to_owned())
+        } else if let Some(p) = pwd.or(parsed.pwd.as_deref()) {
+            let v = client.share().verify(&parsed.surl, p).await?;
+            Some(v.randsk)
+        } else {
+            None
+        };
+        return Ok((sid, owner_uk, resolved_sekey));
+    }
+    let sid = shareid
+        .ok_or_else(|| Error::Config("pass either --link <url> or --shareid <id>".into()))?;
+    let owner_uk = uk.ok_or_else(|| {
+        Error::Config("pass either --link <url> or both --shareid and --uk/--from-uk".into())
+    })?;
+    Ok((sid, owner_uk, sekey.map(ToOwned::to_owned)))
 }
 
 pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<()> {
@@ -28,19 +110,59 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             if as_json {
                 print_json(&resp)
             } else {
-                println!("shareid:  {}", resp.shareid);
-                println!("link:     {}", resp.link);
+                let mut pairs = vec![("shareid", resp.shareid.to_string()), ("link", resp.link)];
                 if !resp.shorturl.is_empty() {
-                    println!("shorturl: {}", resp.shorturl);
+                    pairs.push(("shorturl", resp.shorturl));
                 }
                 if !pwd.is_empty() {
-                    println!("pwd:      {pwd}");
+                    pairs.push(("pwd", pwd));
+                }
+                print_kv_card("Share Created", &pairs);
+                Ok(())
+            }
+        }
+        ShareCommand::Info { link } => {
+            let parsed = parse_share_link(&link);
+            let info = client.share().short_url_info(&parsed.shorturl).await?;
+            if as_json {
+                print_json(&info)
+            } else {
+                let mut pairs = vec![
+                    ("shorturl", parsed.shorturl),
+                    (
+                        "shareid",
+                        info.shareid
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "-".into()),
+                    ),
+                    (
+                        "uk",
+                        info.uk.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                    ),
+                ];
+                if let Some(ref p) = parsed.pwd {
+                    pairs.push(("pwd", p.clone()));
+                }
+                print_kv_card("Share Info", &pairs);
+                if !info.list.is_empty() {
+                    print_share_entries(&info.list);
                 }
                 Ok(())
             }
         }
-        ShareCommand::Verify { surl, pwd } => {
-            let resp = client.share().verify(&surl, &pwd).await?;
+        ShareCommand::Verify { link, pwd } => {
+            let parsed = parse_share_link(&link);
+            let passcode = match pwd.or(parsed.pwd) {
+                Some(p) => p,
+                None if !as_json => prompt_text("Share passcode:")?,
+                None => {
+                    return Err(Error::Config(
+                        "missing share passcode (pass `pwd` argument or include `?pwd=` in URL)"
+                            .into(),
+                    ));
+                }
+            };
+            let resp = client.share().verify(&parsed.surl, &passcode).await?;
             if as_json {
                 print_json(&resp)
             } else {
@@ -49,6 +171,8 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             }
         }
         ShareCommand::List {
+            link,
+            pwd,
             shareid,
             uk,
             dir,
@@ -56,27 +180,40 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             page,
             num,
         } => {
+            let (sid, owner_uk, resolved_sekey) = resolve_share_target(
+                client,
+                link.as_deref(),
+                pwd.as_deref(),
+                shareid,
+                uk,
+                sekey.as_deref(),
+            )
+            .await?;
             let dir_path = match dir {
                 Some(ref d) => Some(RemotePath::new(d)?),
                 None => None,
             };
             let resp = client
                 .share()
-                .list(shareid, uk, dir_path.as_ref(), sekey.as_deref(), page, num)
+                .list(
+                    sid,
+                    owner_uk,
+                    dir_path.as_ref(),
+                    resolved_sekey.as_deref(),
+                    page,
+                    num,
+                )
                 .await?;
             if as_json {
                 print_json(&resp)
             } else {
-                println!("{} entry(ies)", resp.list.len());
-                for item in &resp.list {
-                    let fs_id = item.get("fs_id").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let path = item.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                    println!("  {fs_id}  {path}");
-                }
+                print_share_entries(&resp.list);
                 Ok(())
             }
         }
         ShareCommand::Save {
+            link,
+            pwd,
             shareid,
             from_uk,
             dest,
@@ -84,24 +221,43 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             no_wait,
             fs_ids,
         } => {
+            let (sid, owner_uk, resolved_sekey) = resolve_share_target(
+                client,
+                link.as_deref(),
+                pwd.as_deref(),
+                shareid,
+                from_uk,
+                sekey.as_deref(),
+            )
+            .await?;
             let dest_path = RemotePath::new(&dest)?;
-            let resp = client
+            let sp = spinner(
+                &format!("Saving {} item(s) to {dest_path}...", fs_ids.len()),
+                as_json,
+            );
+            let res = client
                 .share()
                 .save(
-                    shareid,
-                    from_uk,
+                    sid,
+                    owner_uk,
                     &fs_ids,
                     &dest_path,
-                    sekey.as_deref(),
+                    resolved_sekey.as_deref(),
                     OnDup::Fail,
                     !no_wait,
                     &PollOptions::default(),
                 )
-                .await?;
+                .await;
+            sp.finish_and_clear();
+            let resp = res?;
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Saved {} item(s) to {dest_path}", fs_ids.len());
+                println!(
+                    "{} Saved {} item(s) to {dest_path}",
+                    success("✓"),
+                    fs_ids.len()
+                );
                 Ok(())
             }
         }
@@ -109,11 +265,54 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             let resp = client.share().records(page, num).await?;
             if as_json {
                 print_json(&resp)
+            } else if resp.list.is_empty() {
+                println!("{}", muted("(no active shares)"));
+                Ok(())
             } else {
-                println!("{} active share(s)", resp.list.len());
+                let mut table =
+                    styled_table(&["SHARE ID", "LINK", "PWD", "VIEWS", "CREATED", "STATUS"]);
                 for item in &resp.list {
-                    println!("  {}", serde_json::to_string(item).unwrap_or_default());
+                    let sid = item
+                        .get("shareId")
+                        .or_else(|| item.get("shareid"))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0);
+                    let shortlink = item
+                        .get("shortlink")
+                        .or_else(|| item.get("link"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("-");
+                    let pwd = item
+                        .get("passwd")
+                        .or_else(|| item.get("pwd"))
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("-");
+                    let views = item
+                        .get("vCnt")
+                        .or_else(|| item.get("vcnt"))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0);
+                    let ctime = item
+                        .get("ctime")
+                        .and_then(|v| v.as_u64())
+                        .map(format_timestamp)
+                        .unwrap_or_else(|| "-".into());
+                    let status = item.get("status").and_then(|v| v.as_i64()).unwrap_or(0);
+                    let status_label = match status {
+                        0 => success("active"),
+                        _ => muted(&format!("code {status}")),
+                    };
+                    table.add_row(vec![
+                        right_cell(sid),
+                        comfy_table::Cell::new(shortlink),
+                        comfy_table::Cell::new(pwd),
+                        right_cell(views),
+                        comfy_table::Cell::new(ctime),
+                        comfy_table::Cell::new(status_label),
+                    ]);
                 }
+                println!("{table}");
                 Ok(())
             }
         }
@@ -122,7 +321,7 @@ pub async fn run(client: &Bdnd, action: ShareCommand, as_json: bool) -> Result<(
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Cancelled {} share(s)", share_ids.len());
+                println!("{} Cancelled {} share(s)", success("✓"), share_ids.len());
                 Ok(())
             }
         }

@@ -12,16 +12,30 @@ path = "src/main.rs"
 [dependencies]
 bdnd.workspace = true
 bdnd-core = { workspace = true, default-features = false }
+chrono.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
+comfy-table.workspace = true
+crc32fast.workspace = true
+crossterm.workspace = true
 dirs.workspace = true
+hex.workspace = true
 indicatif.workspace = true
+inquire.workspace = true
+md-5.workspace = true
+open.workspace = true
+owo-colors.workspace = true
+png.workspace = true
+qrcode.workspace = true
+ratatui.workspace = true
+rqrr.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["full"] }
 toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url.workspace = true
 
 [lints]
 workspace = true

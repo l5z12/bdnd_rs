@@ -1,4 +1,10 @@
-use crate::output::{format_bytes, print_json, print_table};
+use crate::ui::progress::spinner;
+use crate::ui::prompts::prompt_confirm;
+use crate::ui::table::{right_cell, styled_table};
+use crate::ui::theme::{
+    accent, badge_dir, badge_file, format_bytes, format_quota_bar, format_timestamp, muted,
+    print_json, print_kv_card, success, warn,
+};
 use bdnd::{Bdnd, FileOpOptions, ListOptions, MetaOptions, Result, SearchOptions, WalkOptions};
 use bdnd_core::api::fs::FileMeta;
 use bdnd_core::types::{OnDup, RemotePath, SortOrder};
@@ -29,25 +35,39 @@ fn parse_ondup(raw: &str) -> Result<OnDup> {
 
 fn print_metas(items: &[FileMeta]) {
     if items.is_empty() {
-        println!("(empty)");
+        println!("{}", muted("(empty directory)"));
         return;
     }
-    let rows: Vec<Vec<String>> = items
-        .iter()
-        .map(|m| {
-            vec![
-                if m.isdir == 1 { "DIR" } else { "FILE" }.to_owned(),
-                if m.isdir == 1 {
-                    "-".to_owned()
-                } else {
-                    format_bytes(m.size)
-                },
-                m.fs_id.to_string(),
-                m.path.clone(),
-            ]
-        })
-        .collect();
-    print_table(&["TYPE", "SIZE", "FS_ID", "PATH"], &rows);
+    let mut table = styled_table(&["TYPE", "NAME / PATH", "SIZE", "MODIFIED", "FS_ID"]);
+    for m in items {
+        let kind = if m.isdir == 1 {
+            badge_dir()
+        } else {
+            badge_file()
+        };
+        let label = if m.isdir == 1 {
+            accent(&format!("{}/", m.path))
+        } else {
+            m.path.clone()
+        };
+        let size = if m.isdir == 1 {
+            muted("-")
+        } else {
+            format_bytes(m.size)
+        };
+        let mtime = m
+            .server_mtime
+            .map(format_timestamp)
+            .unwrap_or_else(|| "-".into());
+        table.add_row(vec![
+            comfy_table::Cell::new(kind),
+            comfy_table::Cell::new(label),
+            right_cell(size),
+            comfy_table::Cell::new(mtime),
+            right_cell(m.fs_id),
+        ]);
+    }
+    println!("{table}");
 }
 
 pub async fn ls(
@@ -103,16 +123,34 @@ pub async fn stat(
         print_json(&info)
     } else {
         for m in &info {
-            println!("{}", m.path);
-            println!("  fs_id: {}", m.fs_id);
-            println!("  type:  {}", if m.isdir == 1 { "dir" } else { "file" });
-            println!("  size:  {} ({} bytes)", format_bytes(m.size), m.size);
+            let mut pairs = vec![
+                ("fs_id", m.fs_id.to_string()),
+                (
+                    "type",
+                    if m.isdir == 1 {
+                        badge_dir()
+                    } else {
+                        badge_file()
+                    },
+                ),
+                (
+                    "size",
+                    format!("{} ({} bytes)", format_bytes(m.size), m.size),
+                ),
+            ];
+            if let Some(ts) = m.server_mtime {
+                pairs.push(("modified", format_timestamp(ts)));
+            }
             if let Some(ref md5) = m.md5 {
-                println!("  md5:   {md5}");
+                pairs.push(("md5", md5.clone()));
+            }
+            if let Some(ref bl) = m.block_list {
+                pairs.push(("blocks", format!("{} chunk(s)", bl.len())));
             }
             if let Some(ref dl) = m.dlink {
-                println!("  dlink: {dl}");
+                pairs.push(("dlink", dl.clone()));
             }
+            print_kv_card(&m.path, &pairs);
         }
         Ok(())
     }
@@ -125,7 +163,8 @@ pub async fn tree(
     as_json: bool,
 ) -> Result<()> {
     let remote = RemotePath::new(path)?;
-    let entries = client
+    let sp = spinner(&format!("Walking {remote}..."), as_json);
+    let res = client
         .fs()
         .walk(
             &remote,
@@ -134,7 +173,9 @@ pub async fn tree(
                 list: ListOptions::default(),
             },
         )
-        .await?;
+        .await;
+    sp.finish_and_clear();
+    let entries = res?;
     if as_json {
         let out: Vec<_> = entries
             .iter()
@@ -150,18 +191,48 @@ pub async fn tree(
             .collect();
         print_json(&out)
     } else {
-        for e in &entries {
-            let indent = "  ".repeat(e.depth);
-            let marker = if e.meta.isdir == 1 { "/" } else { "" };
+        println!("{}", accent(remote.as_str()));
+        if entries.is_empty() {
+            println!("{}", muted("  (empty)"));
+            return Ok(());
+        }
+        // Track whether each depth level still has following siblings.
+        let mut has_next_at_depth: Vec<bool> = Vec::new();
+        for (idx, e) in entries.iter().enumerate() {
+            let depth = e.depth;
+            let is_last = !entries[idx + 1..]
+                .iter()
+                .take_while(|later| later.depth >= depth)
+                .any(|later| later.depth == depth);
+            if has_next_at_depth.len() <= depth {
+                has_next_at_depth.resize(depth + 1, false);
+            }
+            has_next_at_depth[depth] = !is_last;
+
+            let mut prefix = String::new();
+            for &cont in has_next_at_depth.iter().take(depth) {
+                prefix.push_str(if cont { "│   " } else { "    " });
+            }
+            let branch = if is_last { "└── " } else { "├── " };
             let name = if e.meta.server_filename.is_empty() {
-                &e.meta.path
+                e.meta.path.as_str()
             } else {
-                &e.meta.server_filename
+                e.meta.server_filename.as_str()
             };
             if e.meta.isdir == 1 {
-                println!("{indent}{name}{marker}");
+                println!(
+                    "{}{}{}",
+                    muted(&format!("{prefix}{branch}")),
+                    accent(name),
+                    accent("/")
+                );
             } else {
-                println!("{indent}{name}  ({})", format_bytes(e.meta.size));
+                println!(
+                    "{}{}  {}",
+                    muted(&format!("{prefix}{branch}")),
+                    name,
+                    muted(&format_bytes(e.meta.size))
+                );
             }
         }
         Ok(())
@@ -210,7 +281,7 @@ pub async fn mkdir(client: &Bdnd, path: &str, parents: bool, as_json: bool) -> R
         if as_json {
             print_json(&json!({ "path": remote.as_str(), "ok": true }))
         } else {
-            println!("Ensured directory {remote}");
+            println!("{} Ensured directory {remote}", success("✓"));
             Ok(())
         }
     } else {
@@ -218,7 +289,7 @@ pub async fn mkdir(client: &Bdnd, path: &str, parents: bool, as_json: bool) -> R
         if as_json {
             print_json(&json!({ "path": remote.as_str(), "fs_id": fs_id }))
         } else {
-            println!("Created {remote} (fs_id={fs_id})");
+            println!("{} Created {remote} (fs_id={fs_id})", success("✓"));
             Ok(())
         }
     }
@@ -244,19 +315,27 @@ pub async fn copy_or_move(
         wait,
         ..FileOpOptions::default()
     };
-    let resp = if is_copy {
-        client.fs().copy(&src_paths, &dest_path, &opts).await?
+    let verb = if is_copy { "Copying" } else { "Moving" };
+    let sp = spinner(
+        &format!("{verb} {} item(s) to {dest_path}...", src_paths.len()),
+        as_json,
+    );
+    let res = if is_copy {
+        client.fs().copy(&src_paths, &dest_path, &opts).await
     } else {
-        client
-            .fs()
-            .move_items(&src_paths, &dest_path, &opts)
-            .await?
+        client.fs().move_items(&src_paths, &dest_path, &opts).await
     };
+    sp.finish_and_clear();
+    let resp = res?;
     if as_json {
         print_json(&resp)
     } else {
-        let verb = if is_copy { "Copied" } else { "Moved" };
-        println!("{verb} {} item(s) to {dest_path}", src_paths.len());
+        let done = if is_copy { "Copied" } else { "Moved" };
+        println!(
+            "{} {done} {} item(s) to {dest_path}",
+            success("✓"),
+            src_paths.len()
+        );
         Ok(())
     }
 }
@@ -270,25 +349,51 @@ pub async fn rename(client: &Bdnd, path: &str, new_name: &str, as_json: bool) ->
     if as_json {
         print_json(&resp)
     } else {
-        println!("Renamed {remote} -> {new_name}");
+        println!("{} Renamed {remote} -> {new_name}", success("✓"));
         Ok(())
     }
 }
 
-pub async fn rm(client: &Bdnd, paths: &[String], wait: bool, as_json: bool) -> Result<()> {
+pub async fn rm(
+    client: &Bdnd,
+    paths: &[String],
+    wait: bool,
+    yes: bool,
+    as_json: bool,
+) -> Result<()> {
     let remote_paths: Vec<RemotePath> = paths
         .iter()
         .map(RemotePath::new)
         .collect::<bdnd_core::Result<_>>()?;
+    if !as_json
+        && !prompt_confirm(
+            &format!("Move {} item(s) to the recycle bin?", remote_paths.len()),
+            yes,
+            as_json,
+        )?
+    {
+        println!("{}", muted("Aborted."));
+        return Ok(());
+    }
     let opts = FileOpOptions {
         wait,
         ..FileOpOptions::default()
     };
-    let resp = client.fs().delete(&remote_paths, &opts).await?;
+    let sp = spinner(
+        &format!("Deleting {} item(s)...", remote_paths.len()),
+        as_json,
+    );
+    let res = client.fs().delete(&remote_paths, &opts).await;
+    sp.finish_and_clear();
+    let resp = res?;
     if as_json {
         print_json(&resp)
     } else {
-        println!("Deleted {} item(s) to recycle bin", remote_paths.len());
+        println!(
+            "{} Deleted {} item(s) to recycle bin",
+            success("✓"),
+            remote_paths.len()
+        );
         Ok(())
     }
 }
@@ -304,12 +409,17 @@ pub async fn quota(client: &Bdnd, as_json: bool) -> Result<()> {
         } else {
             0.0
         };
-        println!("Total: {}", format_bytes(q.total));
-        println!("Used:  {} ({pct:.1}%)", format_bytes(q.used));
-        println!("Free:  {}", format_bytes(free));
+        let bar = format_quota_bar(q.used, q.total, 28);
+        let mut pairs = vec![
+            ("usage", format!("{bar}  {pct:.1}%")),
+            ("used", format_bytes(q.used)),
+            ("free", format_bytes(free)),
+            ("total", format_bytes(q.total)),
+        ];
         if q.expire {
-            println!("Note:  Some bonus quota expires within 7 days.");
+            pairs.push(("note", warn("Some bonus quota expires within 7 days.")));
         }
+        print_kv_card("Storage Quota", &pairs);
         Ok(())
     }
 }
@@ -322,7 +432,10 @@ pub async fn diff(
     as_json: bool,
 ) -> Result<()> {
     if all {
-        let (next_cursor, entries, reset) = client.fs().diff_all(cursor, block_list).await?;
+        let sp = spinner("Fetching filediff deltas...", as_json);
+        let res = client.fs().diff_all(cursor, block_list).await;
+        sp.finish_and_clear();
+        let (next_cursor, entries, reset) = res?;
         if as_json {
             print_json(&json!({
                 "cursor": next_cursor,
@@ -330,9 +443,14 @@ pub async fn diff(
                 "entries": entries,
             }))
         } else {
-            println!("cursor:  {next_cursor}");
-            println!("reset:   {reset}");
-            println!("entries: {}", entries.len());
+            print_kv_card(
+                "FileDiff Snapshot",
+                &[
+                    ("cursor", next_cursor),
+                    ("reset", reset.to_string()),
+                    ("entries", entries.len().to_string()),
+                ],
+            );
             Ok(())
         }
     } else {
@@ -340,10 +458,15 @@ pub async fn diff(
         if as_json {
             print_json(&resp)
         } else {
-            println!("cursor:   {}", resp.cursor);
-            println!("has_more: {}", resp.has_more);
-            println!("reset:    {}", resp.reset);
-            println!("entries:  {}", resp.entries.len());
+            print_kv_card(
+                "FileDiff Page",
+                &[
+                    ("cursor", resp.cursor),
+                    ("has_more", resp.has_more.to_string()),
+                    ("reset", resp.reset.to_string()),
+                    ("entries", resp.entries.len().to_string()),
+                ],
+            );
             Ok(())
         }
     }

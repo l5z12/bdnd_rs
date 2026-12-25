@@ -1,4 +1,6 @@
-use crate::output::{IndicatifObserver, format_bytes, parse_byte_size, print_json};
+use crate::ui::progress::IndicatifObserver;
+use crate::ui::table::{right_cell, styled_table};
+use crate::ui::theme::{format_bytes, parse_byte_size, print_json, success};
 use bdnd::{Bdnd, CancelToken, DownloadOptions, Result, UploadOptions};
 use bdnd_core::types::{AppId, RemotePath, UploadRtype};
 use serde_json::json;
@@ -180,20 +182,31 @@ pub async fn locate(client: &Bdnd, remote: &str, eck: Option<u8>, as_json: bool)
     if as_json {
         print_json(&loc)
     } else {
-        println!("Primary URLs ({}):", loc.urls.len());
+        let mut table = styled_table(&["POOL", "RANK", "ENC", "URL"]);
         for u in &loc.urls {
-            println!("  [rank={} enc={}] {}", u.rank, u.encrypt, u.url);
+            table.add_row(vec![
+                comfy_table::Cell::new("primary"),
+                right_cell(u.rank),
+                comfy_table::Cell::new(if u.encrypt == 1 { "yes" } else { "no" }),
+                comfy_table::Cell::new(&u.url),
+            ]);
         }
-        if !loc.bakurls.is_empty() {
-            println!("Backup URLs ({}):", loc.bakurls.len());
-            for u in &loc.bakurls {
-                println!("  [rank={} enc={}] {}", u.rank, u.encrypt, u.url);
-            }
+        for u in &loc.bakurls {
+            table.add_row(vec![
+                comfy_table::Cell::new("backup"),
+                right_cell(u.rank),
+                comfy_table::Cell::new(if u.encrypt == 1 { "yes" } else { "no" }),
+                comfy_table::Cell::new(&u.url),
+            ]);
         }
+        println!("{table}");
         if let Some(ref k) = loc.encrypt_key {
             println!(
-                "Encrypt key: mode={} bits={} slice_size={:?}",
-                k.algorithm_mode, k.algorithm_bit, loc.slice_size
+                "{} Encrypt key: mode={} bits={} slice_size={:?}",
+                success("•"),
+                k.algorithm_mode,
+                k.algorithm_bit,
+                loc.slice_size
             );
         }
         Ok(())

@@ -1,10 +1,77 @@
 use crate::cli::{CloudDlCommand, CloudDlFilter};
-use crate::output::print_json;
+use crate::ui::prompts::prompt_confirm;
+use crate::ui::table::{right_cell, styled_table};
+use crate::ui::theme::{
+    error, format_bytes, info, muted, print_json, print_kv_card, success, warn,
+};
 use bdnd::{Bdnd, Result};
 use bdnd_core::api::cloud_dl::CloudDlTaskStatus;
 use bdnd_core::types::RemotePath;
 
-pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result<()> {
+fn status_badge(code: i64) -> String {
+    match code {
+        0 => success("finished"),
+        1 => info("downloading"),
+        2 => error("system error"),
+        3 => error("missing resource"),
+        4 => warn("timeout"),
+        5 => error("failed"),
+        6 => warn("quota full"),
+        7 => warn("exists"),
+        8 => muted("cancelled"),
+        other => muted(&format!("code {other}")),
+    }
+}
+
+fn format_task_row(id: &str, v: &serde_json::Value) -> Vec<comfy_table::Cell> {
+    let name = v
+        .get("task_name")
+        .or_else(|| v.get("save_path"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("-");
+    let st = v
+        .get("status")
+        .and_then(|x| {
+            x.as_str()
+                .and_then(|s| s.parse().ok())
+                .or_else(|| x.as_i64())
+        })
+        .unwrap_or(-1);
+    let total = v
+        .get("file_size")
+        .and_then(|x| {
+            x.as_str()
+                .and_then(|s| s.parse().ok())
+                .or_else(|| x.as_u64())
+        })
+        .unwrap_or(0);
+    let done = v
+        .get("finished_size")
+        .and_then(|x| {
+            x.as_str()
+                .and_then(|s| s.parse().ok())
+                .or_else(|| x.as_u64())
+        })
+        .unwrap_or(0);
+    let pct = if total > 0 {
+        format!("{:.0}%", (done as f64 / total as f64) * 100.0)
+    } else {
+        "-".into()
+    };
+    vec![
+        right_cell(id),
+        comfy_table::Cell::new(name),
+        comfy_table::Cell::new(status_badge(st)),
+        right_cell(if total > 0 {
+            format_bytes(total)
+        } else {
+            "-".into()
+        }),
+        right_cell(pct),
+    ]
+}
+
+pub async fn run(client: &Bdnd, action: CloudDlCommand, yes: bool, as_json: bool) -> Result<()> {
     match action {
         CloudDlCommand::Add { url, save_path } => {
             let remote = RemotePath::new(&save_path)?;
@@ -12,9 +79,23 @@ pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!(
-                    "Submitted task_id={:?} (rapid={:?})",
-                    resp.task_id, resp.rapid_download
+                print_kv_card(
+                    "Offline Download Submitted",
+                    &[
+                        (
+                            "task_id",
+                            resp.task_id
+                                .map(|id| id.to_string())
+                                .unwrap_or_else(|| "-".into()),
+                        ),
+                        (
+                            "rapid",
+                            resp.rapid_download
+                                .map(|r| r.to_string())
+                                .unwrap_or_else(|| "-".into()),
+                        ),
+                        ("save_path", remote.to_string()),
+                    ],
                 );
                 Ok(())
             }
@@ -32,11 +113,24 @@ pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result
             let resp = client.cloud_dl().list(start, limit, st).await?;
             if as_json {
                 print_json(&resp)
+            } else if resp.task_info.is_empty() {
+                println!("{}", muted("(no offline download tasks)"));
+                Ok(())
             } else {
-                println!("{} task(s)", resp.task_info.len());
+                let mut table =
+                    styled_table(&["TASK ID", "NAME / SAVE PATH", "STATUS", "SIZE", "PROGRESS"]);
                 for item in &resp.task_info {
-                    println!("  {}", serde_json::to_string(item).unwrap_or_default());
+                    let id = item
+                        .get("task_id")
+                        .and_then(|x| {
+                            x.as_u64()
+                                .map(|n| n.to_string())
+                                .or_else(|| x.as_str().map(ToOwned::to_owned))
+                        })
+                        .unwrap_or_else(|| "-".into());
+                    table.add_row(format_task_row(&id, item));
                 }
+                println!("{table}");
                 Ok(())
             }
         }
@@ -44,13 +138,16 @@ pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result
             let resp = client.cloud_dl().query(&task_ids).await?;
             if as_json {
                 print_json(&resp)
+            } else if resp.task_info.is_empty() {
+                println!("{}", muted("(no matching tasks)"));
+                Ok(())
             } else {
+                let mut table =
+                    styled_table(&["TASK ID", "NAME / SAVE PATH", "STATUS", "SIZE", "PROGRESS"]);
                 for (id, info) in &resp.task_info {
-                    println!(
-                        "  {id}: {}",
-                        serde_json::to_string(info).unwrap_or_default()
-                    );
+                    table.add_row(format_task_row(id, info));
                 }
+                println!("{table}");
                 Ok(())
             }
         }
@@ -59,7 +156,7 @@ pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Cancelled task {task_id}");
+                println!("{} Cancelled task {task_id}", success("✓"));
                 Ok(())
             }
         }
@@ -68,16 +165,20 @@ pub async fn run(client: &Bdnd, action: CloudDlCommand, as_json: bool) -> Result
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Deleted task {task_id}");
+                println!("{} Deleted task {task_id}", success("✓"));
                 Ok(())
             }
         }
         CloudDlCommand::Clear => {
+            if !as_json && !prompt_confirm("Clear all offline download tasks?", yes, as_json)? {
+                println!("{}", muted("Aborted."));
+                return Ok(());
+            }
             let resp = client.cloud_dl().clear().await?;
             if as_json {
                 print_json(&resp)
             } else {
-                println!("Cleared offline download tasks.");
+                println!("{} Cleared offline download tasks.", success("✓"));
                 Ok(())
             }
         }

@@ -346,3 +346,41 @@ async fn test_list_all_mkdir_all_and_async_delete_polling() {
     assert_eq!(resp.taskid, Some(777));
     assert!(poll_states.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn test_share_short_url_info_and_link_parser() {
+    let parsed = bdnd::parse_share_link("https://pan.baidu.com/s/1AbCdEfG?pwd=wxyz");
+    assert_eq!(parsed.shorturl, "1AbCdEfG");
+    assert_eq!(parsed.surl, "AbCdEfG");
+    assert_eq!(parsed.pwd.as_deref(), Some("wxyz"));
+
+    let transport = Arc::new(MockTransport::new(|req: &WireRequest, _| {
+        assert!(req.url.contains("/api/shorturlinfo"));
+        assert!(req.url.contains("shorturl=1AbCdEfG"));
+        Ok(json_resp(
+            200,
+            json!({
+                "errno": 0,
+                "shareid": 999111,
+                "uk": 222333,
+                "list": [{"fs_id": 42, "path": "/shared.bin", "size": 128}]
+            }),
+        ))
+    }));
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport_arc(transport)
+        .build()
+        .unwrap();
+
+    let info = client
+        .share()
+        .short_url_info(&parsed.shorturl)
+        .await
+        .unwrap();
+    assert_eq!(info.shareid, Some(999111));
+    assert_eq!(info.uk, Some(222333));
+    assert_eq!(info.list.len(), 1);
+}

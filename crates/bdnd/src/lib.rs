@@ -50,9 +50,9 @@ pub use policy::{
 };
 pub use services::{
     AuthService, CloudDlService, DownloadOptions, DownloadReport, FileOpOptions, FsService,
-    ListOptions, MetaOptions, PollOptions, QrLoginSession, QrPollStatus, RecycleService,
-    SearchOptions, ShareService, TicketsService, TransferService, UploadOptions, UploadReport,
-    WalkEntry, WalkOptions,
+    ListOptions, MetaOptions, ParsedShareLink, PollOptions, QrLoginSession, QrPollStatus,
+    RecycleService, SearchOptions, ShareService, TicketsService, TransferService, UploadOptions,
+    UploadReport, WalkEntry, WalkOptions, parse_share_link,
 };
 pub use store::{
     JsonFileSessionStore, MemorySessionStore, SessionStore, StoredProfile, generate_random_devuid,

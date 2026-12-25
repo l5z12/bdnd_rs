@@ -1,19 +1,41 @@
-//! `bdnd` CLI entry point.
+//! `bdnd` CLI & TUI entry point.
 
 mod cli;
 mod commands;
 mod config;
-mod output;
+mod tui;
+mod ui;
 
 use clap::{CommandFactory, Parser};
 use cli::{Cli, Command};
 use config::CliConfig;
+use std::io::IsTerminal;
 use std::process;
 use tracing_subscriber::EnvFilter;
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    // Match Unix's 8 MiB main-thread stack so unoptimized Windows debug builds never overflow
+    // during deep `clap_complete` traversal or `ratatui` modal dispatch.
+    let handle = std::thread::Builder::new()
+        .name("bdnd-main".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("failed to build tokio runtime");
+            rt.block_on(async_main());
+        })
+        .expect("failed to spawn main thread");
+    if handle.join().is_err() {
+        process::exit(1);
+    }
+}
+
+async fn async_main() {
     let cli = Cli::parse();
+    ui::theme::init_color(cli.no_color || cli.json);
+
     let filter = if cli.verbose {
         EnvFilter::new("bdnd=debug,bdnd_cli=debug")
     } else {
@@ -24,8 +46,8 @@ async fn main() {
         .with_writer(std::io::stderr)
         .try_init();
 
-    if let Err(err) = dispatch(cli).await {
-        eprintln!("error: {err}");
+    if let Err(err) = Box::pin(dispatch(cli)).await {
+        eprintln!("{} {err}", ui::theme::error("error:"));
         let code = match err {
             bdnd::Error::NotAuthenticated => 2,
             bdnd::Error::Cancelled => 130,
@@ -35,8 +57,22 @@ async fn main() {
     }
 }
 
-async fn dispatch(cli: Cli) -> bdnd::Result<()> {
-    if let Command::Completions { shell } = cli.command {
+async fn dispatch(mut cli: Cli) -> bdnd::Result<()> {
+    let Some(command) = cli.command.take() else {
+        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && !cli.json {
+            let cfg_path = CliConfig::resolve_config_path(&cli)?;
+            let mut cfg = CliConfig::load(&cfg_path)?;
+            cfg.merge_cli(&cli);
+            let client = cfg.to_builder(cli.verbose)?.build_and_load().await?;
+            return Box::pin(tui::run(client, "/".to_owned())).await;
+        }
+        let mut cmd = Cli::command();
+        let _ = cmd.print_help();
+        println!();
+        return Ok(());
+    };
+
+    if let Command::Completions { shell } = command {
         let mut cmd = Cli::command();
         clap_complete::generate(shell, &mut cmd, "bdnd", &mut std::io::stdout());
         return Ok(());
@@ -46,13 +82,16 @@ async fn dispatch(cli: Cli) -> bdnd::Result<()> {
     let mut cfg = CliConfig::load(&cfg_path)?;
     cfg.merge_cli(&cli);
 
-    match cli.command {
+    match command {
         Command::Crypto { action } => commands::crypto::run(action, cli.json),
         Command::Config { action } => commands::config::run(action, &cfg_path, &cfg, cli.json),
         other => {
             let client = cfg.to_builder(cli.verbose)?.build_and_load().await?;
             match other {
-                Command::Auth { action } => commands::auth::run(&client, action, cli.json).await,
+                Command::Tui { path } => Box::pin(tui::run(client, path)).await,
+                Command::Auth { action } => {
+                    Box::pin(commands::auth::run(&client, action, cli.json)).await
+                }
                 Command::Whoami => commands::auth::whoami(&client, cli.json).await,
                 Command::Ls {
                     path,
@@ -119,7 +158,7 @@ async fn dispatch(cli: Cli) -> bdnd::Result<()> {
                     commands::fs::rename(&client, &path, &new_name, cli.json).await
                 }
                 Command::Rm { paths, no_wait } => {
-                    commands::fs::rm(&client, &paths, !no_wait, cli.json).await
+                    commands::fs::rm(&client, &paths, !no_wait, cli.yes, cli.json).await
                 }
                 Command::Quota => commands::fs::quota(&client, cli.json).await,
                 Command::Diff {
@@ -180,10 +219,10 @@ async fn dispatch(cli: Cli) -> bdnd::Result<()> {
                 }
                 Command::Share { action } => commands::share::run(&client, action, cli.json).await,
                 Command::Recycle { action } => {
-                    commands::recycle::run(&client, action, cli.json).await
+                    commands::recycle::run(&client, action, cli.yes, cli.json).await
                 }
                 Command::CloudDl { action } => {
-                    commands::cloud_dl::run(&client, action, cli.json).await
+                    commands::cloud_dl::run(&client, action, cli.yes, cli.json).await
                 }
                 Command::Tickets { action } => {
                     commands::tickets::run(&client, action, cli.json).await
