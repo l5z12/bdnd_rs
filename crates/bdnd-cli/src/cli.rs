@@ -1,0 +1,423 @@
+//! `clap` command-line definition for `bdnd`.
+
+use clap::{Parser, Subcommand, ValueEnum};
+use clap_complete::Shell;
+use std::path::PathBuf;
+
+/// Command-line interface for Baidu Netdisk built on the `bdnd` SDK.
+#[derive(Debug, Parser)]
+#[command(
+    name = "bdnd",
+    version,
+    about = "Baidu Netdisk CLI (v8.11.2.101 desktop protocol)"
+)]
+pub struct Cli {
+    /// Path to TOML config file (default: <config_dir>/bdnd/config.toml).
+    #[arg(long, global = true, env = "BDND_CONFIG")]
+    pub config: Option<PathBuf>,
+
+    /// Path to session JSON file (default: <config_dir>/bdnd/session.json).
+    #[arg(long, global = true, env = "BDND_SESSION")]
+    pub session: Option<PathBuf>,
+
+    /// Emit machine-readable JSON output.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// HTTP/HTTPS/SOCKS proxy URL.
+    #[arg(long, global = true, env = "BDND_PROXY")]
+    pub proxy: Option<String>,
+
+    /// Request timeout in seconds.
+    #[arg(long, global = true, env = "BDND_TIMEOUT")]
+    pub timeout: Option<u64>,
+
+    /// Maximum retry attempts on transient errors.
+    #[arg(long, global = true)]
+    pub max_retries: Option<u32>,
+
+    /// Request rate limit (requests per second).
+    #[arg(long, global = true)]
+    pub rate_limit: Option<f64>,
+
+    /// Transfer bandwidth limit (e.g. `10M`, `512KiB`).
+    #[arg(long, global = true)]
+    pub bandwidth_limit: Option<String>,
+
+    /// Request transit-encrypted CDN URLs (`0` plaintext, `1` encrypted).
+    #[arg(long, global = true)]
+    pub eck: Option<u8>,
+
+    /// Desktop OS platform (`windows`, `mac`, `linux`).
+    #[arg(long, global = true)]
+    pub platform: Option<String>,
+
+    /// Enable verbose debug request tracing (secrets redacted).
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Manage authentication and saved session state.
+    Auth {
+        #[command(subcommand)]
+        action: AuthCommand,
+    },
+    /// Show the currently authenticated account profile.
+    Whoami,
+    /// List files and directories inside a remote path.
+    Ls {
+        #[arg(default_value = "/")]
+        path: String,
+        #[arg(long, default_value = "name")]
+        order: String,
+        #[arg(long)]
+        desc: bool,
+        #[arg(long, default_value_t = 1000)]
+        limit: u32,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show metadata for one or more remote paths.
+    Stat {
+        paths: Vec<String>,
+        #[arg(long)]
+        dlink: bool,
+        #[arg(long)]
+        blocks: bool,
+        #[arg(long)]
+        thumb: bool,
+    },
+    /// Recursively list remote files as a tree.
+    Tree {
+        #[arg(default_value = "/")]
+        path: String,
+        #[arg(long)]
+        max_depth: Option<usize>,
+    },
+    /// Search remote files by keyword.
+    Search {
+        keyword: String,
+        #[arg(long)]
+        dir: Option<String>,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long, default_value_t = 100)]
+        num: u32,
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        no_recursive: bool,
+    },
+    /// Create remote directory (or parent chain with `-p`).
+    Mkdir {
+        path: String,
+        #[arg(short, long)]
+        parents: bool,
+    },
+    /// Copy remote items to a destination directory.
+    Cp {
+        sources: Vec<String>,
+        #[arg(long)]
+        dest: String,
+        #[arg(long, default_value = "fail")]
+        ondup: String,
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Move remote items to a destination directory.
+    Mv {
+        sources: Vec<String>,
+        #[arg(long)]
+        dest: String,
+        #[arg(long, default_value = "fail")]
+        ondup: String,
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Rename a remote file or directory in place.
+    Rename { path: String, new_name: String },
+    /// Move remote items to the recycle bin.
+    Rm {
+        paths: Vec<String>,
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Display storage quota usage.
+    Quota,
+    /// Fetch incremental file-tree delta events (`filediff`).
+    Diff {
+        #[arg(long)]
+        cursor: Option<String>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        no_blocks: bool,
+    },
+    /// Upload a local file or directory to Netdisk.
+    Upload {
+        local: PathBuf,
+        remote: String,
+        #[arg(short, long)]
+        recursive: bool,
+        #[arg(long)]
+        no_rapid: bool,
+        #[arg(long)]
+        no_resume: bool,
+        #[arg(long)]
+        no_part_commit: bool,
+        #[arg(long)]
+        concurrency: Option<usize>,
+        #[arg(long, default_value = "rename")]
+        rtype: String,
+    },
+    /// Download a remote file to disk.
+    Download {
+        remote: String,
+        #[arg(default_value = ".")]
+        local: PathBuf,
+        #[arg(long)]
+        no_resume: bool,
+        #[arg(long)]
+        no_verify: bool,
+        #[arg(long)]
+        concurrency: Option<usize>,
+        #[arg(long)]
+        chunk_size: Option<String>,
+        #[arg(long)]
+        eck: Option<u8>,
+    },
+    /// Resolve ranked CDN download URLs (`locatedownload`).
+    Locate {
+        remote: String,
+        #[arg(long)]
+        eck: Option<u8>,
+    },
+    /// Manage share links.
+    Share {
+        #[command(subcommand)]
+        action: ShareCommand,
+    },
+    /// Manage the recycle bin.
+    Recycle {
+        #[command(subcommand)]
+        action: RecycleCommand,
+    },
+    /// Manage offline download (`cloud_dl`) tasks.
+    CloudDl {
+        #[command(subcommand)]
+        action: CloudDlCommand,
+    },
+    /// Query and redeem download acceleration tickets.
+    Tickets {
+        #[command(subcommand)]
+        action: TicketsCommand,
+    },
+    /// Offline protocol and cryptographic utilities.
+    Crypto {
+        #[command(subcommand)]
+        action: CryptoCommand,
+    },
+    /// View or initialize CLI configuration.
+    Config {
+        #[command(subcommand)]
+        action: ConfigCommand,
+    },
+    /// Generate shell completion scripts.
+    Completions { shell: Shell },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AuthCommand {
+    /// Start interactive QR-code login.
+    Login {
+        /// Save the QR code PNG image to this path.
+        #[arg(long)]
+        save_qr: Option<PathBuf>,
+        /// Timeout in seconds waiting for scan confirmation.
+        #[arg(long, default_value_t = 180)]
+        timeout: u64,
+    },
+    /// Bootstrap session from `BDUSS` and Netdisk `STOKEN` cookies.
+    Cookies {
+        #[arg(long, env = "BDND_BDUSS")]
+        bduss: String,
+        #[arg(long, env = "BDND_STOKEN")]
+        stoken: String,
+    },
+    /// Exchange `BDUSS` and `ptoken` for Netdisk `STOKEN` and bootstrap session.
+    Passport {
+        #[arg(long, env = "BDND_BDUSS")]
+        bduss: String,
+        #[arg(long, env = "BDND_PTOKEN")]
+        ptoken: String,
+    },
+    /// Re-bootstrap `uk`, `bdstoken`, `sign_key`, and VIP tier using stored cookies.
+    Refresh,
+    /// Clear saved session state.
+    Logout,
+    /// Display current stored session summary (secrets masked).
+    Status,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ShareCommand {
+    /// Create a share link for one or more `fs_id`s.
+    Create {
+        fs_ids: Vec<u64>,
+        #[arg(long, default_value = "")]
+        pwd: String,
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        #[arg(long)]
+        public: bool,
+    },
+    /// Verify a share passcode and print `randsk` (`sekey`).
+    Verify { surl: String, pwd: String },
+    /// List files inside a share link.
+    List {
+        shareid: u64,
+        uk: u64,
+        #[arg(long)]
+        dir: Option<String>,
+        #[arg(long)]
+        sekey: Option<String>,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long, default_value_t = 100)]
+        num: u32,
+    },
+    /// Save shared `fs_id`s into a destination directory.
+    Save {
+        shareid: u64,
+        from_uk: u64,
+        #[arg(long)]
+        dest: String,
+        #[arg(long)]
+        sekey: Option<String>,
+        #[arg(long)]
+        no_wait: bool,
+        fs_ids: Vec<u64>,
+    },
+    /// List active shares created by this account.
+    Records {
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long, default_value_t = 50)]
+        num: u32,
+    },
+    /// Cancel one or more active shares.
+    Cancel { share_ids: Vec<u64> },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RecycleCommand {
+    List {
+        #[arg(default_value = "/")]
+        dir: String,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long, default_value_t = 100)]
+        num: u32,
+    },
+    Search {
+        keyword: String,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long, default_value_t = 50)]
+        num: u32,
+    },
+    Restore {
+        fs_ids: Vec<u64>,
+    },
+    Delete {
+        fs_ids: Vec<u64>,
+    },
+    Clear,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CloudDlFilter {
+    Finished,
+    Downloading,
+    All,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CloudDlCommand {
+    Add {
+        url: String,
+        #[arg(default_value = "/")]
+        save_path: String,
+    },
+    List {
+        #[arg(long, default_value_t = 0)]
+        start: u32,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+        #[arg(long, value_enum)]
+        status: Option<CloudDlFilter>,
+    },
+    Query {
+        task_ids: Vec<u64>,
+    },
+    Cancel {
+        task_id: u64,
+    },
+    Delete {
+        task_id: u64,
+    },
+    Clear,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TicketsCommand {
+    /// List available download speedup tickets.
+    List,
+    /// Redeem a download speedup ticket `priviledge_id`.
+    Consume { priviledge_id: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CryptoCommand {
+    /// Generate a random or deterministic `devuid`.
+    Devuid {
+        #[arg(long)]
+        pc_code: Option<String>,
+        #[arg(long, default_value = "0")]
+        cpu: String,
+        #[arg(long, default_value = "0")]
+        disk: String,
+        #[arg(long, default_value = "001122334455")]
+        mac: String,
+        #[arg(long, default_value = "1A2B3C4D")]
+        vol: String,
+    },
+    /// Compute the PCS upload chunk size for a file size (bytes or e.g. `10GiB`).
+    ChunkSize { size: String },
+    /// Compute lowercase hex MD5 of a local file.
+    Md5 { path: PathBuf },
+    /// Compute first-256 KiB `slice-md5` of a local file.
+    SliceMd5 { path: PathBuf },
+    /// Compute IEEE CRC-32 of a local file.
+    Crc32 { path: PathBuf },
+    /// Decrypt a Base64+RC4 `uinfo` payload into plaintext `sign_key`.
+    SignKey { uk: u64, uinfo: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Show the effective merged configuration.
+    Show,
+    /// Print default config and session file paths.
+    Path,
+    /// Write a starter `config.toml` if not already present.
+    Init {
+        #[arg(long)]
+        force: bool,
+    },
+}

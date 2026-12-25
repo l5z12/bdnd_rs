@@ -1,0 +1,414 @@
+//! Integration tests for `bdnd` upload and download pipelines:
+//! - rapid upload hit
+//! - chunked upload + partcommit + create commit + checkpoint resume + observer + cancel token
+//! - encrypted multi-range download with real AES-128-CTR transit decryption, mirror fallback,
+//!   MD5 verification, and unaligned `download_range`.
+
+use aes::cipher::{KeyIvInit, StreamCipher};
+use async_trait::async_trait;
+use bdnd::{
+    Bdnd, CancelToken, DownloadOptions, Error, JsonFileCheckpointer, NoRetry, TransferEvent,
+    Transport, TransportResponse, UploadOptions, observer_fn,
+};
+use bdnd_core::crypto::{DevUid, PcGuid, md5_hex_lower};
+use bdnd_core::types::{RemotePath, VipType};
+use bdnd_core::{NetdiskCookies, SessionState, WireRequest};
+use bytes::Bytes;
+use http::HeaderMap;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use tokio::sync::Mutex;
+
+type Aes128Ctr = ctr::Ctr128BE<aes::Aes128>;
+
+fn test_devuid() -> DevUid {
+    DevUid::generate(
+        "A1B2C3D4E5F6478990123456789ABCDE",
+        &PcGuid {
+            cpu: "0".into(),
+            disk: "0".into(),
+            mac: "001122334455".into(),
+            vol: "1A2B3C4D".into(),
+        },
+    )
+    .unwrap()
+}
+
+fn test_session() -> SessionState {
+    SessionState::personal(
+        NetdiskCookies {
+            bduss: "BDUSS_TEST".into(),
+            stoken: "STOKEN_TEST".into(),
+        },
+        1_234_567_890,
+        "BDS_TEST",
+        "SK_TEST",
+        VipType::Normal,
+        0,
+    )
+}
+
+fn json_resp(status: u16, v: serde_json::Value) -> TransportResponse {
+    TransportResponse {
+        status,
+        headers: HeaderMap::new(),
+        body: Bytes::from(serde_json::to_vec(&v).unwrap()),
+    }
+}
+
+fn encrypt_slices(key_seed: &str, iv_seed: &str, slice_size: usize, plain: &[u8]) -> Vec<u8> {
+    let mut out = plain.to_vec();
+    let mut off = 0usize;
+    while off < out.len() {
+        let idx = (off / slice_size) as u64;
+        let end = (off + slice_size).min(out.len());
+        let key_d = Sha256::digest(format!("{key_seed}{idx}").as_bytes());
+        let iv_d = Sha256::digest(format!("{iv_seed}{idx}").as_bytes());
+        let mut iv = [0u8; 16];
+        iv.copy_from_slice(&iv_d[..16]);
+        let mut cipher = Aes128Ctr::new_from_slices(&key_d[..16], &iv).unwrap();
+        cipher.apply_keystream(&mut out[off..end]);
+        off = end;
+    }
+    out
+}
+
+#[tokio::test]
+async fn test_rapid_upload_hit() {
+    struct RapidMock;
+    #[async_trait]
+    impl Transport for RapidMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            assert!(req.url.contains("/api/rapidupload"));
+            Ok(json_resp(200, json!({"errno": 0, "info": {"fs_id": 4242}})))
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            panic!("unexpected get_range")
+        }
+    }
+
+    let events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let ev_clone = Arc::clone(&events);
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport(RapidMock)
+        .build()
+        .unwrap();
+
+    let report = client
+        .transfer()
+        .upload_bytes(
+            b"instant dedup payload",
+            &RemotePath::new("/rapid.txt").unwrap(),
+            &UploadOptions {
+                observer: Arc::new(observer_fn(move |ev| {
+                    ev_clone.lock().unwrap().push(format!("{ev:?}"));
+                })),
+                ..UploadOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(report.rapid);
+    assert_eq!(report.fs_id, 4242);
+    assert_eq!(report.parts_uploaded, 0);
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("UploadRapidHit"))
+    );
+}
+
+#[tokio::test]
+async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
+    let dir = std::env::temp_dir().join(format!("bdnd-up-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cp_dir = dir.join("checkpoints");
+    let file_path = dir.join("big.bin");
+    // 5 MiB -> 2 chunks (4 MiB + 1 MiB)
+    let payload = vec![0x5Au8; 5 * 1024 * 1024];
+    std::fs::write(&file_path, &payload).unwrap();
+
+    let fail_part1_once = Arc::new(AtomicBool::new(true));
+    let part_commits = Arc::new(AtomicUsize::new(0));
+    let uploads_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    struct UploadMock {
+        fail_part1_once: Arc<AtomicBool>,
+        part_commits: Arc<AtomicUsize>,
+        uploads_seen: Arc<Mutex<Vec<String>>>,
+        part0_md5: String,
+        part1_md5: String,
+    }
+    #[async_trait]
+    impl Transport for UploadMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/rapidupload") {
+                Ok(json_resp(200, json!({"errno": 404})))
+            } else if req.url.contains("/api/precreate") {
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "uploadid": "UP_999", "return_type": 1, "block_list": [0, 1]}),
+                ))
+            } else if req.url.contains("/api/batch/getpartlist") {
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "part_list": [{"part_id": 0, "part_md5": self.part0_md5}]}),
+                ))
+            } else if req.url.contains("method=locateupload") {
+                Ok(json_resp(
+                    200,
+                    json!({"host": "c3.pcs.baidu.com", "servers": [{"server": "https://c3.pcs.baidu.com"}]}),
+                ))
+            } else if req.url.contains("method=upload") {
+                let seq = if req.url.contains("partseq=0") {
+                    "0"
+                } else {
+                    "1"
+                };
+                self.uploads_seen.lock().await.push(seq.to_owned());
+                if seq == "1" && self.fail_part1_once.swap(false, Ordering::SeqCst) {
+                    return Err(Error::Transport("simulated drop".into()));
+                }
+                let md5 = if seq == "0" {
+                    &self.part0_md5
+                } else {
+                    &self.part1_md5
+                };
+                Ok(json_resp(200, json!({"md5": md5})))
+            } else if req.url.contains("/api/batch/partcommit") {
+                self.part_commits.fetch_add(1, Ordering::SeqCst);
+                Ok(json_resp(200, json!({"errno": 0})))
+            } else if req.url.contains("/api/create") {
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "fs_id": 8888, "path": "/big.bin", "size": 5242880}),
+                ))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            panic!("unexpected get_range")
+        }
+    }
+
+    let p0_md5 = md5_hex_lower(&payload[..4 * 1024 * 1024]).to_string();
+    let p1_md5 = md5_hex_lower(&payload[4 * 1024 * 1024..]).to_string();
+    let mock = Arc::new(UploadMock {
+        fail_part1_once,
+        part_commits: Arc::clone(&part_commits),
+        uploads_seen: Arc::clone(&uploads_seen),
+        part0_md5: p0_md5,
+        part1_md5: p1_md5,
+    });
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport_arc(mock)
+        .retry_policy(NoRetry)
+        .checkpointer(JsonFileCheckpointer::new(&cp_dir))
+        .build()
+        .unwrap();
+
+    let remote = RemotePath::new("/big.bin").unwrap();
+    let opts = UploadOptions {
+        concurrency: Some(1), // deterministic ordering: part 0 succeeds & checkpoints, part 1 fails
+        ..UploadOptions::default()
+    };
+
+    // First attempt fails on part 1 after part 0 is checkpointed.
+    let err = client
+        .transfer()
+        .upload_file(&file_path, &remote, &opts)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Transport(_)));
+
+    // Second attempt resumes from checkpoint and uploads only part 1.
+    let report = client
+        .transfer()
+        .upload_file(&file_path, &remote, &opts)
+        .await
+        .unwrap();
+    assert_eq!(report.fs_id, 8888);
+    assert_eq!(report.parts_resumed, 1);
+    assert_eq!(report.parts_uploaded, 1);
+    assert_eq!(part_commits.load(Ordering::SeqCst), 2);
+    assert_eq!(*uploads_seen.lock().await, vec!["0", "1", "1"]);
+
+    // Pre-cancelled token aborts immediately.
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let cancelled = client
+        .transfer()
+        .upload_file(
+            &file_path,
+            &remote,
+            &UploadOptions {
+                cancel: Some(cancel),
+                ..UploadOptions::default()
+            },
+        )
+        .await;
+    assert!(matches!(cancelled, Err(Error::Cancelled)));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_encrypted_download_with_mirror_fallback_and_unaligned_range() {
+    let dir = std::env::temp_dir().join(format!("bdnd-dl-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let out_file = dir.join("secret.bin");
+
+    let slice_size = 64usize;
+    let plain: Vec<u8> = (0u8..=255).cycle().take(200).collect();
+    let plain_md5 = md5_hex_lower(&plain).to_string();
+    let key_seed = "test_key_seed";
+    let iv_seed = "test_iv_seed";
+    let cipher_bytes = Arc::new(encrypt_slices(key_seed, iv_seed, slice_size, &plain));
+
+    struct DownloadMock {
+        cipher_bytes: Arc<Vec<u8>>,
+        plain_md5: String,
+        size: u64,
+        slice_size: usize,
+        key_seed: String,
+        iv_seed: String,
+    }
+    #[async_trait]
+    impl Transport for DownloadMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/filemetas") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "errno": 0,
+                        "info": [{
+                            "fs_id": 55,
+                            "path": "/secret.bin",
+                            "size": self.size,
+                            "md5": self.plain_md5
+                        }]
+                    }),
+                ))
+            } else if req.url.contains("method=locatedownload") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "urls": [
+                            {"url": "https://dead-mirror.example/file", "rank": 0, "encrypt": 1},
+                            {"url": "https://good-mirror.example/file", "rank": 1, "encrypt": 1}
+                        ],
+                        "slice_size": self.slice_size,
+                        "encrypt_key": {
+                            "key": self.key_seed,
+                            "algorithm_iv": self.iv_seed,
+                            "algorithm_mode": "CTR",
+                            "algorithm_bit": 128
+                        }
+                    }),
+                ))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+
+        async fn get_range(
+            &self,
+            url: &str,
+            _user_agent: &str,
+            start: u64,
+            end: u64,
+            _extra_headers: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            if url.contains("dead-mirror") {
+                return Ok(json_resp(503, json!({"error": "edge unavailable"})));
+            }
+            let slice = &self.cipher_bytes[start as usize..=end as usize];
+            Ok(TransportResponse {
+                status: 206,
+                headers: HeaderMap::new(),
+                body: Bytes::copy_from_slice(slice),
+            })
+        }
+    }
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .eck(1)
+        .retry_policy(NoRetry)
+        .transport(DownloadMock {
+            cipher_bytes,
+            plain_md5,
+            size: plain.len() as u64,
+            slice_size,
+            key_seed: key_seed.into(),
+            iv_seed: iv_seed.into(),
+        })
+        .build()
+        .unwrap();
+
+    let remote = RemotePath::new("/secret.bin").unwrap();
+    let fallback_seen = Arc::new(AtomicBool::new(false));
+    let fb_clone = Arc::clone(&fallback_seen);
+
+    let report = client
+        .transfer()
+        .download_file(
+            &remote,
+            &out_file,
+            &DownloadOptions {
+                chunk_size: Some(64),
+                concurrency: Some(2),
+                observer: Arc::new(observer_fn(move |ev| {
+                    if matches!(ev, TransferEvent::DownloadMirrorFallback { .. }) {
+                        fb_clone.store(true, Ordering::SeqCst);
+                    }
+                })),
+                ..DownloadOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(report.encrypted);
+    assert!(report.md5_verified);
+    assert!(fallback_seen.load(Ordering::SeqCst));
+    assert_eq!(std::fs::read(&out_file).unwrap(), plain);
+
+    // Unaligned slice crossing slice boundary [50, 110).
+    let partial = client
+        .transfer()
+        .download_range(&remote, 50, 60, &DownloadOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(partial, &plain[50..110]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

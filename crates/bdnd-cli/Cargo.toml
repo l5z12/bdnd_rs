@@ -1,0 +1,27 @@
+[package]
+name = "bdnd-cli"
+description = "Command-line interface for Baidu Netdisk built on the bdnd SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bdnd"
+path = "src/main.rs"
+
+[dependencies]
+bdnd.workspace = true
+bdnd-core = { workspace = true, default-features = false }
+clap.workspace = true
+clap_complete.workspace = true
+dirs.workspace = true
+indicatif.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["full"] }
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
