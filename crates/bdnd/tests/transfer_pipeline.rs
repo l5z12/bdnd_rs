@@ -7,8 +7,8 @@
 use aes::cipher::{KeyIvInit, StreamCipher};
 use async_trait::async_trait;
 use bdnd::{
-    Bdnd, CancelToken, DownloadOptions, Error, JsonFileCheckpointer, NoRetry, TransferEvent,
-    Transport, TransportResponse, UploadOptions, observer_fn,
+    Bdnd, CancelToken, DownloadOptions, Error, JsonFileCheckpointer, NoRetry, TransferCheckpointer,
+    TransferEvent, Transport, TransportResponse, UploadCheckpoint, UploadOptions, observer_fn,
 };
 use bdnd_core::crypto::{DevUid, PcGuid, md5_hex_lower};
 use bdnd_core::types::{RemotePath, VipType};
@@ -17,6 +17,7 @@ use bytes::Bytes;
 use http::HeaderMap;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::Mutex;
@@ -167,7 +168,15 @@ async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
             } else if req.url.contains("/api/batch/getpartlist") {
                 Ok(json_resp(
                     200,
-                    json!({"errno": 0, "part_list": [{"part_id": 0, "part_md5": self.part0_md5}]}),
+                    json!({
+                        "errno": 0,
+                        "part_list": [{
+                            "part_id": 1,
+                            "part_size": 512,
+                            "part_md5": self.part1_md5,
+                            "part_crc32": 999
+                        }]
+                    }),
                 ))
             } else if req.url.contains("method=locateupload") {
                 Ok(json_resp(
@@ -264,7 +273,7 @@ async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
     assert_eq!(report.fs_id, 8888);
     assert_eq!(report.parts_resumed, 1);
     assert_eq!(report.parts_uploaded, 1);
-    assert_eq!(part_commits.load(Ordering::SeqCst), 2);
+    assert_eq!(part_commits.load(Ordering::SeqCst), 0);
     assert_eq!(*uploads_seen.lock().await, vec!["0", "1", "1"]);
 
     // Pre-cancelled token aborts immediately.
@@ -282,6 +291,204 @@ async fn test_chunked_upload_with_part_commit_resume_and_cancel() {
         )
         .await;
     assert!(matches!(cancelled, Err(Error::Cancelled)));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_resume_partcommit_recovery_and_nonfatal_fallback() {
+    let dir = std::env::temp_dir().join(format!("bdnd-up-pc-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file_path = dir.join("big_resume.bin");
+    // 5 MiB -> 2 chunks (4 MiB + 1 MiB)
+    let payload = vec![0x3Cu8; 5 * 1024 * 1024];
+    std::fs::write(&file_path, &payload).unwrap();
+
+    let content_md5 = md5_hex_lower(&payload).to_string();
+    let p0_md5 = md5_hex_lower(&payload[..4 * 1024 * 1024]).to_string();
+    let p1_md5 = md5_hex_lower(&payload[4 * 1024 * 1024..]).to_string();
+    let remote = RemotePath::new("/big_resume.bin").unwrap();
+    let cp_key = format!("{}:{content_md5}", remote.as_str());
+    let crc64: u64 = 0x1_2345_6789;
+
+    struct RecoveryMock {
+        partcommit_errno: i64,
+        partcommit_body: Arc<Mutex<Option<String>>>,
+        uploads_seen: Arc<Mutex<Vec<String>>>,
+        part0_md5: String,
+        part1_md5: String,
+        crc64: u64,
+    }
+    #[async_trait]
+    impl Transport for RecoveryMock {
+        async fn send(&self, req: WireRequest) -> bdnd::Result<TransportResponse> {
+            if req.url.contains("/api/rapidupload") {
+                Ok(json_resp(200, json!({"errno": 404})))
+            } else if req.url.contains("/api/batch/getpartlist") {
+                Ok(json_resp(
+                    200,
+                    json!({
+                        "errno": 0,
+                        "part_list": [
+                            {
+                                "part_id": 0,
+                                "part_size": 4 * 1024 * 1024,
+                                "part_md5": self.part0_md5,
+                                "part_crc32": self.crc64,
+                            },
+                            {
+                                "part_id": 1,
+                                "part_size": 1024,
+                                "part_md5": self.part1_md5,
+                                "part_crc32": 42,
+                            }
+                        ]
+                    }),
+                ))
+            } else if req.url.contains("/api/batch/partcommit") {
+                let (_, body) = req.body_bytes().unwrap();
+                *self.partcommit_body.lock().await = Some(String::from_utf8(body).unwrap());
+                if self.partcommit_errno == 0 {
+                    Ok(json_resp(
+                        200,
+                        json!({"errno": 0, "data": {"part_list": [0]}}),
+                    ))
+                } else {
+                    Ok(json_resp(200, json!({"errno": self.partcommit_errno})))
+                }
+            } else if req.url.contains("method=locateupload") {
+                Ok(json_resp(
+                    200,
+                    json!({"host": "c3.pcs.baidu.com", "servers": [{"server": "https://c3.pcs.baidu.com"}]}),
+                ))
+            } else if req.url.contains("method=upload") {
+                let seq = if req.url.contains("partseq=0") {
+                    "0"
+                } else {
+                    "1"
+                };
+                self.uploads_seen.lock().await.push(seq.to_owned());
+                let md5 = if seq == "0" {
+                    &self.part0_md5
+                } else {
+                    &self.part1_md5
+                };
+                Ok(json_resp(200, json!({"md5": md5})))
+            } else if req.url.contains("/api/create") {
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "fs_id": 9001, "path": "/big_resume.bin", "size": 5242880}),
+                ))
+            } else {
+                panic!("unexpected URL: {}", req.url)
+            }
+        }
+        async fn get_range(
+            &self,
+            _: &str,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: &[(String, String)],
+        ) -> bdnd::Result<TransportResponse> {
+            panic!("unexpected get_range")
+        }
+    }
+
+    let seed_cp = UploadCheckpoint {
+        remote_path: remote.to_string(),
+        file_size: payload.len() as u64,
+        chunk_size: 4 * 1024 * 1024,
+        upload_id: "UP_RESUME".into(),
+        block_list: vec![p0_md5.clone(), p1_md5.clone()],
+        completed_parts: BTreeMap::new(),
+    };
+
+    // Case A: PartCommit succeeds — full staged part 0 is promoted without re-uploading it,
+    // forwarding the server's 64-bit part_crc32 verbatim.
+    let cp_dir_a = dir.join("cp_a");
+    let cp_a = JsonFileCheckpointer::new(&cp_dir_a);
+    cp_a.save_upload(&cp_key, &seed_cp).await.unwrap();
+    let pc_body_a = Arc::new(Mutex::new(None));
+    let uploads_a = Arc::new(Mutex::new(Vec::new()));
+    let client_a = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport_arc(Arc::new(RecoveryMock {
+            partcommit_errno: 0,
+            partcommit_body: Arc::clone(&pc_body_a),
+            uploads_seen: Arc::clone(&uploads_a),
+            part0_md5: p0_md5.clone(),
+            part1_md5: p1_md5.clone(),
+            crc64,
+        }))
+        .retry_policy(NoRetry)
+        .checkpointer(cp_a)
+        .build()
+        .unwrap();
+
+    let report_a = client_a
+        .transfer()
+        .upload_file(
+            &file_path,
+            &remote,
+            &UploadOptions {
+                concurrency: Some(1),
+                ..UploadOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report_a.fs_id, 9001);
+    assert_eq!(report_a.parts_resumed, 1);
+    assert_eq!(report_a.parts_uploaded, 1);
+    assert_eq!(*uploads_a.lock().await, vec!["1"]);
+    let body_a = pc_body_a.lock().await.clone().unwrap();
+    assert!(
+        body_a.contains(&crc64.to_string()),
+        "expected 64-bit part_crc32 {crc64} in partcommit body: {body_a}"
+    );
+
+    // Case B: PartCommit returns errno=31359 — non-fatal fallback re-uploads both parts cleanly.
+    let cp_dir_b = dir.join("cp_b");
+    let cp_b = JsonFileCheckpointer::new(&cp_dir_b);
+    cp_b.save_upload(&cp_key, &seed_cp).await.unwrap();
+    let pc_body_b = Arc::new(Mutex::new(None));
+    let uploads_b = Arc::new(Mutex::new(Vec::new()));
+    let client_b = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport_arc(Arc::new(RecoveryMock {
+            partcommit_errno: 31359,
+            partcommit_body: Arc::clone(&pc_body_b),
+            uploads_seen: Arc::clone(&uploads_b),
+            part0_md5: p0_md5,
+            part1_md5: p1_md5,
+            crc64,
+        }))
+        .retry_policy(NoRetry)
+        .checkpointer(cp_b)
+        .build()
+        .unwrap();
+
+    let report_b = client_b
+        .transfer()
+        .upload_file(
+            &file_path,
+            &remote,
+            &UploadOptions {
+                concurrency: Some(1),
+                ..UploadOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report_b.fs_id, 9001);
+    assert_eq!(report_b.parts_resumed, 0);
+    assert_eq!(report_b.parts_uploaded, 2);
+    assert_eq!(*uploads_b.lock().await, vec!["0", "1"]);
+    assert!(pc_body_b.lock().await.is_some());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,5 +1,5 @@
 //! Offline chunked upload planning example (`rapidupload` -> `precreate` -> `superfile2` ->
-//! `partcommit` -> `create?a=commit`).
+//! `create?a=commit`; `partcommit` is shown separately as resume-only for staged chunks).
 //!
 //! Run with: `cargo run -p bdnd-core --example upload_plan`
 
@@ -110,7 +110,7 @@ fn main() -> bdnd_core::Result<()> {
             part_info: vec![PartCommitEntry {
                 part_id: 0,
                 part_md5: content_md5,
-                part_crc32,
+                part_crc32: u64::from(part_crc32),
                 part_size: file_size,
             }],
         },

@@ -188,6 +188,7 @@ pub enum Command {
         no_rapid: bool,
         #[arg(long)]
         no_resume: bool,
+        /// Disable `/api/batch/partcommit` recovery for staged chunks when resuming.
         #[arg(long)]
         no_part_commit: bool,
         #[arg(long)]
