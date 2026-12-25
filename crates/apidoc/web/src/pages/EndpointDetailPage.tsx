@@ -979,7 +979,7 @@ export function EndpointDetailPage({
                 </div>
                 <div className="text-zinc-400">
                   <span className="italic text-zinc-500">&lt;raw binary stream&gt;</span>{" "}
-                  <span className="text-zinc-500">—</span>{" "}
+                  <span className="text-zinc-500">-</span>{" "}
                   {renderHighlightedRust("client.execute_bytes(...)", "dark")}
                 </div>
               </div>

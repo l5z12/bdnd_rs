@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns directory entries under `data.list`.
+/// - `0`: Success - returns directory entries under `data.list`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpFileList {
@@ -75,7 +75,7 @@ impl Endpoint for OstpFileList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceInfos` and `data.space_num`.
+/// - `0`: Success - returns `data.sharedSpaceInfos` and `data.space_num`.
 /// - `-6`: Session expired / login required.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone, Default)]
@@ -120,7 +120,7 @@ impl Endpoint for OstpGetAllSharedSpaceInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns invitation metadata payload.
+/// - `0`: Success - returns invitation metadata payload.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone, Default)]
 pub struct OstpQueryInviteInfo;
@@ -188,7 +188,7 @@ impl Endpoint for OstpAllocatePack {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns allocation records in `data.list[]`.
+/// - `0`: Success - returns allocation records in `data.list[]`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpAllocateRecord {
@@ -235,7 +235,7 @@ impl Endpoint for OstpAllocateRecord {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `server_time` and package entries in `data.list[]`.
+/// - `0`: Success - returns `server_time` and package entries in `data.list[]`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpGetAllPackages {
@@ -286,7 +286,7 @@ impl Endpoint for OstpGetAllPackages {
 ///
 /// # Responses
 ///
-/// - `0`: Session created — see [`PrecreateResponse`].
+/// - `0`: Session created - see [`PrecreateResponse`].
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpPrecreate {
@@ -346,7 +346,7 @@ impl Endpoint for OstpPrecreate {
 ///
 /// # Responses
 ///
-/// - `0`: File or directory committed — see [`CreateCommitResponse`].
+/// - `0`: File or directory committed - see [`CreateCommitResponse`].
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpCreateCommit {
@@ -403,7 +403,7 @@ impl Endpoint for OstpCreateCommit {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns media codec, duration, and resolution metadata.
+/// - `0`: Success - returns media codec, duration, and resolution metadata.
 /// - `!= 0`: Other `errno`: server error.
 ///
 /// # Example
@@ -488,7 +488,7 @@ pub struct OstpCommentIndexInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — comment created.
+/// - `0`: Success - comment created.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpCommentAdd {
@@ -564,7 +564,7 @@ impl Endpoint for OstpCommentAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.comments[]`.
+/// - `0`: Success - returns `data.comments[]`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpCommentBatchCount {
@@ -638,7 +638,7 @@ impl Endpoint for OstpCommentBatchCount {
 ///
 /// # Responses
 ///
-/// - `0`: Success — comment deleted.
+/// - `0`: Success - comment deleted.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpCommentDelete {
@@ -685,7 +685,7 @@ impl Endpoint for OstpCommentDelete {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.comments`, `data.has_more`, `data.total_count`, `data.passback`,
+/// - `0`: Success - returns `data.comments`, `data.has_more`, `data.total_count`, `data.passback`,
 ///   `data.unread_count`, and `data.has_unread`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
@@ -813,7 +813,7 @@ impl Endpoint for OstpCommentList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — comment updated.
+/// - `0`: Success - comment updated.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpCommentModify {
@@ -867,7 +867,7 @@ impl Endpoint for OstpCommentModify {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.taskid` when `async=1`.
+/// - `0`: Success - returns `data.taskid` when `async=1`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpFileCopy {
@@ -935,7 +935,7 @@ impl Endpoint for OstpFileCopy {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns metadata records under `data`.
+/// - `0`: Success - returns metadata records under `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpFileMetaById {
@@ -991,7 +991,7 @@ impl Endpoint for OstpFileMetaById {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns metadata records under `data`.
+/// - `0`: Success - returns metadata records under `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpFileMetaByPath {
@@ -1033,7 +1033,7 @@ impl Endpoint for OstpFileMetaByPath {
 ///
 /// # Responses
 ///
-/// - `0`: Success — inspect `data.status` (`"success"`, `"failed"`, or running) and `data.task_errno`.
+/// - `0`: Success - inspect `data.status` (`"success"`, `"failed"`, or running) and `data.task_errno`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpFileTaskQuery {
@@ -1098,7 +1098,7 @@ impl Endpoint for OstpFileTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns search hits inside `data`.
+/// - `0`: Success - returns search hits inside `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpFileUnisearch {
@@ -1162,7 +1162,7 @@ impl Endpoint for OstpFileUnisearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — reddot cleared.
+/// - `0`: Success - reddot cleared.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpReddotClear {
@@ -1209,7 +1209,7 @@ impl Endpoint for OstpReddotClear {
 ///
 /// # Responses
 ///
-/// - `0`: Success — click recorded.
+/// - `0`: Success - click recorded.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpReddotClick {
@@ -1259,7 +1259,7 @@ impl Endpoint for OstpReddotClick {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.has_reddot`.
+/// - `0`: Success - returns `data.has_reddot`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpReddotGet {
@@ -1321,7 +1321,7 @@ impl Endpoint for OstpReddotGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — targeted reddot entries removed.
+/// - `0`: Success - targeted reddot entries removed.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpReddotRemove {
@@ -1379,7 +1379,7 @@ impl Endpoint for OstpReddotRemove {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.content`, `data.title`, `data.comment_info`, `data.params`, and `data.logid`.
+/// - `0`: Success - returns `data.content`, `data.title`, `data.comment_info`, `data.params`, and `data.logid`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpMsgLongChainDetail {
@@ -1487,7 +1487,7 @@ fn push_ostp_proj_ctx(query: &mut Params, shared_space_id: u64) {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.photo_infos[]`.
+/// - `0`: Success - returns `data.photo_infos[]`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumAiProcess {
@@ -1556,7 +1556,7 @@ impl Endpoint for OstpProjAlbumAiProcess {
 ///
 /// # Responses
 ///
-/// - `0`: Success — check `data.not_enough` to see whether points were insufficient.
+/// - `0`: Success - check `data.not_enough` to see whether points were insufficient.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumExchange {
@@ -1627,7 +1627,7 @@ impl Endpoint for OstpProjAlbumExchange {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.task_id` to poll with [`OstpProjAlbumTaskQuery`].
+/// - `0`: Success - returns `data.task_id` to poll with [`OstpProjAlbumTaskQuery`].
 /// - `!= 0`: Other `errno`: export failed (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumExport {
@@ -1702,7 +1702,7 @@ impl Endpoint for OstpProjAlbumExport {
 ///
 /// # Responses
 ///
-/// - `0`: Success — heartbeat acknowledged.
+/// - `0`: Success - heartbeat acknowledged.
 /// - `54119`: Connected device limit reached.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
@@ -1740,7 +1740,7 @@ impl Endpoint for OstpProjAlbumHeartbeat {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]` and `data.has_more`.
+/// - `0`: Success - returns `data.list[]` and `data.has_more`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumPhotoList {
@@ -1818,7 +1818,7 @@ impl Endpoint for OstpProjAlbumPhotoList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — retry queued.
+/// - `0`: Success - retry queued.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumPhotoRetry {
@@ -1858,7 +1858,7 @@ impl Endpoint for OstpProjAlbumPhotoRetry {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.photo_info[]`.
+/// - `0`: Success - returns `data.photo_info[]`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumPhotoSet {
@@ -1929,7 +1929,7 @@ impl Endpoint for OstpProjAlbumPhotoSet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns newly created album project payload in `data`.
+/// - `0`: Success - returns newly created album project payload in `data`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumCreate {
@@ -1973,7 +1973,7 @@ impl Endpoint for OstpProjAlbumCreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — album deleted.
+/// - `0`: Success - album deleted.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumDelete {
@@ -2010,7 +2010,7 @@ impl Endpoint for OstpProjAlbumDelete {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.album_info` (including `album_base_info`).
+/// - `0`: Success - returns `data.album_info` (including `album_base_info`).
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumInfo {
@@ -2075,7 +2075,7 @@ impl Endpoint for OstpProjAlbumInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]` and `data.has_more`.
+/// - `0`: Success - returns `data.list[]` and `data.has_more`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumList {
@@ -2125,7 +2125,7 @@ impl Endpoint for OstpProjAlbumList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.qrcode_url` and `data.url`.
+/// - `0`: Success - returns `data.qrcode_url` and `data.url`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumLiveLink {
@@ -2193,7 +2193,7 @@ impl Endpoint for OstpProjAlbumLiveLink {
 ///
 /// # Responses
 ///
-/// - `0`: Success — project settings updated.
+/// - `0`: Success - project settings updated.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumSet {
@@ -2240,7 +2240,7 @@ impl Endpoint for OstpProjAlbumSet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — inspect `data.task_status` (`"success"` or `"failed"`) and `data.export_path`.
+/// - `0`: Success - inspect `data.task_status` (`"success"` or `"failed"`) and `data.export_path`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumTaskQuery {
@@ -2309,7 +2309,7 @@ impl Endpoint for OstpProjAlbumTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns upgraded project payload in `data`.
+/// - `0`: Success - returns upgraded project payload in `data`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpProjAlbumUpgrade {
@@ -2349,7 +2349,7 @@ impl Endpoint for OstpProjAlbumUpgrade {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `status` (e.g. `"normal"`) and optional `warningMessage`.
+/// - `0`: Success - returns `status` (e.g. `"normal"`) and optional `warningMessage`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjCapacityInfo {
@@ -2403,7 +2403,7 @@ impl Endpoint for OstpProjCapacityInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — inspect `data.hittexts` (non-empty means risk hit).
+/// - `0`: Success - inspect `data.hittexts` (non-empty means risk hit).
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjTextRiskCheck {
@@ -2456,7 +2456,7 @@ impl Endpoint for OstpProjTextRiskCheck {
 ///
 /// # Responses
 ///
-/// - `0`: Success — task marked completed.
+/// - `0`: Success - task marked completed.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjGuideTaskComplete {
@@ -2493,7 +2493,7 @@ impl Endpoint for OstpProjGuideTaskComplete {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data[]` array of per-space task lists (`sharedSpaceId`, `tasks[]`).
+/// - `0`: Success - returns `data[]` array of per-space task lists (`sharedSpaceId`, `tasks[]`).
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjGuideTaskGetAll {
@@ -2537,7 +2537,7 @@ impl Endpoint for OstpProjGuideTaskGetAll {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.miniProgramPicSrcLink` and `data.projectName`.
+/// - `0`: Success - returns `data.miniProgramPicSrcLink` and `data.projectName`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjPickGetMiniProgramInfo {
@@ -2594,7 +2594,7 @@ impl Endpoint for OstpProjPickGetMiniProgramInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.projid`.
+/// - `0`: Success - returns `data.projid`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjPickCreate {
@@ -2703,7 +2703,7 @@ impl Endpoint for OstpProjPickCreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — project settings updated.
+/// - `0`: Success - project settings updated.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpProjPickSet {
@@ -2775,7 +2775,7 @@ impl Endpoint for OstpProjPickSet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — watermark image uploaded.
+/// - `0`: Success - watermark image uploaded.
 /// - `56202`: Uploaded image failed content moderation.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
@@ -2819,7 +2819,7 @@ impl Endpoint for OstpProjPickUploadImg {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries under `data`.
+/// - `0`: Success - returns matching entries under `data`.
 /// - `-6`: Session expired / login required.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -2903,7 +2903,7 @@ impl Endpoint for MucwFileCategoryList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.comments`, `data.has_more`, `data.total_count`, `data.passback`,
+/// - `0`: Success - returns `data.comments`, `data.has_more`, `data.total_count`, `data.passback`,
 ///   `data.unread_count`, and `data.has_unread`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
@@ -2973,7 +2973,7 @@ impl Endpoint for MucwCommentList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.taskid` when async.
+/// - `0`: Success - returns `data.taskid` when async.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwFileCopy {
@@ -3025,7 +3025,7 @@ impl Endpoint for MucwFileCopy {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns async task metadata in `data`.
+/// - `0`: Success - returns async task metadata in `data`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwCopyNetdiskToSpace {
@@ -3067,7 +3067,7 @@ impl Endpoint for MucwCopyNetdiskToSpace {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.taskid` when async.
+/// - `0`: Success - returns `data.taskid` when async.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwFileDelete {
@@ -3108,7 +3108,7 @@ impl Endpoint for MucwFileDelete {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns folder size payload under `data`.
+/// - `0`: Success - returns folder size payload under `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwFileDirSize {
@@ -3158,7 +3158,7 @@ impl Endpoint for MucwFileDirSize {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns entries inside `data`.
+/// - `0`: Success - returns entries inside `data`.
 /// - `-6`: Session expired / login required.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -3200,7 +3200,7 @@ impl Endpoint for MucwFileList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — directory created.
+/// - `0`: Success - directory created.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwFileMkdir {
@@ -3239,7 +3239,7 @@ impl Endpoint for MucwFileMkdir {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.taskid` when async.
+/// - `0`: Success - returns `data.taskid` when async.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwFileMove {
@@ -3288,7 +3288,7 @@ impl Endpoint for MucwFileMove {
 ///
 /// # Responses
 ///
-/// - `0`: Success — recycle bin cleared.
+/// - `0`: Success - recycle bin cleared.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwRecycleClear {
@@ -3321,7 +3321,7 @@ impl Endpoint for MucwRecycleClear {
 ///
 /// # Responses
 ///
-/// - `0`: Success — items deleted (may return `data.taskid` when async).
+/// - `0`: Success - items deleted (may return `data.taskid` when async).
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwRecycleDelete {
@@ -3365,7 +3365,7 @@ impl Endpoint for MucwRecycleDelete {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns deleted items under `data`.
+/// - `0`: Success - returns deleted items under `data`.
 /// - `-6`: Session expired / login required.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -3399,7 +3399,7 @@ impl Endpoint for MucwRecycleList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — items restored (may return `data.taskid` when async).
+/// - `0`: Success - items restored (may return `data.taskid` when async).
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwRecycleRestore {
@@ -3443,7 +3443,7 @@ impl Endpoint for MucwRecycleRestore {
 ///
 /// # Responses
 ///
-/// - `0`: Success — item renamed.
+/// - `0`: Success - item renamed.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwFileRename {
@@ -3490,7 +3490,7 @@ impl Endpoint for MucwFileRename {
 ///
 /// # Responses
 ///
-/// - `0`: Success — inspect `data.status` (`"success"`, `"failed"`, or running).
+/// - `0`: Success - inspect `data.status` (`"success"`, `"failed"`, or running).
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwFileTaskQuery {
@@ -3528,7 +3528,7 @@ impl Endpoint for MucwFileTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — archive extraction task created/completed.
+/// - `0`: Success - archive extraction task created/completed.
 /// - `!= 0`: Other `errno`: extraction error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwZipFileCopy {
@@ -3568,7 +3568,7 @@ impl Endpoint for MucwZipFileCopy {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns archive entries under `data`.
+/// - `0`: Success - returns archive entries under `data`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwZipFileList {
@@ -3610,7 +3610,7 @@ impl Endpoint for MucwZipFileList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.inviteLink`, `data.link_type`, `data.expire_time`,
+/// - `0`: Success - returns `data.inviteLink`, `data.link_type`, `data.expire_time`,
 ///   `data.rest_times`, and default expiration info.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -3682,7 +3682,7 @@ impl Endpoint for MucwGetInviteLink {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.reward_info`.
+/// - `0`: Success - returns `data.reward_info`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwGetInviteReward {
@@ -3738,7 +3738,7 @@ impl Endpoint for MucwGetInviteReward {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceUserInfo[]`.
+/// - `0`: Success - returns `data.sharedSpaceUserInfo[]`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwMemberList {
@@ -3810,7 +3810,7 @@ impl Endpoint for MucwMemberList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns updated invite link metadata in `data`.
+/// - `0`: Success - returns updated invite link metadata in `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwUpdateInviteLink {
@@ -3863,7 +3863,7 @@ impl Endpoint for MucwUpdateInviteLink {
 ///
 /// # Responses
 ///
-/// - `0`: Success — space metadata updated.
+/// - `0`: Success - space metadata updated.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct MucwSharedSpaceModify {
@@ -3913,7 +3913,7 @@ impl Endpoint for MucwSharedSpaceModify {
 ///
 /// # Responses
 ///
-/// - `0`: Success — audit log entry recorded.
+/// - `0`: Success - audit log entry recorded.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwLogAdd {
@@ -3963,7 +3963,7 @@ impl Endpoint for MucwLogAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns counts under `data`.
+/// - `0`: Success - returns counts under `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwLogFileOpCount {
@@ -4013,7 +4013,7 @@ impl Endpoint for MucwLogFileOpCount {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]` and `data.has_more`.
+/// - `0`: Success - returns `data.list[]` and `data.has_more`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct MucwLogList {
@@ -4103,7 +4103,7 @@ impl Endpoint for MucwLogList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceId`.
+/// - `0`: Success - returns `data.sharedSpaceId`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` or `errmsg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpSharedSpaceAdd {
@@ -4182,7 +4182,7 @@ impl Endpoint for OstpSharedSpaceAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `bos_token_info[]` (or top-level `bucket_name`, `bos_host`, `sts_ak`,
+/// - `0`: Success - returns `bos_token_info[]` (or top-level `bucket_name`, `bos_host`, `sts_ak`,
 ///   `sts_sk`, `token`, `expired_time`).
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -4227,7 +4227,7 @@ impl Endpoint for OstpBosStsAuth {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns file details under `data`.
+/// - `0`: Success - returns file details under `data`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpGetSpaceFile {
@@ -4274,7 +4274,7 @@ impl Endpoint for OstpGetSpaceFile {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceId` (`0` if user has not joined any space).
+/// - `0`: Success - returns `data.sharedSpaceId` (`0` if user has not joined any space).
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
 pub struct OstpEarliestSharedSpaceInfo {
@@ -4301,7 +4301,7 @@ impl Endpoint for OstpEarliestSharedSpaceInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.category`.
+/// - `0`: Success - returns `data.category`.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone, Default)]
 pub struct OstpMemberGetCategory;
@@ -4352,7 +4352,7 @@ impl Endpoint for OstpMemberGetCategory {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceUserInfo[]`.
+/// - `0`: Success - returns `data.sharedSpaceUserInfo[]`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpMemberList {
@@ -4386,7 +4386,7 @@ impl Endpoint for OstpMemberList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.sharedSpaceInfo` (including `role`).
+/// - `0`: Success - returns `data.sharedSpaceInfo` (including `role`).
 /// - `-6`: Session expired / login required.
 /// - `!= 0`: Other `errno`: server error.
 #[derive(Debug, Clone)]
@@ -4439,7 +4439,7 @@ impl Endpoint for OstpOneSharedSpaceInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — member quit or removed.
+/// - `0`: Success - member quit or removed.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpMemberQuit {
@@ -4474,7 +4474,7 @@ impl Endpoint for OstpMemberQuit {
 ///
 /// # Responses
 ///
-/// - `0`: Success — member nickname updated.
+/// - `0`: Success - member nickname updated.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpMemberUpdate {
@@ -4517,7 +4517,7 @@ impl Endpoint for OstpMemberUpdate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.invite_link`, `data.taskid`, and `data.sharedSpaceId`.
+/// - `0`: Success - returns `data.invite_link`, `data.taskid`, and `data.sharedSpaceId`.
 /// - `!= 0`: Other `errno`: server error (see `show_msg` if present).
 #[derive(Debug, Clone)]
 pub struct OstpTeamShare {

@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x180659780`.
 ///
 /// # Responses
-/// - `0`: Success — returns `device_id` and `device_token`.
+/// - `0`: Success - returns `device_id` and `device_token`.
 /// - `!= 0`: Registration failed.
 ///
 /// # Example
@@ -82,7 +82,7 @@ impl Endpoint for DssDeviceRegister {
 /// Ref: `browserengine.dll @ 0x18065fc90`.
 ///
 /// # Responses
-/// - `0`: Success — returns registered push device entries.
+/// - `0`: Success - returns registered push device entries.
 /// - `!= 0`: Non-zero server `errno`.
 ///
 /// # Example
@@ -140,7 +140,7 @@ impl Endpoint for DssDeviceList {
 /// Ref: `browserengine.dll @ 0x180674870`.
 ///
 /// # Responses
-/// - `0`: Success — returns pending command entries.
+/// - `0`: Success - returns pending command entries.
 /// - `!= 0`: Non-zero server `errno` or invalid device credentials.
 ///
 /// # Example
@@ -210,7 +210,7 @@ impl Endpoint for DssCommandFetch {
 /// Ref: `browserengine.dll @ 0x18065d8f0`.
 ///
 /// # Responses
-/// - `0`: Success — heartbeat accepted.
+/// - `0`: Success - heartbeat accepted.
 /// - `!= 0`: Non-zero server `errno`.
 ///
 /// # Example
@@ -749,7 +749,7 @@ impl Endpoint for DssCommandPublish {
 /// Ref: `browserengine.dll @ 0x1806677d0, 0x1806718f0`.
 ///
 /// # Responses
-/// - `0`: Success — specified remote DSS command tasks deleted.
+/// - `0`: Success - specified remote DSS command tasks deleted.
 /// - `!= 0`: Non-zero server `errno` or invalid `bdstoken`.
 #[derive(Debug, Clone)]
 pub struct DssCommandDelete {
@@ -789,7 +789,7 @@ impl Endpoint for DssCommandDelete {
 /// Ref: `browserengine.dll @ 0x18066b4f0, 0x18066c860`.
 ///
 /// # Responses
-/// - `0`: Success — specified suspended DSS command tasks resumed.
+/// - `0`: Success - specified suspended DSS command tasks resumed.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct DssCommandResume {
@@ -829,7 +829,7 @@ impl Endpoint for DssCommandResume {
 /// Ref: `browserengine.dll @ 0x180677480, 0x180678810`.
 ///
 /// # Responses
-/// - `0`: Success — specified active DSS command tasks suspended.
+/// - `0`: Success - specified active DSS command tasks suspended.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct DssCommandSuspend {
@@ -1146,7 +1146,7 @@ impl Endpoint for InvokerAck {
 ///
 /// # Responses
 ///
-/// - `0`: success — returns `browserId` (cached by the web client in `localStorage["mbox_browserId"]`).
+/// - `0`: success - returns `browserId` (cached by the web client in `localStorage["mbox_browserId"]`).
 /// - `!= 0`: failure.
 #[derive(Debug, Clone)]
 pub struct InvokerGet {
@@ -1187,7 +1187,7 @@ impl Endpoint for InvokerGet {
 ///
 /// # Responses
 ///
-/// - `0`: success — returns `online` status and desktop `version` when available (`online == 2` indicates offline/not ready in the caller).
+/// - `0`: success - returns `online` status and desktop `version` when available (`online == 2` indicates offline/not ready in the caller).
 /// - `!= 0`: failure.
 #[derive(Debug, Clone)]
 pub struct InvokerOnline {
@@ -1234,7 +1234,7 @@ impl Endpoint for InvokerOnline {
 ///
 /// # Responses
 ///
-/// - `0`: success — returns invocation `seq` and dispatch `status` (`0` = done, `1` = poll [`InvokerCheck`], `2`/`3` = launch `baiduyunguanjia://evoked-download/` then poll).
+/// - `0`: success - returns invocation `seq` and dispatch `status` (`0` = done, `1` = poll [`InvokerCheck`], `2`/`3` = launch `baiduyunguanjia://evoked-download/` then poll).
 /// - `!= 0`: failure.
 #[derive(Debug, Clone)]
 pub struct InvokerSend {
@@ -1281,7 +1281,7 @@ impl Endpoint for InvokerSend {
 ///
 /// # Responses
 ///
-/// - `0`: success — `status == 1` indicates the desktop client acknowledged the command; any other value keeps polling.
+/// - `0`: success - `status == 1` indicates the desktop client acknowledged the command; any other value keeps polling.
 /// - `9`: caller timeout sentinel (with last observed `status == 2` mapped to local check fallback).
 /// - `!= 0`: failure.
 #[derive(Debug, Clone)]
@@ -1514,7 +1514,7 @@ fn build_channel_id_wire_request<E: Endpoint>(
 ///
 /// # Responses
 ///
-/// - `0`: success — returns `response_params.{channel_id, channel_token, user_id}`.
+/// - `0`: success - returns `response_params.{channel_id, channel_token, user_id}`.
 /// - `!= 0`: failure (`error_code`).
 #[derive(Debug, Clone)]
 pub struct ChannelToken {

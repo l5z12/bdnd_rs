@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` (or `data.list`), optional `errmsg`, and optional `has_more`.
+/// - `0`: Success - returns `list[]` (or `data.list`), optional `errmsg`, and optional `has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseList {
@@ -85,7 +85,7 @@ impl Endpoint for EnterpriseList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]`, optional `errmsg`, and optional `has_more`.
+/// - `0`: Success - returns `list[]`, optional `errmsg`, and optional `has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseSearch {
@@ -134,7 +134,7 @@ impl Endpoint for EnterpriseSearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `info[]` and optional `has_more`.
+/// - `0`: Success - returns `info[]` and optional `has_more`.
 /// - `!= 0`: Request failed (message in `err_msg`).
 #[derive(Debug, Clone)]
 pub struct EnterpriseCategoryList {
@@ -174,7 +174,7 @@ impl Endpoint for EnterpriseCategoryList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` and optional `has_more`.
+/// - `0`: Success - returns `list[]` and optional `has_more`.
 /// - `!= 0`: Request failed (message in `err_msg`).
 #[derive(Debug, Clone)]
 pub struct EnterpriseFilesGetByTag {
@@ -214,7 +214,7 @@ impl Endpoint for EnterpriseFilesGetByTag {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns basic metadata JSON payload.
+/// - `0`: Success - returns basic metadata JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseBasicFileMetas {
@@ -251,7 +251,7 @@ impl Endpoint for EnterpriseBasicFileMetas {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns batch operation status.
+/// - `0`: Success - returns batch operation status.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseFileManager {
@@ -296,7 +296,7 @@ impl Endpoint for EnterpriseFileManager {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `fs_id`, `ctime`, `mtime`, optional `cur_revision`, optional `category`, `status`, `isdir`, `path`, and optional `name`.
+/// - `0`: Success - returns `fs_id`, `ctime`, `mtime`, optional `cur_revision`, optional `category`, `status`, `isdir`, `path`, and optional `name`.
 /// - `!= 0`: Request failed (optional `errmsg`).
 #[derive(Debug, Clone)]
 pub struct EnterpriseCreateCommit {
@@ -390,7 +390,7 @@ impl Endpoint for EnterpriseCreateCommit {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns async task status (see [`crate::api::share::ShareTaskQueryResponse`]).
+/// - `0`: Success - returns async task status (see [`crate::api::share::ShareTaskQueryResponse`]).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseTaskQuery {
@@ -422,7 +422,7 @@ impl Endpoint for EnterpriseTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]`, optional `errmsg`, and `has_more`.
+/// - `0`: Success - returns `list[]`, optional `errmsg`, and `has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseShareDirGetList {
@@ -464,7 +464,7 @@ impl Endpoint for EnterpriseShareDirGetList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` directory descriptors.
+/// - `0`: Success - returns `list[]` directory descriptors.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseSystemDirList {
@@ -506,7 +506,7 @@ impl Endpoint for EnterpriseSystemDirList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data` permission policy payload.
+/// - `0`: Success - returns `data` permission policy payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseQueryCustomizedPermit {
@@ -546,7 +546,7 @@ impl Endpoint for EnterpriseQueryCustomizedPermit {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns permission conflict JSON payload.
+/// - `0`: Success - returns permission conflict JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterprisePermitConflictInfo {
@@ -583,7 +583,7 @@ pub struct ApaasTranscodingFsidItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — transcoding job started.
+/// - `0`: Success - transcoding job started.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseApaasTranscodingStart {
@@ -628,7 +628,7 @@ impl Endpoint for EnterpriseApaasTranscodingStart {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns task progress payload.
+/// - `0`: Success - returns task progress payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseApaasTranscodingProcess {
@@ -678,7 +678,7 @@ pub struct ApaasTranscodingFileItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns transcoded file metadata.
+/// - `0`: Success - returns transcoded file metadata.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseApaasTranscodingFiles {
@@ -716,7 +716,7 @@ impl Endpoint for EnterpriseApaasTranscodingFiles {
 ///
 /// # Responses
 ///
-/// - `0`: Success — rapid-upload check completed (see [`RapidUploadResponse`]).
+/// - `0`: Success - rapid-upload check completed (see [`RapidUploadResponse`]).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseRapidUpload {
@@ -773,7 +773,7 @@ impl Endpoint for EnterpriseRapidUpload {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns precreate session metadata (see [`PrecreateResponse`]).
+/// - `0`: Success - returns precreate session metadata (see [`PrecreateResponse`]).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterprisePrecreate {
@@ -843,7 +843,7 @@ struct EnterprisePartInfoEnvelope<'a> {
 ///
 /// # Responses
 ///
-/// - `0`: Success — chunk batch committed.
+/// - `0`: Success - chunk batch committed.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterprisePartCommit {
@@ -885,7 +885,7 @@ impl Endpoint for EnterprisePartCommit {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns committed `part_list[]` entries with `part_id`, `part_md5`, `part_crc32`, and `part_size` (see [`crate::api::upload::GetPartListResponse`]).
+/// - `0`: Success - returns committed `part_list[]` entries with `part_id`, `part_md5`, `part_crc32`, and `part_size` (see [`crate::api::upload::GetPartListResponse`]).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseGetPartList {
@@ -930,7 +930,7 @@ impl Endpoint for EnterpriseGetPartList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns potential-enterprise eligibility payload.
+/// - `0`: Success - returns potential-enterprise eligibility payload.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -953,7 +953,7 @@ impl Endpoint for IsOrgPotentialUser {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns enterprise organization metadata.
+/// - `0`: Success - returns enterprise organization metadata.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -979,7 +979,7 @@ impl Endpoint for EnterpriseOrganization {
 ///
 /// # Responses
 ///
-/// - `0`: Success — audit record recorded (`err_no`).
+/// - `0`: Success - audit record recorded (`err_no`).
 /// - `!= 0`: `err_no` / `error_code`: request failed.
 ///
 /// # Example
@@ -1035,7 +1035,7 @@ impl Endpoint for EnterpriseLogFileAddRecord {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `uploadid` and `file_res[]`.
+/// - `0`: Success - returns `uploadid` and `file_res[]`.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1071,7 +1071,7 @@ impl Endpoint for EnterpriseBatchPrecreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `file_res[]` (`hit`, `info`).
+/// - `0`: Success - returns `file_res[]` (`hit`, `info`).
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1108,7 +1108,7 @@ impl Endpoint for EnterpriseGetFileList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns created enterprise file metadata.
+/// - `0`: Success - returns created enterprise file metadata.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1142,7 +1142,7 @@ impl Endpoint for EnterpriseBatchCreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `info[]` metadata entries.
+/// - `0`: Success - returns `info[]` metadata entries.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1183,7 +1183,7 @@ impl Endpoint for EnterpriseFileMetas {
 ///
 /// # Responses
 ///
-/// - `0`: Success — files added to collection.
+/// - `0`: Success - files added to collection.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1220,7 +1220,7 @@ impl Endpoint for EnterpriseBatchAddCollect {
 ///
 /// # Responses
 ///
-/// - `0`: Success — files removed from collection.
+/// - `0`: Success - files removed from collection.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -1263,7 +1263,7 @@ impl Endpoint for EnterpriseBatchDelCollect {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns precreate session metadata (including `uploadid` and `block_list`).
+/// - `0`: Success - returns precreate session metadata (including `uploadid` and `block_list`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct ApaasFilePrecreate {
@@ -1317,7 +1317,7 @@ impl Endpoint for ApaasFilePrecreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns committed file metadata.
+/// - `0`: Success - returns committed file metadata.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct ApaasFileCreate {
@@ -1376,7 +1376,7 @@ impl Endpoint for ApaasFileCreate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data[]` of organization node descriptors.
+/// - `0`: Success - returns `data[]` of organization node descriptors.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct BizOrgListAllChildren {
@@ -1428,7 +1428,7 @@ impl Endpoint for BizOrgListAllChildren {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data[]` with per-path `list` permission entries.
+/// - `0`: Success - returns `data[]` with per-path `list` permission entries.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct BizOrgListByMultiPath {
@@ -1490,7 +1490,7 @@ impl Endpoint for BizOrgListByMultiPath {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns generic JSON payload.
+/// - `0`: Success - returns generic JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct BizOrgListByPath;
@@ -1513,7 +1513,7 @@ impl Endpoint for BizOrgListByPath {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno` or `err_no`) — returns `data` list entries (`fcategory`, `fname`, `fsid`,
+/// - `0`: Success (`errno` or `err_no`) - returns `data` list entries (`fcategory`, `fname`, `fsid`,
 ///   `wpfile`, `thumbs`, `is_dir`, `fpath`, `updates`, `ftime`, `size`, `paths`, `permit_op_list`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
@@ -1550,7 +1550,7 @@ impl Endpoint for EnterpriseLogFollowingList {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno` or `err_no`) — returns `data.list[]` and `data.has_more`.
+/// - `0`: Success (`errno` or `err_no`) - returns `data.list[]` and `data.has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseLogFollowingOneFileRecord {
@@ -1628,7 +1628,7 @@ impl Endpoint for EnterpriseLogFollowingOneFileRecord {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`errno` or `err_no`) — returns `data.hasnew`.
+/// - `0`: Success (`errno` or `err_no`) - returns `data.hasnew`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseLogFollowingNewUpdate {
@@ -1686,7 +1686,7 @@ impl Endpoint for EnterpriseLogFollowingNewUpdate {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]` and optional `data.has_more`.
+/// - `0`: Success - returns `data.list[]` and optional `data.has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseLogFileList {
@@ -1764,7 +1764,7 @@ impl Endpoint for EnterpriseLogFileList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data[]` organization entries (containing `orgInfo.{role, cid}`).
+/// - `0`: Success - returns `data[]` organization entries (containing `orgInfo.{role, cid}`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseOrgAllInfo {
@@ -1809,7 +1809,7 @@ impl Endpoint for EnterpriseOrgAllInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data[]` organization entries.
+/// - `0`: Success - returns `data[]` organization entries.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseAllOrganizationInfo;
@@ -1828,7 +1828,7 @@ impl Endpoint for EnterpriseAllOrganizationInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{combo_type, knowledge_status}`.
+/// - `0`: Success - returns `data.{combo_type, knowledge_status}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseCheckUserKnowledge;
@@ -1878,7 +1878,7 @@ impl Endpoint for EnterpriseCheckUserKnowledge {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.overseas`.
+/// - `0`: Success - returns `data.overseas`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseIsOverseasUser;
@@ -1925,7 +1925,7 @@ impl Endpoint for EnterpriseIsOverseasUser {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.orginfo.{name, brief, logo, cid, cert_status}`.
+/// - `0`: Success - returns `data.orginfo.{name, brief, logo, cid, cert_status}`.
 /// - `!= 0`: Invalid or expired invite code.
 #[derive(Debug, Clone)]
 pub struct EnterpriseParseFollowCode {
@@ -2004,7 +2004,7 @@ impl Endpoint for EnterpriseParseFollowCode {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns namecard metadata payload.
+/// - `0`: Success - returns namecard metadata payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseQueryNamecardInfo;
@@ -2033,7 +2033,7 @@ impl Endpoint for EnterpriseQueryNamecardInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.utils[]` list of enabled tool identifiers.
+/// - `0`: Success - returns `data.utils[]` list of enabled tool identifiers.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseGetSlider {
@@ -2096,7 +2096,7 @@ impl Endpoint for EnterpriseGetSlider {
 ///
 /// # Responses
 ///
-/// - `0`: Success — sidebar configuration saved.
+/// - `0`: Success - sidebar configuration saved.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseSetSlider {
@@ -2142,7 +2142,7 @@ impl Endpoint for EnterpriseSetSlider {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.ent_role_info[]` entries (`en_name`, `cur_user_has_permit`, `level`).
+/// - `0`: Success - returns `data.ent_role_info[]` entries (`en_name`, `cur_user_has_permit`, `level`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AcpEntRolePermitGet {
@@ -2230,7 +2230,7 @@ impl Endpoint for AcpEntRolePermitGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns generic JSON payload.
+/// - `0`: Success - returns generic JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterprisePermitListByPath;
@@ -2252,7 +2252,7 @@ impl Endpoint for EnterprisePermitListByPath {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns generic JSON payload.
+/// - `0`: Success - returns generic JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterprisePermitSet;
@@ -2274,7 +2274,7 @@ impl Endpoint for EnterprisePermitSet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns generic JSON payload.
+/// - `0`: Success - returns generic JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterprisePermitSetShareDir;
@@ -2296,7 +2296,7 @@ impl Endpoint for EnterprisePermitSetShareDir {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns generic JSON payload.
+/// - `0`: Success - returns generic JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterprisePermitCode;
@@ -2321,7 +2321,7 @@ impl Endpoint for EnterprisePermitCode {
 ///
 /// # Responses
 ///
-/// - `0`: Success — consultation record submitted.
+/// - `0`: Success - consultation record submitted.
 /// - `!= 0`: Submission failed (message in `show_msg`).
 #[derive(Debug, Clone)]
 pub struct EnterpriseConsultAdd {
@@ -2421,7 +2421,7 @@ impl Endpoint for EnterpriseConsultAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data` object (including `status`).
+/// - `0`: Success - returns `data` object (including `status`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseConsultGetRecord {
@@ -2466,7 +2466,7 @@ impl Endpoint for EnterpriseConsultGetRecord {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.phone_masked`.
+/// - `0`: Success - returns `data.phone_masked`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EnterpriseConsultGetUserPhone;
@@ -2517,7 +2517,7 @@ impl Endpoint for EnterpriseConsultGetUserPhone {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.is_confirm`.
+/// - `0`: Success - returns `data.is_confirm`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntAiChatGetUserType {
@@ -2573,7 +2573,7 @@ impl Endpoint for EntAiChatGetUserType {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.card_type` and `data.list[]`.
+/// - `0`: Success - returns `data.card_type` and `data.list[]`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntAiChatGlobalRec {
@@ -2642,7 +2642,7 @@ impl Endpoint for EntAiChatGlobalRec {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]` matching member records.
+/// - `0`: Success - returns `data.list[]` matching member records.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntSearchQueryUser {
@@ -2697,7 +2697,7 @@ impl Endpoint for EntSearchQueryUser {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns application status JSON payload.
+/// - `0`: Success - returns application status JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct IssSaasSearchApplyStatus {
@@ -2730,7 +2730,7 @@ impl Endpoint for IssSaasSearchApplyStatus {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.send_list[]` (`send_type`, `send_type_status`).
+/// - `0`: Success - returns `data.send_list[]` (`send_type`, `send_type_status`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntBimMsgGet {
@@ -2799,7 +2799,7 @@ impl Endpoint for EntBimMsgGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.has_new` and updated `data.cipher`.
+/// - `0`: Success - returns `data.has_new` and updated `data.cipher`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntBimMsgHasNew {
@@ -2859,7 +2859,7 @@ impl Endpoint for EntBimMsgHasNew {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{list[], cipher, unread, has_more}`.
+/// - `0`: Success - returns `data.{list[], cipher, unread, has_more}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntBimMsgList {
@@ -2935,7 +2935,7 @@ impl Endpoint for EntBimMsgList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — messages marked as read.
+/// - `0`: Success - messages marked as read.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntBimMsgRead {
@@ -2970,7 +2970,7 @@ impl Endpoint for EntBimMsgRead {
 ///
 /// # Responses
 ///
-/// - `0`: Success — notification preferences updated.
+/// - `0`: Success - notification preferences updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntBimMsgSet {
@@ -3039,7 +3039,7 @@ pub struct EntBatchSuccListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.succ_list[]`.
+/// - `0`: Success - returns `data.succ_list[]`.
 /// - `!= 0`: Request failed (e.g. `2012` = max 50 files per batch).
 #[derive(Debug, Clone)]
 pub struct EntCollectBatchAdd {
@@ -3076,7 +3076,7 @@ impl Endpoint for EntCollectBatchAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.succ_list[]`.
+/// - `0`: Success - returns `data.succ_list[]`.
 /// - `!= 0`: Request failed (e.g. `2012` = max 50 files per batch).
 #[derive(Debug, Clone)]
 pub struct EntCollectBatchDel {
@@ -3112,7 +3112,7 @@ impl Endpoint for EntCollectBatchDel {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` and `has_more`.
+/// - `0`: Success - returns `list[]` and `has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseFilesGetByCollect {
@@ -3156,7 +3156,7 @@ impl Endpoint for EnterpriseFilesGetByCollect {
 ///
 /// # Responses
 ///
-/// - `0`: Success — operation event recorded.
+/// - `0`: Success - operation event recorded.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntOperationAdd {
@@ -3195,7 +3195,7 @@ impl Endpoint for EntOperationAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.succ_list[]`.
+/// - `0`: Success - returns `data.succ_list[]`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntOperationBatchAdd {
@@ -3236,7 +3236,7 @@ impl Endpoint for EntOperationBatchAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.succ_list[]`.
+/// - `0`: Success - returns `data.succ_list[]`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntOperationBatchDel {
@@ -3279,7 +3279,7 @@ impl Endpoint for EntOperationBatchDel {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.p2p_download_switch`.
+/// - `0`: Success - returns `data.p2p_download_switch`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct EntConfGetP2pConf;
@@ -3326,7 +3326,7 @@ impl Endpoint for EntConfGetP2pConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — P2P download switch updated.
+/// - `0`: Success - P2P download switch updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSetP2pConf {
@@ -3354,7 +3354,7 @@ impl Endpoint for EntConfSetP2pConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.upload_conf`.
+/// - `0`: Success - returns `data.upload_conf`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfGetUploadConf {
@@ -3412,7 +3412,7 @@ impl Endpoint for EntConfGetUploadConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — upload configuration updated.
+/// - `0`: Success - upload configuration updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSetUploadConf {
@@ -3448,7 +3448,7 @@ impl Endpoint for EntConfSetUploadConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.hit`.
+/// - `0`: Success - returns `data.hit`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSmallFlow {
@@ -3505,7 +3505,7 @@ impl Endpoint for EntConfSmallFlow {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]`.
+/// - `0`: Success - returns `data.list[]`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfGetConf {
@@ -3562,7 +3562,7 @@ impl Endpoint for EntConfGetConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — configuration updated.
+/// - `0`: Success - configuration updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSetConf {
@@ -3594,7 +3594,7 @@ impl Endpoint for EntConfSetConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.status`.
+/// - `0`: Success - returns `data.status`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfGetUserConf {
@@ -3652,7 +3652,7 @@ impl Endpoint for EntConfGetUserConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — setting updated.
+/// - `0`: Success - setting updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSetUserConf {
@@ -3684,7 +3684,7 @@ impl Endpoint for EntConfSetUserConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{yyd_open, main_page_open, doc_preview_open}`.
+/// - `0`: Success - returns `data.{yyd_open, main_page_open, doc_preview_open}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfGetYydConf {
@@ -3748,7 +3748,7 @@ impl Endpoint for EntConfGetYydConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — assistant switches updated.
+/// - `0`: Success - assistant switches updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntConfSetYydConf {
@@ -3789,7 +3789,7 @@ impl Endpoint for EntConfSetYydConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{has_more, allused_quota, groupused_quota, personused_quota,
+/// - `0`: Success - returns `data.{has_more, allused_quota, groupused_quota, personused_quota,
 ///   klgbaseused_quota, share_list[], personal_list[]}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
@@ -3863,7 +3863,7 @@ impl Endpoint for EntQuotaGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns quota space JSON payload.
+/// - `0`: Success - returns quota space JSON payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntQuotaSpace {
@@ -3896,7 +3896,7 @@ impl Endpoint for EntQuotaSpace {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.list[]`.
+/// - `0`: Success - returns `data.list[]`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntTaskGetList {
@@ -3955,7 +3955,7 @@ impl Endpoint for EntTaskGetList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — task status updated.
+/// - `0`: Success - task status updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntTaskSetStatus {
@@ -3998,7 +3998,7 @@ impl Endpoint for EntTaskSetStatus {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{watermarks[], protects[]}`.
+/// - `0`: Success - returns `data.{watermarks[], protects[]}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntWatermarkGetConf {
@@ -4069,7 +4069,7 @@ impl Endpoint for EntWatermarkGetConf {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.{watermark, content_protect}`.
+/// - `0`: Success - returns `data.{watermark, content_protect}`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntWatermarkGetShareWatermark {
@@ -4135,7 +4135,7 @@ impl Endpoint for EntWatermarkGetShareWatermark {
 ///
 /// # Responses
 ///
-/// - `0`: Success — event recorded.
+/// - `0`: Success - event recorded.
 /// - `!= 0`: Request failed (message in `show_msg`).
 #[derive(Debug, Clone)]
 pub struct EntWatermarkReport {
@@ -4176,7 +4176,7 @@ impl Endpoint for EntWatermarkReport {
 ///
 /// # Responses
 ///
-/// - `0`: Success — watermark configuration updated.
+/// - `0`: Success - watermark configuration updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EntWatermarkSetConf {
@@ -4225,7 +4225,7 @@ pub struct EnterpriseWatermarkAddParam {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`err_no`) — returns `data.task_id`.
+/// - `0`: Success (`err_no`) - returns `data.task_id`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseWatermarkAdd {
@@ -4281,7 +4281,7 @@ impl Endpoint for EnterpriseWatermarkAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success (`err_no`) — returns `data.progress` (`1` = done) and `data.file_progress[]`
+/// - `0`: Success (`err_no`) - returns `data.progress` (`1` = done) and `data.file_progress[]`
 ///   (`status_code == 4` indicates quota exceeded).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
@@ -4345,7 +4345,7 @@ impl Endpoint for EnterpriseWatermarkQueryProcess {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]`, `has_more`, and `cursor`.
+/// - `0`: Success - returns `list[]`, `has_more`, and `cursor`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseGetImageListByTagId {
@@ -4379,7 +4379,7 @@ impl Endpoint for EnterpriseGetImageListByTagId {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]`, `has_more`, and `cursor`.
+/// - `0`: Success - returns `list[]`, `has_more`, and `cursor`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseImageTagList {

@@ -424,7 +424,7 @@ mod tests {
         let sample = r#"
 # Site configuration
 crate_path = "crates/bdnd-core"
-title = "bdnd_rs — Protocol Reference"
+title = "bdnd_rs - Protocol Reference"
 brand = "bdnd_rs"
 catalog = "docs/ENDPOINTS_CATALOG.md"
 
@@ -444,7 +444,7 @@ fs_id = "fsid"
 "#;
         let cfg = ApidocConfig::parse(sample, Path::new(".")).expect("parse config");
         assert_eq!(cfg.crate_path, PathBuf::from("./crates/bdnd-core"));
-        assert_eq!(cfg.title.as_deref(), Some("bdnd_rs — Protocol Reference"));
+        assert_eq!(cfg.title.as_deref(), Some("bdnd_rs - Protocol Reference"));
         assert_eq!(cfg.artifacts.len(), 1);
         assert_eq!(cfg.artifacts[0].sha256, "deadbeef");
         assert_eq!(cfg.category_meta.len(), 1);

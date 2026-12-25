@@ -88,7 +88,7 @@ impl FileMeta {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` of `FileMeta` entries.
+/// - `0`: Success - returns `list[]` of `FileMeta` entries.
 /// - `-9`: Target directory does not exist.
 ///
 /// # Example
@@ -165,7 +165,7 @@ impl Endpoint for ListDir {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `cursor`, `has_more`, `reset`, and `entries[]`.
+/// - `0`: Success - returns `cursor`, `has_more`, `reset`, and `entries[]`.
 ///
 /// # Example
 /// ```ignore
@@ -241,7 +241,7 @@ pub enum FileMetasSelector {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries in `info[]`.
+/// - `0`: Success - returns matching entries in `info[]`.
 /// - `-9`: One or more requested paths/IDs were not found.
 ///
 /// # Example
@@ -368,7 +368,7 @@ pub enum FileManagerItem {
 ///
 /// # Responses
 ///
-/// - `0`: Operation succeeded (or async task accepted — check `taskid`).
+/// - `0`: Operation succeeded (or async task accepted - check `taskid`).
 /// - `12`: Batch operation failed for one or more entries (check per-item `info[].errno`).
 /// - `-8`: Target filename already exists (`ondup=fail`).
 /// - `-9`: Source path not found.
@@ -444,7 +444,7 @@ impl Endpoint for FileManager {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries in `list[]` and pagination flag `has_more`.
+/// - `0`: Success - returns matching entries in `list[]` and pagination flag `has_more`.
 ///
 /// # Example
 /// ```ignore
@@ -514,7 +514,7 @@ impl Endpoint for SearchFiles {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries (top-level list or under `data`).
+/// - `0`: Success - returns matching entries (top-level list or under `data`).
 /// - `!= 0`: Request failed (optional `errmsg` provides details).
 /// - `4xx/5xx`: Reports `error_code` instead of `errno` in the JSON body.
 #[derive(Debug, Clone)]
@@ -557,7 +557,7 @@ impl Endpoint for CategoryListV2 {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns async task status payload.
+/// - `0`: Success - returns async task status payload.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct TaskQuery {
@@ -603,7 +603,7 @@ pub struct FileAppealItem {
 ///
 /// # Responses
 ///
-/// - `0`: Appeal accepted — returns per-file status details in `errno_file`.
+/// - `0`: Appeal accepted - returns per-file status details in `errno_file`.
 /// - `!= 0`: Request failed.
 /// - `4xx/5xx`: Reports `error_code` instead of `errno` in the JSON body.
 #[derive(Debug, Clone)]
@@ -648,7 +648,7 @@ impl Endpoint for FileAppealAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns category entries in `info[]`.
+/// - `0`: Success - returns category entries in `info[]`.
 ///
 /// # Example
 /// ```ignore
@@ -710,7 +710,7 @@ impl Endpoint for CategoryList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `total`, `used`, `free`, and `expire`.
+/// - `0`: Success - returns `total`, `used`, `free`, and `expire`.
 /// - `-6`: Authentication failed.
 ///
 /// # Example
@@ -789,7 +789,7 @@ pub struct UniSearchDirScope {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries and pagination metadata.
+/// - `0`: Success - returns matching entries and pagination metadata.
 ///
 /// # Example
 /// ```ignore
@@ -879,7 +879,7 @@ impl Endpoint for UniSearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — prefetch accepted.
+/// - `0`: Success - prefetch accepted.
 ///
 /// # Example
 /// ```ignore
@@ -926,7 +926,7 @@ pub struct FsCheckRepeatedItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.repeated_count` and `data.repeated_list[]`.
+/// - `0`: Success - returns `data.repeated_count` and `data.repeated_list[]`.
 #[derive(Debug, Clone)]
 pub struct FsCheckRepeated {
     /// Enterprise organization ID (`cid`).
@@ -1000,7 +1000,7 @@ pub struct FsDirSizePathItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns async `taskid` for polling.
+/// - `0`: Success - returns async `taskid` for polling.
 #[derive(Debug, Clone)]
 pub struct FsDirSize {
     /// Execution mode (`async`, desktop client passes `AsyncMode::Async` = `2`).
@@ -1047,7 +1047,7 @@ impl Endpoint for FsDirSize {
 ///
 /// # Responses
 ///
-/// - `0`: Success — export status payload returned in flattened `extra`.
+/// - `0`: Success - export status payload returned in flattened `extra`.
 #[derive(Debug, Clone, Default)]
 pub struct FsDocolExportStatus;
 
@@ -1077,7 +1077,7 @@ impl Endpoint for FsDocolExportStatus {
 ///
 /// # Responses
 ///
-/// - `0`: Success — operation accepted.
+/// - `0`: Success - operation accepted.
 #[derive(Debug, Clone)]
 pub struct FsExportOp {
     /// Export control operation (observed value: `"stop"`).
@@ -1116,7 +1116,7 @@ impl Endpoint for FsExportOp {
 ///
 /// # Responses
 ///
-/// - `0`: Success — `data.status` is `0` (running), `1` (done, with `data.file`), or `2` (failed).
+/// - `0`: Success - `data.status` is `0` (running), `1` (done, with `data.file`), or `2` (failed).
 #[derive(Debug, Clone)]
 pub struct FsExportStatus {
     /// Export job identifier (`export_id`).
@@ -1173,7 +1173,7 @@ impl Endpoint for FsExportStatus {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.task_list[]` entries with `status` (`running`/`success`/`failed`) and `progress`.
+/// - `0`: Success - returns `data.task_list[]` entries with `status` (`running`/`success`/`failed`) and `progress`.
 #[derive(Debug, Clone)]
 pub struct FsFileTaskList {
     /// Target task identifier (`taskid`).
@@ -1247,7 +1247,7 @@ impl Endpoint for FsFileTaskList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` and pagination flag `has_more`.
+/// - `0`: Success - returns `list[]` and pagination flag `has_more`.
 #[derive(Debug, Clone)]
 pub struct FsFilesGetByAction {
     /// Action filter code (`action_type`, observed value: `1`).
@@ -1300,7 +1300,7 @@ impl Endpoint for FsFilesGetByAction {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching entries in `list[]`.
+/// - `0`: Success - returns matching entries in `list[]`.
 #[derive(Debug, Clone)]
 pub struct FsFullSearch {
     /// Include all scopes flag (`is_all`, default `1`).
@@ -1371,7 +1371,7 @@ impl Endpoint for FsFullSearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — image viewer pagination payload returned in flattened `extra`.
+/// - `0`: Success - image viewer pagination payload returned in flattened `extra`.
 #[derive(Debug, Clone)]
 pub struct FsPicViewList {
     /// Target directory or anchor image remote POSIX path (form field `path`).
@@ -1433,7 +1433,7 @@ impl Endpoint for FsPicViewList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns revision entries in `data.list[]`.
+/// - `0`: Success - returns revision entries in `data.list[]`.
 #[derive(Debug, Clone)]
 pub struct RevisionList {
     /// Target file remote POSIX path (`path`).
@@ -1497,7 +1497,7 @@ impl Endpoint for RevisionList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — file reverted to requested revision.
+/// - `0`: Success - file reverted to requested revision.
 #[derive(Debug, Clone)]
 pub struct RevisionRevert {
     /// Target file remote POSIX path (`path`).
@@ -1572,7 +1572,7 @@ pub struct FsTagGetFileItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.classify_info[]`.
+/// - `0`: Success - returns `data.classify_info[]`.
 #[derive(Debug, Clone)]
 pub struct FsTagGet {
     /// Files to classify (`file_list[]`).
@@ -1635,7 +1635,7 @@ impl Endpoint for FsTagGet {
 ///
 /// # Responses
 ///
-/// - `0`: Success — extraction completed or async `taskid` returned.
+/// - `0`: Success - extraction completed or async `taskid` returned.
 /// - `31180`: Archive requires a password (`passwd`).
 /// - `3010` / `3011`: Insufficient quota / extraction limit error.
 #[derive(Debug, Clone)]
@@ -1696,7 +1696,7 @@ impl Endpoint for ZipFileCopy {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` and `total`, or `taskid` when indexing asynchronously.
+/// - `0`: Success - returns `list[]` and `total`, or `taskid` when indexing asynchronously.
 /// - `31180`: Archive requires a password (`passwd`).
 /// - `31189` / `31195`: Archive is corrupted.
 #[derive(Debug, Clone)]
@@ -1846,7 +1846,7 @@ impl Endpoint for RecycleEnterpriseRestore {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]`, `truncated`, and `can_complete_delete`.
+/// - `0`: Success - returns `list[]`, `truncated`, and `can_complete_delete`.
 #[derive(Debug, Clone)]
 pub struct RecycleEnterpriseSearch {
     /// Search keyword (`key`).
@@ -1898,7 +1898,7 @@ impl Endpoint for RecycleEnterpriseSearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — extraction completed or async `taskid` returned.
+/// - `0`: Success - extraction completed or async `taskid` returned.
 /// - `31180`: Archive requires a password (`passwd`).
 #[derive(Debug, Clone)]
 pub struct ZipFileEnterpriseCopy {
@@ -1944,7 +1944,7 @@ impl Endpoint for ZipFileEnterpriseCopy {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `list[]` and `total`, or `taskid` when indexing asynchronously.
+/// - `0`: Success - returns `list[]` and `total`, or `taskid` when indexing asynchronously.
 /// - `31180`: Archive requires a password (`passwd`).
 /// - `31189` / `31195`: Archive is corrupted.
 #[derive(Debug, Clone)]
@@ -1991,7 +1991,7 @@ impl Endpoint for ZipFileEnterpriseList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — check `task_errno`, `status`, and `progress`.
+/// - `0`: Success - check `task_errno`, `status`, and `progress`.
 #[derive(Debug, Clone)]
 pub struct FsMucwTaskQuery {
     /// Async task ID (`taskid`).
@@ -2047,7 +2047,7 @@ impl Endpoint for FsMucwTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns recent access records in `list[]`.
+/// - `0`: Success - returns recent access records in `list[]`.
 #[derive(Debug, Clone)]
 pub struct FsRecentListV2 {
     /// Maximum records per request (`limit`).
@@ -2118,7 +2118,7 @@ impl Endpoint for FsRecentListV2 {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.path`.
+/// - `0`: Success - returns `data.path`.
 #[derive(Debug, Clone)]
 pub struct UpdateV2LastTransferPath {
     /// Client source type code (`sourcetype`).
@@ -2192,7 +2192,7 @@ pub struct UpdateV2ResetRecordItem {
 ///
 /// # Responses
 ///
-/// - `0`: Success — update records marked read.
+/// - `0`: Success - update records marked read.
 #[derive(Debug, Clone)]
 pub struct UpdateV2ResetRecords {
     /// Share-update items serialized as JSON string under form field `data`.
@@ -2232,7 +2232,7 @@ impl Endpoint for UpdateV2ResetRecords {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns update groups in `data.data[]`.
+/// - `0`: Success - returns update groups in `data.data[]`.
 #[derive(Debug, Clone)]
 pub struct UpdateV2List {
     /// 1-based page number (`page`).

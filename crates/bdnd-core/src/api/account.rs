@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x180aea7e0`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching switch entries in `list`.
+/// - `0`: Success - returns matching switch entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct GetDeviceSwitch {
@@ -59,7 +59,7 @@ impl Endpoint for GetDeviceSwitch {
 /// Ref: `browserengine.dll @ 0x180ae9a80`.
 ///
 /// # Responses
-/// - `0`: Success — switch state updated.
+/// - `0`: Success - switch state updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct SetDeviceSwitch {
@@ -105,7 +105,7 @@ impl Endpoint for SetDeviceSwitch {
 /// Ref: `browserengine.dll @ 0x180964d80, 0x180964eb0`.
 ///
 /// # Responses
-/// - `0`: Success — returns enterprise and SafeBox quota totals and usage in bytes.
+/// - `0`: Success - returns enterprise and SafeBox quota totals and usage in bytes.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseQuota {
@@ -162,7 +162,7 @@ impl Endpoint for EnterpriseQuota {
 /// Ref: `browserengine.dll @ 0x180937950`.
 ///
 /// # Responses
-/// - `0`: Success — returns traffic quota details in `data`.
+/// - `0`: Success - returns traffic quota details in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct FlowInfo;
@@ -213,7 +213,7 @@ impl Endpoint for FlowInfo {
 /// Ref: `browserengine.dll @ 0x180b54da0, 0x180b54fb0`.
 ///
 /// # Responses
-/// - `0`: Success — returns SafeBox status fields. A non-zero `init` indicates the SafeBox is activated; non-empty `mail` or `mobi` indicates a recovery contact is bound.
+/// - `0`: Success - returns SafeBox status fields. A non-zero `init` indicates the SafeBox is activated; non-empty `mail` or `mobi` indicates a recovery contact is bound.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct SafeboxQuery;
@@ -253,7 +253,7 @@ impl Endpoint for SafeboxQuery {
 /// Ref: `browserengine.dll @ 0x180b53610, 0x180b53a70`.
 ///
 /// # Responses
-/// - `0`: Success — SafeBox initialized.
+/// - `0`: Success - SafeBox initialized.
 /// - `!= 0`: Initialization failed.
 #[derive(Debug, Clone)]
 pub struct SafeboxInit {
@@ -279,7 +279,7 @@ impl Endpoint for SafeboxInit {
 /// Ref: `browserengine.dll @ 0x180b54510`.
 ///
 /// # Responses
-/// - `0`: Success — SafeBox locked.
+/// - `0`: Success - SafeBox locked.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct SafeboxLock;
@@ -297,7 +297,7 @@ impl Endpoint for SafeboxLock {
 ///
 /// # Responses
 /// - `0`: Unlocked.
-/// - `26`: Wrong password — check `retry` for remaining attempts.
+/// - `26`: Wrong password - check `retry` for remaining attempts.
 /// - `-20`: Additional verification required.
 /// - `!= 0`: Other `errno` / `error_code`: request failed.
 #[derive(Debug, Clone)]
@@ -358,7 +358,7 @@ impl Endpoint for SafeboxUnlock {
 /// Ref: `browserengine.dll @ 0x180adfdf0`.
 ///
 /// # Responses
-/// - `0`: Success — returns certification metadata in `data`.
+/// - `0`: Success - returns certification metadata in `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -394,7 +394,7 @@ impl Endpoint for CertUserGet {
 /// Ref: `core.asar:renderer.js (mod 229601, o.vPn)`.
 ///
 /// # Responses
-/// - `0`: Success — returns ordered sidebar category IDs in `cate`, favorite IDs in `fav`, and utility tool keys in `utils`.
+/// - `0`: Success - returns ordered sidebar category IDs in `cate`, favorite IDs in `fav`, and utility tool keys in `utils`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AccountGetSlider;
@@ -457,7 +457,7 @@ impl AccountSliderKind {
 /// Ref: `core.asar:renderer.js (mod 229601, o.xAN)`.
 ///
 /// # Responses
-/// - `0`: Success — slider section updated.
+/// - `0`: Success - slider section updated.
 /// - `!= 0`: Request failed; client reverts to the previous list.
 #[derive(Debug, Clone)]
 pub struct AccountSetSlider {
@@ -485,7 +485,7 @@ impl Endpoint for AccountSetSlider {
 /// Ref: `core.asar:renderer.js (mod 364042.l1); core.asar:9899.js`.
 ///
 /// # Responses
-/// - `0`: Success — check `data.is_confirm` (`false` triggers the agreement dialog).
+/// - `0`: Success - check `data.is_confirm` (`false` triggers the agreement dialog).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AgreementConfirmGet {
@@ -538,7 +538,7 @@ impl Endpoint for AgreementConfirmGet {
 /// Ref: `core.asar:renderer.js (mod 364042.hv); core.asar:9899.js`.
 ///
 /// # Responses
-/// - `0`: Success — agreement confirmation saved.
+/// - `0`: Success - agreement confirmation saved.
 /// - `!= 0`: Request failed; check `err_msg`.
 #[derive(Debug, Clone)]
 pub struct AgreementConfirmSet {
@@ -625,7 +625,7 @@ impl Endpoint for CertUserCheckCode {
 /// Ref: `core.asar:renderer.js (mod 719860.J$); app.asar:@baidu/enterprise-components/dist/lib/main-a0MjmSqn.js`.
 ///
 /// # Responses
-/// - `0`: Success — step marked complete.
+/// - `0`: Success - step marked complete.
 /// - `!= 0`: Request failed; check `show_msg`.
 #[derive(Debug, Clone)]
 pub struct CertUserFinishGuideTask {
@@ -679,7 +679,7 @@ impl Endpoint for CertUserFinishGuideTask {
 /// Ref: `core.asar:renderer.js (mod 926982.p5, mod 364042.ic)`.
 ///
 /// # Responses
-/// - `0`: Success — returns certification payment entries in `data`.
+/// - `0`: Success - returns certification payment entries in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct CertUserGetCertPay {
@@ -732,7 +732,7 @@ impl Endpoint for CertUserGetCertPay {
 /// Ref: `app.asar:@baidu/enterprise-components/dist/lib/main-a0MjmSqn.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns the classification tree rooted at `data.children`.
+/// - `0`: Success - returns the classification tree rooted at `data.children`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct CertUserGetClassTable {
@@ -800,7 +800,7 @@ impl Endpoint for CertUserGetClassTable {
 /// Ref: `core.asar:renderer.js (mod 926982.f6, mod 364042.hp)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.weixin_qrcode`.
+/// - `0`: Success - returns `data.weixin_qrcode`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct CertUserQueryCode {
@@ -936,7 +936,7 @@ impl Endpoint for CertUserRegister {
 /// Ref: `core.asar:renderer.js (mod 827167.Q5, mod 606940.Hn); core.asar:9899.js`.
 ///
 /// # Responses
-/// - `0`: Success — renewal period extended / acknowledged.
+/// - `0`: Success - renewal period extended / acknowledged.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct CertUserRenewal;
@@ -955,7 +955,7 @@ impl Endpoint for CertUserRenewal {
 /// Ref: `core.asar:renderer.js (mod 827167.$u, mod 606940.HB); core.asar:9899.js`.
 ///
 /// # Responses
-/// - `0`: Success — popup state updated.
+/// - `0`: Success - popup state updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct CertUserSetPopup {
@@ -983,7 +983,7 @@ impl Endpoint for CertUserSetPopup {
 /// Ref: `app.asar:@baidu/enterprise-components/dist/lib/main-a0MjmSqn.js`.
 ///
 /// # Responses
-/// - `0`: Success — onboarding guide class switched.
+/// - `0`: Success - onboarding guide class switched.
 /// - `!= 0`: Request failed; check `show_msg`.
 #[derive(Debug, Clone)]
 pub struct CertUserSwitchGuideClass {
@@ -1050,7 +1050,7 @@ pub struct JiancangMetaInfo {
 /// Ref: `core.asar:renderer.js (mod 167121.Db, o.Z86); core.asar:239.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns the created task `sk_id` and `meta_info` in `data`.
+/// - `0`: Success - returns the created task `sk_id` and `meta_info` in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct JiancangApply {
@@ -1104,7 +1104,7 @@ impl Endpoint for JiancangApply {
 /// Ref: `core.asar:renderer.js (mod 167121.CU, o.$H5); core.asar:239.js`.
 ///
 /// # Responses
-/// - `0`: Success — `data.status == 0` means the URL is valid; non-zero indicates invalid/expired.
+/// - `0`: Success - `data.status == 0` means the URL is valid; non-zero indicates invalid/expired.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct JiancangCheck {
@@ -1155,7 +1155,7 @@ impl Endpoint for JiancangCheck {
 /// Ref: `core.asar:renderer.js (mod 167121.fh, o.Lrf); core.asar:239.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `allow` and remaining `times` in `data`.
+/// - `0`: Success - returns `allow` and remaining `times` in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct JiancangPermissions {
@@ -1250,7 +1250,7 @@ pub struct JiancangTaskItem {
 /// Ref: `core.asar:renderer.js (mod 167121.zJ, o.dwR); core.asar:6472060`.
 ///
 /// # Responses
-/// - `0`: Success — returns task entries in `data.data` and remaining quota in `data.residue_times`.
+/// - `0`: Success - returns task entries in `data.data` and remaining quota in `data.residue_times`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct JiancangQuery {
@@ -1308,7 +1308,7 @@ impl Endpoint for JiancangQuery {
 /// Ref: `app.asar:@baidu/disk-im-c/components/addFriendDialog/panCode.js; service.js; core.asar:renderer.js`.
 ///
 /// # Responses
-/// - `0`: Success — check `data.mg_type` (`1` = friend with `data.creater_info`, `101` = group with `data.group_info`).
+/// - `0`: Success - check `data.mg_type` (`1` = friend with `data.creater_info`, `101` = group with `data.group_info`).
 /// - `106`: Pan-code is invalid or does not exist.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
@@ -1478,7 +1478,7 @@ impl Endpoint for PcodeGet {
 /// Ref: `app.asar:@baidu/disk-im-c/components/addFriendDialog/service.js; controller.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns shareable message text in `data.msg`.
+/// - `0`: Success - returns shareable message text in `data.msg`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct PcodeSet {
@@ -1561,7 +1561,7 @@ impl Endpoint for PcodeSet {
 /// Ref: `app.asar:@baidu/disk-im-c/components/addFriendDialog/panCode.js; core.asar:renderer.js (mod 504128, o._yx)`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching profile objects in root-level `records`.
+/// - `0`: Success - returns matching profile objects in root-level `records`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct UserGetInfo {
@@ -1649,7 +1649,7 @@ impl Endpoint for UserGetInfo {
 /// Ref: `core.asar:renderer.js (mod 229601.c9, o.pxg); core.asar:2842.js`.
 ///
 /// # Responses
-/// - `0`: Success — `is_hit == 1` (or `data.is_hit == 1`) indicates the user is in the crowd.
+/// - `0`: Success - `is_hit == 1` (or `data.is_hit == 1`) indicates the user is in the crowd.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct UserIsHitCrowd {
@@ -1703,7 +1703,7 @@ impl Endpoint for UserIsHitCrowd {
 /// Ref: `core.asar:renderer.js (mod 229601.tx, o.ujX)`.
 ///
 /// # Responses
-/// - `0`: Success — check `enable` (`true` enables the feedback guide prompt).
+/// - `0`: Success - check `enable` (`true` enables the feedback guide prompt).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct UserCenterScoreAudiencesStatus;
@@ -1735,7 +1735,7 @@ impl Endpoint for UserCenterScoreAudiencesStatus {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns preset file metadata in `data`.
+/// - `0`: Success - returns preset file metadata in `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1787,7 +1787,7 @@ impl Endpoint for CertUserGetGuidePresetFile {
 ///
 /// # Responses
 ///
-/// - `0`: Success — preset files restored.
+/// - `0`: Success - preset files restored.
 /// - `!= 0`: Request failed.
 ///
 /// # See also
@@ -1825,7 +1825,7 @@ impl Endpoint for CertUserRestoreGuidePresetFile {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns onboarding guide tasks in `data`.
+/// - `0`: Success - returns onboarding guide tasks in `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # See also

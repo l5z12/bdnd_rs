@@ -79,7 +79,7 @@ pub fn merge_catalog_markdown(spec: &mut ProtocolSpec, path: &Path) {
         let (response_fields, resp_prose) = parse_catalog_response(resp_cell);
         let profile = infer_profile(&raw_path, &source_cell, &profile_hosts);
         let required_tokens = infer_catalog_required_tokens(&profile, &params, &profile_tokens);
-        let clean_method = if method == "—" {
+        let clean_method = if method == "-" || method == "\u{2014}" {
             "GET".to_owned()
         } else {
             method.replace("\\|", "|")
@@ -257,7 +257,7 @@ fn parse_catalog_params(
     token_ids: &HashSet<String>,
     var_aliases: &std::collections::BTreeMap<String, String>,
 ) -> Vec<ParamSpec> {
-    if vars_cell == "—" || vars_cell.is_empty() {
+    if vars_cell == "-" || vars_cell == "\u{2014}" || vars_cell.is_empty() {
         return Vec::new();
     }
     let mut params = Vec::new();
@@ -375,7 +375,7 @@ fn infer_catalog_encoding(name: &str) -> &'static str {
 }
 
 fn parse_catalog_response(resp_cell: &str) -> (Vec<String>, Option<String>) {
-    if resp_cell == "—" || resp_cell.is_empty() {
+    if resp_cell == "-" || resp_cell == "\u{2014}" || resp_cell.is_empty() {
         return (Vec::new(), None);
     }
     let clean_cell = resp_cell.replace("\\|", "|");

@@ -141,7 +141,7 @@ export function CommandPalette({
           score: toks.length ? (exact ? 140 : nameHit ? 85 : 35) : 5,
           hash: `#algorithms/${encodeURIComponent(a.id)}`,
           badge: "ALGO",
-          title: `${a.id} — ${a.name}`,
+          title: `${a.id} - ${a.name}`,
           sub: a.summary.replace(/`/g, ""),
         });
       }
@@ -266,7 +266,7 @@ export function CommandPalette({
           score: toks.length ? (nameHit ? 82 : 28) : 3,
           hash: `#profiles/${encodeURIComponent(p.id)}`,
           badge: "PROFILE",
-          title: `${p.id} — ${p.name}`,
+          title: `${p.id} - ${p.name}`,
           sub: `${p.host} · ${p.signing_scheme}`,
         });
       }
@@ -338,7 +338,7 @@ export function CommandPalette({
           method: ep.method,
           title:
             ep.status === "typed" && ep.name !== ep.path
-              ? `${ep.name} — ${displayPath}`
+              ? `${ep.name} - ${displayPath}`
               : displayPath,
           sub:
             ep.status === "typed"

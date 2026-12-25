@@ -88,7 +88,7 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
         if crate_name.is_empty() {
             "API Protocol Reference".to_owned()
         } else {
-            format!("{crate_name} — API Reference")
+            format!("{crate_name} - API Reference")
         }
     });
     let brand = cfg.brand.clone().unwrap_or_else(|| {

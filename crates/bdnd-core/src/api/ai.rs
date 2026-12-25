@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x181844d78, 0x1804acfa0`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching entries in `data` and optional `has_more`.
+/// - `0`: Success - returns matching entries in `data` and optional `has_more`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RichSearchFullTextGet {
@@ -63,7 +63,7 @@ impl Endpoint for RichSearchFullTextGet {
 /// Ref: `browserengine.dll @ 0x181845410, 0x180db0ab0`.
 ///
 /// # Responses
-/// - `0`: Success — returns related query recommendations.
+/// - `0`: Success - returns related query recommendations.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RichSearchRecQueryGet {
@@ -95,7 +95,7 @@ impl Endpoint for RichSearchRecQueryGet {
 /// Ref: `browserengine.dll @ 0x180daee50`.
 ///
 /// # Responses
-/// - `0`: Success — returns predicted query intent and suggestions.
+/// - `0`: Success - returns predicted query intent and suggestions.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiQueryIntent {
@@ -125,7 +125,7 @@ impl Endpoint for AiQueryIntent {
 /// Ref: `browserengine.dll @ 0x180dafc80`.
 ///
 /// # Responses
-/// - `0`: Success — returns parsed query understanding metadata.
+/// - `0`: Success - returns parsed query understanding metadata.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct QueryUnderstand {
@@ -187,7 +187,7 @@ pub struct OcrStatusResponse {
 /// Ref: `browserengine.dll @ 0x1809688b0, 0x180968a60`.
 ///
 /// # Responses
-/// - `0`: Success — OCR indexing enabled; returns `data.ocr_image_card.status` when present.
+/// - `0`: Success - OCR indexing enabled; returns `data.ocr_image_card.status` when present.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AddOcr;
@@ -204,7 +204,7 @@ impl Endpoint for AddOcr {
 /// Ref: `browserengine.dll @ 0x1809688b0, 0x180968a60`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.ocr_image_card.status` when present.
+/// - `0`: Success - returns `data.ocr_image_card.status` when present.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct StatusOcr;
@@ -221,7 +221,7 @@ impl Endpoint for StatusOcr {
 /// Ref: `browserengine.dll @ 0x180d5dba0, 0x180d5dd50`.
 ///
 /// # Responses
-/// - `0`: Success — screenshot scan task created.
+/// - `0`: Success - screenshot scan task created.
 /// - `110`: Authentication or session error.
 /// - `7001`: Screenshot cleanup task error.
 /// - `31171`: Service error.
@@ -255,7 +255,7 @@ impl Endpoint for ScreenClearCreateTask {
 /// Ref: `browserengine.dll @ 0x180d5e720, 0x180d5e8d0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `schedule`, `status` (`1` = running, `2` = failed, `3` = success), and on completion `file_size` and `file_num`.
+/// - `0`: Success - returns `schedule`, `status` (`1` = running, `2` = failed, `3` = success), and on completion `file_size` and `file_num`.
 /// - `110`: Authentication or session error.
 /// - `7001`: Screenshot cleanup task error.
 /// - `31171`: Service error.
@@ -304,7 +304,7 @@ impl Endpoint for ScreenClearGetTask {
 /// Ref: `browserengine.dll @ 0x180d62920, 0x180d63d80`.
 ///
 /// # Responses
-/// - `0`: Success — returns `list` and optional pagination `cursor`.
+/// - `0`: Success - returns `list` and optional pagination `cursor`.
 /// - `110`: Authentication or session error.
 /// - `7002`: Screenshot cleanup list error.
 /// - `!= 0`: Other `errno` / `error_code`: request failed.
@@ -349,7 +349,7 @@ impl Endpoint for ScreenClearListFile {
 /// Ref: `browserengine.dll @ 0x180d64a40, 0x180d654f0`.
 ///
 /// # Responses
-/// - `0`: Success — selected screenshots deleted.
+/// - `0`: Success - selected screenshots deleted.
 /// - `110`: Authentication or session error.
 /// - `131`: Delete request rejected.
 /// - `31171`: Service error.
@@ -378,7 +378,7 @@ impl Endpoint for ScreenClearDelete {
 /// Ref: `EntBaiduNetdiskImageViewer.exe`.
 ///
 /// # Responses
-/// - `0`: Success — returns AI image metadata for the requested files.
+/// - `0`: Success - returns AI image metadata for the requested files.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseAiPicFileMetas {
@@ -420,7 +420,7 @@ impl Endpoint for EnterpriseAiPicFileMetas {
 /// Ref: `browserengine.dll @ 0x180adfdf0`.
 ///
 /// # Responses
-/// - `0`: Success — returns AI search user status in `data`.
+/// - `0`: Success - returns AI search user status in `data`.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -458,7 +458,7 @@ impl Endpoint for AiSearchUserGet {
 /// Ref: `browserengine.dll @ 0x180ae37d0; core.asar:5239.js @ 407095`.
 ///
 /// # Responses
-/// - `0`: Success — feedback accepted.
+/// - `0`: Success - feedback accepted.
 /// - `!= 0`: Request failed (`show_msg` may contain display text).
 ///
 /// # Example
@@ -548,7 +548,7 @@ pub struct AigcCreateResponse {
 /// Ref: `image_edit_sdk.dll @ 0x1800eed90, 0x18054bd50`.
 ///
 /// # Responses
-/// - `0`: Success — returns created task `data.record_id`.
+/// - `0`: Success - returns created task `data.record_id`.
 /// - `!= 0`: Task creation failed.
 ///
 /// # Example
@@ -624,7 +624,7 @@ pub struct AigcDetailResponse {
 /// Ref: `image_edit_sdk.dll @ 0x1800ef170, 0x18054c140`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.record_id` and `data.record_status`, plus `data.result` and optional `data.ext_info` when `record_status == 1`.
+/// - `0`: Success - returns `data.record_id` and `data.record_status`, plus `data.result` and optional `data.ext_info` when `record_status == 1`.
 /// - `!= 0`: Query failed.
 ///
 /// # Example
@@ -680,7 +680,7 @@ pub struct AipicImgBosConfResponse {
 /// Ref: `image_edit_sdk.dll @ 0x1800eff70, 0x1801047d0, 0x18054f2e0`.
 ///
 /// # Responses
-/// - `0`: Success — returns BOS upload configuration.
+/// - `0`: Success - returns BOS upload configuration.
 /// - `!= 0`: Request failed (may include `server_time` for clock synchronization).
 ///
 /// # Example
@@ -734,7 +734,7 @@ pub struct AipicImgCutoutResponse {
 /// Ref: `image_edit_sdk.dll @ 0x1800f09b0, 0x18054e3d0`.
 ///
 /// # Responses
-/// - `0`: Success — returns created cutout task `data.record_id`.
+/// - `0`: Success - returns created cutout task `data.record_id`.
 /// - `!= 0`: Request failed.
 ///
 /// # Example
@@ -787,7 +787,7 @@ pub struct Img2DocResponse {
 /// Ref: `image_edit_sdk.dll @ 0x1800f1ce0, 0x180550500`.
 ///
 /// # Responses
-/// - `0`: Success — returns layout `data` along with optional `layout_version`, `request_id`, and `ext`.
+/// - `0`: Success - returns layout `data` along with optional `layout_version`, `request_id`, and `ext`.
 /// - `!= 0`: Conversion failed.
 ///
 /// # Example
@@ -829,7 +829,7 @@ impl Endpoint for Img2DocPic2Json {
 /// Ref: `image_edit_sdk.dll @ 0x1800f1520, 0x180550d40`.
 ///
 /// # Responses
-/// - `0`: Success — returns `task_id` and/or `fsid`.
+/// - `0`: Success - returns `task_id` and/or `fsid`.
 /// - `!= 0`: Job creation failed.
 ///
 /// # Example
@@ -871,7 +871,7 @@ impl Endpoint for Img2DocPdfCreate {
 /// Ref: `image_edit_sdk.dll @ 0x1800f1900, 0x180551050`.
 ///
 /// # Responses
-/// - `0`: Success — returns `status`, `process`, plus `fsid` when `status == 30` or `cnv_errcode` when `status == 20` or `21`.
+/// - `0`: Success - returns `status`, `process`, plus `fsid` when `status == 30` or `cnv_errcode` when `status == 20` or `21`.
 /// - `cnv_errcode`: Conversion error code reported when `status == 20` or `21`.
 /// - `!= 0`: Query failed.
 ///
@@ -911,7 +911,7 @@ impl Endpoint for Img2DocPdfQuery {
 /// Ref: `image_edit_sdk.dll @ 0x1800f2fc0, 0x1805507f0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `task_id`.
+/// - `0`: Success - returns `task_id`.
 /// - `!= 0`: Job creation failed.
 ///
 /// # Example
@@ -953,7 +953,7 @@ impl Endpoint for Img2DocWordCreate {
 /// Ref: `image_edit_sdk.dll @ 0x1800f33a0, 0x180550ab0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `status`, plus `dlink` when `status == 30` or `cnv_errcode` when `status == 20` or `21`.
+/// - `0`: Success - returns `status`, plus `dlink` when `status == 30` or `cnv_errcode` when `status == 20` or `21`.
 /// - `cnv_errcode`: Conversion error code reported when `status == 20` or `21`.
 /// - `!= 0`: Query failed.
 ///
@@ -1027,7 +1027,7 @@ pub struct AiKnowledgeQuotaQueryResponse {
 /// Ref: `core.asar:renderer.js#m948879 (p3), core.asar:2842.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.all_qouta` and `data.used_qouta`.
+/// - `0`: Success - returns `data.all_qouta` and `data.used_qouta`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AiKnowledgeQuotaQuery;
@@ -1044,7 +1044,7 @@ impl Endpoint for AiKnowledgeQuotaQuery {
 /// Ref: `core.asar:renderer.js#m948879 (rk), core.asar:6068.js`.
 ///
 /// # Responses
-/// - `0`: Success — retry scheduled.
+/// - `0`: Success - retry scheduled.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiKnowledgeAnalysisRetry {
@@ -1135,7 +1135,7 @@ pub struct AiPicImageFileMetasResponse {
 /// Ref: `core.asar:1199.js#m408160 (Rb), core.asar:6217.js, core.asar:8219.js, BaiduNetdiskImageViewer.exe @ 0x140060200`.
 ///
 /// # Responses
-/// - `0`: Success — returns AI image metadata entries in `list`.
+/// - `0`: Success - returns AI image metadata entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiPicImageFileMetas {
@@ -1206,7 +1206,7 @@ pub struct AiPicImageGetTagsV2Response {
 /// Ref: `core.asar:renderer.js#m229601 (Pb), core.asar:1441.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.has_more` and `data.list`.
+/// - `0`: Success - returns `data.has_more` and `data.list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiPicImageGetTagsV2 {
@@ -1268,7 +1268,7 @@ pub struct AiPicManageUserInfoResponse {
 /// Ref: `core.asar:3334.js#m779668 (l), core.asar:6134.js, BaiduNetdiskImageViewer.exe @ 0x14001a4a0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.p2p_download_switch` and additional account settings.
+/// - `0`: Success - returns `data.p2p_download_switch` and additional account settings.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AiPicManageUserInfo;
@@ -1306,7 +1306,7 @@ pub struct AiSearchMemoryCenterUserInfoResponse {
 /// Ref: `core.asar:2842.js (Nr.Ovv)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `switch` and `proactive_service_switch`.
+/// - `0`: Success - returns `switch` and `proactive_service_switch`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AiSearchMemoryCenterUserInfo;
@@ -1374,7 +1374,7 @@ pub struct AiSearchMemoryCenterRecommendCardsResponse {
 /// Ref: `core.asar:2842.js (Nr.eDI)`.
 ///
 /// # Responses
-/// - `0`: Success — returns cards in `data` or top-level `cards`/`card_list`/`list`.
+/// - `0`: Success - returns cards in `data` or top-level `cards`/`card_list`/`list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchMemoryCenterRecommendCards {
@@ -1408,7 +1408,7 @@ impl Endpoint for AiSearchMemoryCenterRecommendCards {
 /// Ref: `core.asar:2842.js (Nr.MSw)`.
 ///
 /// # Responses
-/// - `0`: Success — card event recorded.
+/// - `0`: Success - card event recorded.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchMemoryCenterReportUserCard {
@@ -1468,7 +1468,7 @@ pub struct AiSearchGlobalStatusResponse {
 /// Ref: `core.asar:renderer.js#m229601 (iH), core.asar:renderer.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `history_info.status`.
+/// - `0`: Success - returns `history_info.status`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone, Default)]
 pub struct AiSearchGlobalStatus;
@@ -1532,7 +1532,7 @@ pub struct AiSearchQuerySugResponse {
 /// Ref: `core.asar:renderer.js#m229601 (YT), core.asar:renderer.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.recommendations`.
+/// - `0`: Success - returns `data.recommendations`.
 /// - `!= 0`: Request failed (or non-empty `msg`).
 #[derive(Debug, Clone)]
 pub struct AiSearchQuerySug {
@@ -1586,7 +1586,7 @@ pub struct AiSearchKukuAiGetSwitchResponse {
 /// Ref: `video_player.asar:renderer.js#m69817 (BEU), video_player.asar:renderer.js#m89501`.
 ///
 /// # Responses
-/// - `0`: Success — returns switch values in `list`.
+/// - `0`: Success - returns switch values in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchKukuAiGetSwitch {
@@ -1612,7 +1612,7 @@ impl Endpoint for AiSearchKukuAiGetSwitch {
 /// Ref: `video_player.asar:renderer.js#m69817 (Hh2), video_player.asar:renderer.js#m89501`.
 ///
 /// # Responses
-/// - `0`: Success — switch updated.
+/// - `0`: Success - switch updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchKukuAiSetSwitch {
@@ -1692,7 +1692,7 @@ pub struct AiSearchRecommendToolResponse {
 /// Ref: `core.asar:renderer.js#m581243 (u.Xjd)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.tools`.
+/// - `0`: Success - returns `data.tools`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchRecommendTool {
@@ -1752,7 +1752,7 @@ pub struct AiSearchSidebarStatusResponse {
 /// Ref: `core.asar:renderer.js#m167121 (n2), core.asar:8642.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.default_open`.
+/// - `0`: Success - returns `data.default_open`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchSidebarStatus {
@@ -1781,7 +1781,7 @@ impl Endpoint for AiSearchSidebarStatus {
 /// Ref: `core.asar:renderer.js#m167121 (LZ), core.asar:3334.js`.
 ///
 /// # Responses
-/// - `0`: Success — user setting updated.
+/// - `0`: Success - user setting updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiSearchUserInfoUpdate {
@@ -1869,7 +1869,7 @@ pub struct AiTransAudioApplyResponse {
 /// Ref: `core.asar:8936.js (g._Ae)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.res_code` (`1` = pending, `2` = page available, `3` = failed).
+/// - `0`: Success - returns `data.res_code` (`1` = pending, `2` = page available, `3` = failed).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiTransAudioApply {
@@ -1971,7 +1971,7 @@ pub struct AiTransPptCommonResponse {
 /// Ref: `core.asar:renderer.js#m960132 (hR)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.roi_status`, `data.ppt_status`, and/or `data.apply_status`.
+/// - `0`: Success - returns `data.roi_status`, `data.ppt_status`, and/or `data.apply_status`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiTransPptCommon {
@@ -2005,7 +2005,7 @@ impl Endpoint for AiTransPptCommon {
 /// Ref: `app.asar:node_modules/@baidu/netdisk-video-course/dist/videocourse.js (Ya)`.
 ///
 /// # Responses
-/// - `0`: Success — returns extracted PPT payload in `data`.
+/// - `0`: Success - returns extracted PPT payload in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiTransPptGet {
@@ -2064,7 +2064,7 @@ pub struct AiNoteCreateResponse {
 /// Ref: `core.asar:8936.js (g.L$S)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.note_id` and `data.status`.
+/// - `0`: Success - returns `data.note_id` and `data.status`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiNoteCreate {
@@ -2125,7 +2125,7 @@ pub struct AiNoteListResponse {
 /// Ref: `core.asar:8936.js (g.lkB)`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.result` with `note_id` and `status`.
+/// - `0`: Success - returns `data.result` with `note_id` and `status`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiNoteList {
@@ -2209,7 +2209,7 @@ pub struct AiIntelligentListResponse {
 /// Ref: `core.asar:renderer.js#m173242 (xQ), core.asar:6780.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching entries in `data.list`.
+/// - `0`: Success - returns matching entries in `data.list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiIntelligentAikuSearch {
@@ -2254,7 +2254,7 @@ impl Endpoint for AiIntelligentAikuSearch {
 /// Ref: `core.asar:1857.js#m22005 (y), core.asar:6780.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching entries in `list`.
+/// - `0`: Success - returns matching entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiIntelligentCategorySearch {
@@ -2299,7 +2299,7 @@ impl Endpoint for AiIntelligentCategorySearch {
 /// Ref: `core.asar:1857.js#m22005 (d), core.asar:6780.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching entries in `list`.
+/// - `0`: Success - returns matching entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiIntelligentImgContentSearch {
@@ -2344,7 +2344,7 @@ impl Endpoint for AiIntelligentImgContentSearch {
 /// Ref: `core.asar:1857.js#m22005 (h), core.asar:6780.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching entries in `list`.
+/// - `0`: Success - returns matching entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiIntelligentOcrSearch {
@@ -2389,7 +2389,7 @@ impl Endpoint for AiIntelligentOcrSearch {
 /// Ref: `core.asar:1857.js (T.o2), core.asar:renderer.js#m926982`.
 ///
 /// # Responses
-/// - `0`: Success — returns matching image entries in `list`.
+/// - `0`: Success - returns matching image entries in `list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseSearchByImg {
@@ -2468,7 +2468,7 @@ pub struct EnterpriseVideoSearchResponse {
 /// Ref: `core.asar:1857.js#m22005 (u), core.asar:5239.js, core.asar:6780.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns matches in `list` or `data.res_list`.
+/// - `0`: Success - returns matches in `list` or `data.res_list`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct EnterpriseVideoSearch {
@@ -2548,7 +2548,7 @@ pub struct AiStudyEasyLearnSniffResponse {
 /// Ref: `core.asar:2842.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.status` (`200` = exhausted, `201` = shown today, `300` = show).
+/// - `0`: Success - returns `data.status` (`200` = exhausted, `201` = shown today, `300` = show).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiStudyEasyLearnSniff {
@@ -2598,7 +2598,7 @@ pub enum AiMomentsSource {
 /// Ref: `core.asar:renderer.js#m56541 (bY), core.asar:renderer.js#m702616`.
 ///
 /// # Responses
-/// - `0`: Success — generation started.
+/// - `0`: Success - generation started.
 /// - `6006`: `GENERATE_CREATE_FAILED`.
 /// - `6007`: `GENERATE_DURATION_TOO_SHORT`.
 /// - `!= 0`: Request failed.
@@ -2657,7 +2657,7 @@ pub struct AiStudyMomentsInfoResponse {
 /// Ref: `core.asar:renderer.js#m56541 (KA), core.asar:renderer.js#m702616`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.status` and requested moments sections.
+/// - `0`: Success - returns `data.status` and requested moments sections.
 /// - `6001`: `INFO_PCS_ERROR`.
 /// - `6003`: `INFO_USER_MARK_ERROR`.
 /// - `6004`: `INFO_MOMENTS_ERROR`.
@@ -2695,7 +2695,7 @@ impl Endpoint for AiStudyMomentsInfo {
 /// Ref: `core.asar:renderer.js#m56541 (Ub)`.
 ///
 /// # Responses
-/// - `0`: Success — setting updated.
+/// - `0`: Success - setting updated.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiStudyMomentsSetting {
@@ -2746,7 +2746,7 @@ pub struct AiStudyMomentsUserCfgResponse {
 /// Ref: `core.asar:renderer.js#m56541 (D6), core.asar:renderer.js#m702616`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.auto_enable`.
+/// - `0`: Success - returns `data.auto_enable`.
 /// - `6005`: `USERCFG_QUERY_FAILED`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
@@ -2775,7 +2775,7 @@ impl Endpoint for AiStudyMomentsUserCfg {
 /// Ref: `core.asar:renderer.js#m960132 (zc)`.
 ///
 /// # Responses
-/// - `0`: Success — returns ROI eligibility payload in `data`.
+/// - `0`: Success - returns ROI eligibility payload in `data`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiLearnQueryRoiInfo {
@@ -2859,7 +2859,7 @@ pub struct AiLearnQueryStrategyResponse {
 /// Ref: `core.asar:renderer.js#m960132, video_player.asar:renderer.js#m89501`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.module_info`.
+/// - `0`: Success - returns `data.module_info`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiLearnQueryStrategy {
@@ -2971,7 +2971,7 @@ pub struct RichSearchAutoSubtitleCommonResponse {
 /// Ref: `core.asar:5997.js (j.$4B), core.asar:renderer.js#m960132`.
 ///
 /// # Responses
-/// - `0`: Success — returns `res.subtitle_status`, `res.roi_status`, and `res.user_type`.
+/// - `0`: Success - returns `res.subtitle_status`, `res.roi_status`, and `res.user_type`.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RichSearchAutoSubtitleCommon {
@@ -3025,7 +3025,7 @@ pub struct RichSearchFullTextUserInfoResponse {
 /// Ref: `core.asar:renderer.js#m229601 (b_), core.asar:9734.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `state_msg` (`operator=1`) or `apply_msg` (`operator=2`).
+/// - `0`: Success - returns `state_msg` (`operator=1`) or `apply_msg` (`operator=2`).
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct RichSearchFullTextUserInfo {
@@ -3055,7 +3055,7 @@ impl Endpoint for RichSearchFullTextUserInfo {
 /// Ref: `core.asar:5997.js (j.MgW)`.
 ///
 /// # Responses
-/// - `0`: Success — subtitle correction/translation requested.
+/// - `0`: Success - subtitle correction/translation requested.
 /// - `!= 0`: Request failed.
 #[derive(Debug, Clone)]
 pub struct AiTransAutoSubtitleCorrect {

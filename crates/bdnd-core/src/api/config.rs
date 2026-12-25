@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 /// Ref: `browserengine.dll @ 0x18034f0a0, 0x18034f0e0, 0x18034f2c0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `cfg` (with nested `cfg.ret_data`) and `cfg_check`.
+/// - `0`: Success - returns `cfg` (with nested `cfg.ret_data`) and `cfg_check`.
 /// - `!= 0`: Non-zero server `errno` (`cfg_check` may still be present).
 /// - `!= 0`: Non-zero server `error_code`.
 #[derive(Debug, Clone)]
@@ -84,7 +84,7 @@ impl Endpoint for CfgInvoke {
 /// Ref: `browserengine.dll @ 0x1806b2360, 0x1806b3100`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.record` (encrypted JSON blob keyed from `data.timestamp`).
+/// - `0`: Success - returns `data.record` (encrypted JSON blob keyed from `data.timestamp`).
 /// - `!= 0`: Non-zero server `errno`.
 /// - `!= 0`: Non-zero server `error_code`.
 #[derive(Debug, Clone)]
@@ -225,7 +225,7 @@ impl Endpoint for NdocpcClickReport {
 /// Ref: `browserengine.dll @ 0x180e72290, util.dll`.
 ///
 /// # Responses
-/// - `0`: Success — returns full configuration JSON.
+/// - `0`: Success - returns full configuration JSON.
 /// - `!= 0`: Non-zero server `errno`.
 /// - `!= 0`: Non-zero server `error_code`.
 #[derive(Debug, Clone)]
@@ -255,7 +255,7 @@ impl Endpoint for XepGetCfg {
 /// Ref: `browserengine.dll @ 0x180902700`.
 ///
 /// # Responses
-/// - `0`: Success (`error_code == 0`) — returns `fgid`.
+/// - `0`: Success (`error_code == 0`) - returns `fgid`.
 /// - `!= 0`: Non-zero server `error_code`.
 #[derive(Debug, Clone)]
 pub struct CmsFgidQuery {
@@ -314,7 +314,7 @@ impl Endpoint for CmsFgidQuery {
 /// Ref: `browserengine.dll @ 0x180db7180`.
 ///
 /// # Responses
-/// - `0`: Success — returns hotlist items.
+/// - `0`: Success - returns hotlist items.
 /// - `!= 0`: Non-zero server `errno`.
 /// - `!= 0`: Non-zero server `error_code`.
 #[derive(Debug, Clone)]
@@ -341,7 +341,7 @@ impl Endpoint for FeedHotList {
 /// Ref: `browserengine.dll @ 0x1809eee90, 0x1809ef120`.
 ///
 /// # Responses
-/// - `0`: Success — returns IoT device configuration.
+/// - `0`: Success - returns IoT device configuration.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct XpanDeviceIotConfigQuery {
@@ -384,7 +384,7 @@ impl Endpoint for XpanDeviceIotConfigQuery {
 /// Ref: `browserengine.dll @ 0x1809effa0`.
 ///
 /// # Responses
-/// - `0`: Success — returns `ext_info`.
+/// - `0`: Success - returns `ext_info`.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct XpanDeviceCheckBind {
@@ -554,7 +554,7 @@ impl Endpoint for XpanFxProduct {
 /// Ref: `minosagent.dll, HelpUtility.exe`.
 ///
 /// # Responses
-/// - `0`: Success — returns server Unix timestamp (`timestamp`).
+/// - `0`: Success - returns server Unix timestamp (`timestamp`).
 #[derive(Debug, Clone, Default)]
 pub struct DiskApiTimestampGet;
 
@@ -736,7 +736,7 @@ impl Endpoint for MinosNetdiskLogSet {
 /// Ref: `minosagent.dll @ 0x1804c2500, 0x1800b7080`.
 ///
 /// # Responses
-/// - `0`: Success — returns server Unix timestamp (`timestamp`).
+/// - `0`: Success - returns server Unix timestamp (`timestamp`).
 ///
 /// # Example
 /// ```ignore
@@ -780,7 +780,7 @@ impl Endpoint for MinosNetdiskTimestampGet {
 /// Ref: `kernel.dll @ 0x18141bc22`.
 ///
 /// # Responses
-/// - `0`: Success — returns latest client version descriptor.
+/// - `0`: Success - returns latest client version descriptor.
 ///
 /// # Example
 /// ```ignore
@@ -801,7 +801,7 @@ impl Endpoint for GetLatestVersion {
 /// Ref: `kernel.dll @ 0x18140d253, 0x180779460, 0x180ebc810`.
 ///
 /// # Responses
-/// - `0`: Success — returns POP server endpoints.
+/// - `0`: Success - returns POP server endpoints.
 ///
 /// # Example
 /// ```ignore
@@ -826,7 +826,7 @@ impl Endpoint for P2pQueryPop {
 /// Ref: `kernel.dll @ 0x18140e07d, 0x180774970`.
 ///
 /// # Responses
-/// - `0`: Success — returns flow detection result and probe endpoint entries.
+/// - `0`: Success - returns flow detection result and probe endpoint entries.
 ///
 /// # Example
 /// ```ignore
@@ -890,7 +890,7 @@ impl Endpoint for JomoceWangpanReport {
 /// Ref: `logonbd.dll @ 0x180369c20`.
 ///
 /// # Responses
-/// - `0`: Success — device report recorded.
+/// - `0`: Success - device report recorded.
 ///
 /// # Example
 /// ```ignore
@@ -968,7 +968,7 @@ impl Endpoint for ConfigCheckUrlRisk {
 /// Ref: `core.asar/renderer.js (mod 926982 VA), core.asar/9899.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns total `count` and `list` of active device entries.
+/// - `0`: Success - returns total `count` and `list` of active device entries.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct ConfigDeviceList {
@@ -1011,7 +1011,7 @@ impl Endpoint for ConfigDeviceList {
 /// Ref: `core.asar/renderer.js (mod 685027 z9_ / nc), core.asar/1441.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `filter_dimensions`.
+/// - `0`: Success - returns `filter_dimensions`.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct ConfigFilterConfig {
@@ -1061,7 +1061,7 @@ pub struct ConfigSysCfgCategoryKey {
 /// Ref: `core.asar/renderer.js (mod 685027 LoH, mod 958501), video_player.asar/main.js`.
 ///
 /// # Responses
-/// - `0`: Success — response contains dynamic top-level entries keyed by each requested
+/// - `0`: Success - response contains dynamic top-level entries keyed by each requested
 ///   `cfg_category_key`, each holding a `cfg_list` array.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
@@ -1168,7 +1168,7 @@ impl Endpoint for MultiDeviceMultiSpaceReport {
 /// Ref: `core.asar/6931.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.apply_info.applyment_state` (e.g. `"FINISH"`).
+/// - `0`: Success - returns `data.apply_info.applyment_state` (e.g. `"FINISH"`).
 /// - `300103`: Merchant account has not been opened yet.
 #[derive(Debug, Clone, Default)]
 pub struct OstpEcommerceQueryApplyInfo {}
@@ -1265,7 +1265,7 @@ impl Endpoint for ConfigReportDevice {
 /// Ref: `core.asar/renderer.js (mod 948879 IQ, @ 7679950), video_player.asar/main.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `check_result.text_list`.
+/// - `0`: Success - returns `check_result.text_list`.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct ConfigRiskCheck {
@@ -1340,7 +1340,7 @@ impl Endpoint for ConfigRiskCheck {
 /// Ref: `core.asar/renderer.js @ 33758, app.asar/@baidu/disk-im-core/lib/index.min.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `content` array (e.g. `content[0].download_limit`).
+/// - `0`: Success - returns `content` array (e.g. `content[0].download_limit`).
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone)]
 pub struct ConfigDiskCmsData {
@@ -1511,7 +1511,7 @@ impl Endpoint for XpanFileCreate {
 /// Ref: `core.asar/2842.js @ 2965295, core.asar/main.js`.
 ///
 /// # Responses
-/// - `0`: Success — returns `data.res` boolean visibility flag.
+/// - `0`: Success - returns `data.res` boolean visibility flag.
 /// - `!= 0`: Non-zero server `errno`.
 #[derive(Debug, Clone, Default)]
 pub struct ConfigRiskDetectCheck {}
@@ -1556,7 +1556,7 @@ impl Endpoint for ConfigRiskDetectCheck {
 /// Ref: `kernel.dll @ 0x1805a05a0, 0x180b86fa0`.
 ///
 /// # Responses
-/// - `0`: Success — returns CMS configuration JSON.
+/// - `0`: Success - returns CMS configuration JSON.
 /// - `!= 0`: Non-zero server `error_code` / `errno`.
 #[derive(Debug, Clone, Default)]
 pub struct CmsConfigQuery {}
@@ -1579,7 +1579,7 @@ impl Endpoint for CmsConfigQuery {
 /// Ref: `kernel.dll @ 0x1807ff980`.
 ///
 /// # Responses
-/// - `0`: Success — returns hash info metadata.
+/// - `0`: Success - returns hash info metadata.
 /// - `!= 0`: Non-zero server `error_code` / `errno`.
 #[derive(Debug, Clone, Default)]
 pub struct CmsHashInfoQuery {}
@@ -1602,7 +1602,7 @@ impl Endpoint for CmsHashInfoQuery {
 /// Ref: `kernel.dll @ 0x18074ab50`.
 ///
 /// # Responses
-/// - `0`: Success — returns network monitor configuration.
+/// - `0`: Success - returns network monitor configuration.
 /// - `!= 0`: Non-zero server `error_code` / `errno`.
 #[derive(Debug, Clone, Default)]
 pub struct CmsNetMonitorQuery {}
@@ -1658,7 +1658,7 @@ impl Endpoint for CmsPushUp {
 /// Ref: `kernel.dll @ 0x1805dfd80`.
 ///
 /// # Responses
-/// - `0`: Success — returns CMS resource records.
+/// - `0`: Success - returns CMS resource records.
 /// - `!= 0`: Non-zero server `error_code` / `errno`.
 #[derive(Debug, Clone, Default)]
 pub struct CmsResourceQuery {}
@@ -1884,7 +1884,7 @@ impl Endpoint for PopTpData {
 /// Ref: `kernel.dll @ 0x180e0ba21`.
 ///
 /// # Responses
-/// - `0`: Success — returns POP server endpoints.
+/// - `0`: Success - returns POP server endpoints.
 #[derive(Debug, Clone, Default)]
 pub struct P2pAlltQueryPop {}
 

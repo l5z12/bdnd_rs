@@ -405,7 +405,7 @@ async fn test_resume_partcommit_recovery_and_nonfatal_fallback() {
         completed_parts: BTreeMap::new(),
     };
 
-    // Case A: PartCommit succeeds — full staged part 0 is promoted without re-uploading it,
+    // Case A: PartCommit succeeds - full staged part 0 is promoted without re-uploading it,
     // forwarding the server's 64-bit part_crc32 verbatim.
     let cp_dir_a = dir.join("cp_a");
     let cp_a = JsonFileCheckpointer::new(&cp_dir_a);
@@ -450,7 +450,7 @@ async fn test_resume_partcommit_recovery_and_nonfatal_fallback() {
         "expected 64-bit part_crc32 {crc64} in partcommit body: {body_a}"
     );
 
-    // Case B: PartCommit returns errno=31359 — non-fatal fallback re-uploads both parts cleanly.
+    // Case B: PartCommit returns errno=31359 - non-fatal fallback re-uploads both parts cleanly.
     let cp_dir_b = dir.join("cp_b");
     let cp_b = JsonFileCheckpointer::new(&cp_dir_b);
     cp_b.save_upload(&cp_key, &seed_cp).await.unwrap();

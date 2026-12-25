@@ -276,7 +276,7 @@ pub async fn run(
         None => muted("not signed in yet"),
     };
 
-    println!("\n{}", accent("Baidu Netdisk CLI — Device & Client Setup"));
+    println!("\n{}", accent("Baidu Netdisk CLI - Device & Client Setup"));
     println!(
         "{} {}  ({})",
         muted("Config: "),
@@ -525,8 +525,8 @@ pub async fn run(
 
     // 6. Transit encryption & HTTPS locate flags
     let eck_choices = vec![
-        "0 — Plaintext CDN URLs",
-        "1 — Transit-encrypted CDN URLs (AES decrypted locally)",
+        "0 - Plaintext CDN URLs",
+        "1 - Transit-encrypted CDN URLs (AES decrypted locally)",
     ];
     let eck_idx = select_with_default(
         "CDN transit encryption (eck):",
@@ -536,8 +536,8 @@ pub async fn run(
     cfg.eck = Some(eck_idx as u8);
 
     let ehps_choices = vec![
-        "0 — Default HTTP/CDN locate",
-        "1 — Prefer HTTPS locate (ehps=1)",
+        "0 - Default HTTP/CDN locate",
+        "1 - Prefer HTTPS locate (ehps=1)",
     ];
     let ehps_idx = select_with_default(
         "PCS locate HTTPS flag (ehps):",

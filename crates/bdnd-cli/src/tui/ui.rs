@@ -444,7 +444,7 @@ fn draw_transfers_tab(frame: &mut Frame, app: &mut AppState, area: Rect) {
             0.0
         };
         let title = format!(
-            " [{dir_label}] {} {arrow} {}{tags} — {st_label} ",
+            " [{dir_label}] {} {arrow} {}{tags} - {st_label} ",
             job.remote_path, job.local_path
         );
         let border_color = if idx == selected { BG_ACCENT } else { FG_MUTED };
@@ -936,7 +936,7 @@ fn draw_modal(frame: &mut Frame, app: &AppState, area: Rect) {
                 .border_type(BorderType::Rounded)
                 .border_style(Style::new().fg(BG_ACCENT))
                 .title(Line::from(Span::styled(
-                    " Sign in — Scan QR Code ",
+                    " Sign in - Scan QR Code ",
                     Style::new().fg(Color::White).add_modifier(Modifier::BOLD),
                 )))
                 .title_bottom(

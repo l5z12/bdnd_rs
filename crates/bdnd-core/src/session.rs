@@ -2,14 +2,14 @@
 //!
 //! The Baidu Netdisk desktop client obtains ~10 distinct session tokens in a strict order:
 //!
-//! 1. [`PassportCredentials`] — from `GET /v2/api/bdusslogin` (`bduss`, `ptoken`, `pass_stoken`).
-//! 2. [`NetdiskCookies`] — from `POST /v3/login/api/auth/` (`bduss` + product-scoped `stoken`).
-//! 3. [`SessionState`] — hydrated after post-login bootstrap:
+//! 1. [`PassportCredentials`] - from `GET /v2/api/bdusslogin` (`bduss`, `ptoken`, `pass_stoken`).
+//! 2. [`NetdiskCookies`] - from `POST /v3/login/api/auth/` (`bduss` + product-scoped `stoken`).
+//! 3. [`SessionState`] - hydrated after post-login bootstrap:
 //!    - `uk` from `POST /api/account/uinfo?udr=1`
 //!    - `bdstoken` from `POST /api/loginStatus` (or `GET /api/gettemplatevariable`)
 //!    - `sign_key` decrypted via RC4 from `uinfo` in `POST /api/report/user`
 //!    - `vip` / `vip_level` from `GET /rest/2.0/membership/user?method=query`
-//! 4. [`DssDeviceCredentials`] — optional push channel tokens from `POST /rest/2.0/dss/device?method=register`.
+//! 4. [`DssDeviceCredentials`] - optional push channel tokens from `POST /rest/2.0/dss/device?method=register`.
 
 use crate::types::VipType;
 use serde::{Deserialize, Serialize};

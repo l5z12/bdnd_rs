@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 ///
 /// # Responses
 ///
-/// - `0`: Share created — returns `shareid`, `link`, `shorturl`, and `ctime`.
+/// - `0`: Share created - returns `shareid`, `link`, `shorturl`, and `ctime`.
 /// - `115`: File prohibited from sharing (policy/copyright restriction).
 /// - `-6`: Authentication failed.
 ///
@@ -105,7 +105,7 @@ impl Endpoint for ShareSet {
 ///
 /// # Responses
 ///
-/// - `0`: Passcode verified — returns a non-empty `randsk` token.
+/// - `0`: Passcode verified - returns a non-empty `randsk` token.
 /// - `-9`: Wrong extraction password.
 /// - `-62`: CAPTCHA required (submit `vcode` and `vcode_str`).
 ///
@@ -189,7 +189,7 @@ impl Endpoint for ShareVerify {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns shared entries in `list[]`.
+/// - `0`: Success - returns shared entries in `list[]`.
 /// - `-9`: Share passcode required or expired `sekey`.
 /// - `-7/105`: Share link canceled or expired.
 ///
@@ -276,7 +276,7 @@ impl Endpoint for ShareList {
 ///
 /// - `0`: Transfer completed or queued (poll `taskid` / `task_id` via [`ShareTaskQuery`] when positive).
 /// - `4`: Duplicate file already exists at the destination (`duplicated.total > 0`).
-/// - `12`: Batch/partial transfer error — inspect `info[].errno` (sub-codes `-33`, `120`, and `130` indicate file-count limits against `target_file_nums`).
+/// - `12`: Batch/partial transfer error - inspect `info[].errno` (sub-codes `-33`, `120`, and `130` indicate file-count limits against `target_file_nums`).
 /// - `20025`: Session or page expired; refresh and retry.
 /// - `-9`: Invalid or expired `sekey`.
 ///
@@ -381,7 +381,7 @@ impl Endpoint for ShareTransfer {
 ///
 /// # Responses
 ///
-/// - `0`: Poll succeeded — check `status` (`"pending"`, `"running"`, `"success"`, or `"failed"`) and `task_errno`.
+/// - `0`: Poll succeeded - check `status` (`"pending"`, `"running"`, `"success"`, or `"failed"`) and `task_errno`.
 ///
 /// # Example
 /// ```ignore
@@ -431,7 +431,7 @@ impl Endpoint for ShareTaskQuery {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns active share entries in `list[]`.
+/// - `0`: Success - returns active share entries in `list[]`.
 ///
 /// # Example
 /// ```ignore
@@ -532,7 +532,7 @@ impl Endpoint for ShareCancel {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns share metadata (`shareid`, `uk`, `list[]`).
+/// - `0`: Success - returns share metadata (`shareid`, `uk`, `list[]`).
 ///
 /// # Example
 /// ```ignore
@@ -612,7 +612,7 @@ impl std::fmt::Display for ShareDirListMethod {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns shared directory entries in `list[]` and `has_more`.
+/// - `0`: Success - returns shared directory entries in `list[]` and `has_more`.
 #[derive(Debug, Clone)]
 pub struct ShareDirList {
     /// 0-based offset.
@@ -668,7 +668,7 @@ impl Endpoint for ShareDirList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns nested `data` with `list[]`, optional `names`, `has_more`, and `share`.
+/// - `0`: Success - returns nested `data` with `list[]`, optional `names`, `has_more`, and `share`.
 #[derive(Debug, Clone)]
 pub struct ShareDirFileList {
     /// Target shared directory path (`dir`).
@@ -1002,7 +1002,7 @@ impl Endpoint for ShareSubscribe {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns grouped entries in `result[]` tagged by `ptype` (`""` standalone, `"cluster_start"`, `"cluster"`, `"cluster_end"`).
+/// - `0`: Success - returns grouped entries in `result[]` tagged by `ptype` (`""` standalone, `"cluster_start"`, `"cluster"`, `"cluster_end"`).
 #[derive(Debug, Clone)]
 pub struct GroupMultiSearch {
     /// UTF-8 search keyword (`key_word`).
@@ -1064,7 +1064,7 @@ impl Endpoint for GroupMultiSearch {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns media codec/duration/stream metadata.
+/// - `0`: Success - returns media codec/duration/stream metadata.
 ///
 /// # Example
 /// ```ignore
@@ -1096,7 +1096,7 @@ pub struct ShareMediaInfo {
     pub media_type: Option<String>,
     /// Request Unix timestamp in seconds (`timestamp`).
     pub timestamp: u64,
-    /// Share media signature (`sign`, 20-byte digest — not MD5 — keyed with `B8ec24caf34ef7227c66767d29ffd3fb`).
+    /// Share media signature (`sign`, 20-byte digest - not MD5 - keyed with `B8ec24caf34ef7227c66767d29ffd3fb`).
     pub sign: String,
     /// Session CSRF token (`bdstoken`).
     pub bdstoken: String,
@@ -1178,7 +1178,7 @@ pub struct ShareStreaming {
     pub stream_type: String,
     /// Request Unix timestamp in seconds (`timestamp`).
     pub timestamp: u64,
-    /// Share streaming signature (`sign`, 20-byte digest — not MD5 — keyed with `B8ec24caf34ef7227c66767d29ffd3fb`).
+    /// Share streaming signature (`sign`, 20-byte digest - not MD5 - keyed with `B8ec24caf34ef7227c66767d29ffd3fb`).
     pub sign: String,
     /// Session CSRF token (`bdstoken`).
     pub bdstoken: String,
@@ -1255,7 +1255,7 @@ pub struct ApaasShareRecordInfoResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.Cnt` (share count) and `data.VCnt` (view/download count).
+/// - `0`: Success - returns `data.Cnt` (share count) and `data.VCnt` (view/download count).
 #[derive(Debug, Clone)]
 pub struct ApaasShareRecordInfo {
     /// Product identifier (`product`, e.g. `"saas"`).
@@ -1325,7 +1325,7 @@ pub struct ApaasShareRetentionPublishResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.link`, `data.period`, `data.short_url`, and optional `data.pwd`.
+/// - `0`: Success - returns `data.link`, `data.period`, `data.short_url`, and optional `data.pwd`.
 #[derive(Debug, Clone)]
 pub struct ApaasShareRetentionPublish {
     /// Enterprise organization ID (`aps_thirdtoken`, sourced from `cid`).
@@ -1679,7 +1679,7 @@ pub struct EntShareDirGetUserResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns member entries in `list[]`.
+/// - `0`: Success - returns member entries in `list[]`.
 #[derive(Debug, Clone)]
 pub struct EntShareDirGetUser {
     /// Enterprise organization ID (`cid`).
@@ -1771,7 +1771,7 @@ pub struct EntShareSetResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `shorturl` or `link`, `createsharetips_ldlj`, `tailmsg`, and `aheadmsg`.
+/// - `0`: Success - returns `shorturl` or `link`, `createsharetips_ldlj`, `tailmsg`, and `aheadmsg`.
 /// - `!= 0`: Creation failed; inspect `show_msg`.
 #[derive(Debug, Clone)]
 pub struct EntShareSet {
@@ -1844,7 +1844,7 @@ pub struct EntShareTaskQueryResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — check `status`, `task_errno`, and `progress`.
+/// - `0`: Success - check `status`, `task_errno`, and `progress`.
 #[derive(Debug, Clone)]
 pub struct EntShareTaskQuery {
     /// Task ID to poll (`taskid`).
@@ -1904,7 +1904,7 @@ pub struct EntShareTransferResponse {
 /// # Responses
 ///
 /// - `0`: Transfer completed or queued (poll `task_id` via [`EntShareTaskQuery`] when positive).
-/// - `12`: Batch/partial error — inspect `info[].errno` (`-33`, `120`, `130` for file limits against `target_file_nums`).
+/// - `12`: Batch/partial error - inspect `info[].errno` (`-33`, `120`, `130` for file limits against `target_file_nums`).
 #[derive(Debug, Clone)]
 pub struct EntShareTransfer {
     /// Share ID (`shareid`).
@@ -2114,7 +2114,7 @@ pub struct OstpShareRecordResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns active share records in `list[]`.
+/// - `0`: Success - returns active share records in `list[]`.
 /// - `-6`: Session expired / login required.
 #[derive(Debug, Clone)]
 pub struct OstpShareRecord {
@@ -2173,7 +2173,7 @@ pub struct OstpShareSetResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `shorturl` or `link`.
+/// - `0`: Success - returns `shorturl` or `link`.
 #[derive(Debug, Clone)]
 pub struct OstpShareSet {
     /// Target OSTP `sharedSpaceId`.
@@ -2270,7 +2270,7 @@ pub struct OstpShareSurlInfoInRecordResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `pwd`.
+/// - `0`: Success - returns `pwd`.
 #[derive(Debug, Clone)]
 pub struct OstpShareSurlInfoInRecord {
     /// Share ID (`shareid`).
@@ -2326,7 +2326,7 @@ pub struct OstpShareTaskQueryResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — check `status`, `task_errno`, and `progress`.
+/// - `0`: Success - check `status`, `task_errno`, and `progress`.
 #[derive(Debug, Clone)]
 pub struct OstpShareTaskQuery {
     /// Task ID to poll (`taskid`).
@@ -2378,7 +2378,7 @@ pub struct ShareBatchStreamingResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns streaming entries or metadata.
+/// - `0`: Success - returns streaming entries or metadata.
 #[derive(Debug, Clone)]
 pub struct ShareBatchStreaming {
     /// Requested streaming profile (`type`).
@@ -2467,7 +2467,7 @@ pub struct FcbNoteShareCreateResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.link` and `data.sharetips`.
+/// - `0`: Success - returns `data.link` and `data.sharetips`.
 #[derive(Debug, Clone)]
 pub struct FcbNoteShareCreate {
     /// Note file ID (`nfsid`).
@@ -2518,7 +2518,7 @@ pub struct FcbNoteShareEstablishResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.link`.
+/// - `0`: Success - returns `data.link`.
 #[derive(Debug, Clone)]
 pub struct FcbNoteShareEstablish {
     /// Note file ID (`nfsid`).
@@ -2563,7 +2563,7 @@ pub struct SharePsetResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `link`, `shorturl`, and optional `shareid` in `extra`.
+/// - `0`: Success - returns `link`, `shorturl`, and optional `shareid` in `extra`.
 #[derive(Debug, Clone)]
 pub struct SharePset {
     /// JSON array of `fs_id` values (`fid_list`).
@@ -2618,7 +2618,7 @@ pub struct ShareRiskLabelResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — inspect `hit_risklabel` (`1` = show risk warning; `0` = poll `taskid` in `extra` via [`ShareTaskQuery`]).
+/// - `0`: Success - inspect `hit_risklabel` (`1` = show risk warning; `0` = poll `taskid` in `extra` via [`ShareTaskQuery`]).
 #[derive(Debug, Clone)]
 pub struct ShareRiskLabel {
     /// Share owner's 64-bit user ID (`uk`).
@@ -2654,7 +2654,7 @@ impl Endpoint for ShareRiskLabel {
 ///
 /// # Responses
 ///
-/// - `0`: Success — dynamic fields are captured in [`GenericPanResponse::extra`].
+/// - `0`: Success - dynamic fields are captured in [`GenericPanResponse::extra`].
 #[derive(Debug, Clone)]
 pub struct ShareTagQuery {
     /// Hex MD5 request signature (`sign`).
@@ -2709,7 +2709,7 @@ pub struct ShareTransferLaunchResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — check `data.has_launch`.
+/// - `0`: Success - check `data.has_launch`.
 #[derive(Debug, Clone, Default)]
 pub struct ShareTransferLaunch;
 
@@ -2751,7 +2751,7 @@ pub struct ShareTransferSwitchResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.auto_transfer`.
+/// - `0`: Success - returns `data.auto_transfer`.
 #[derive(Debug, Clone)]
 pub struct ShareTransferSwitch {
     /// Share identifier (`share_id`).

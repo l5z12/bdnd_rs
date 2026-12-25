@@ -77,7 +77,7 @@ pub struct StreamingResponse {
 ///
 /// # Responses
 ///
-/// - `200`: Playlist body — Success — returns the HLS M3U8 playlist.
+/// - `200`: Playlist body - Success - returns the HLS M3U8 playlist.
 /// - `!= 0`: JSON error envelope returned by the server (may include `adToken` when ad verification applies).
 #[derive(Debug, Clone)]
 pub struct Streaming {
@@ -122,7 +122,7 @@ impl Endpoint for Streaming {
 ///
 /// # Responses
 ///
-/// - `200`: Playlist body — Success — returns the HLS M3U8 playlist.
+/// - `200`: Playlist body - Success - returns the HLS M3U8 playlist.
 /// - `!= 0`: JSON error envelope returned by the server (may include `adToken` when ad verification applies).
 #[derive(Debug, Clone)]
 pub struct OstpStreaming {
@@ -170,7 +170,7 @@ impl Endpoint for OstpStreaming {
 ///
 /// # Responses
 ///
-/// - `200`: Playlist body — Success — returns the HLS M3U8 playlist.
+/// - `200`: Playlist body - Success - returns the HLS M3U8 playlist.
 /// - `!= 0`: JSON error envelope returned by the server (may include `adToken` when ad verification applies).
 #[derive(Debug, Clone)]
 pub struct EnterpriseStreaming {
@@ -206,7 +206,7 @@ impl Endpoint for EnterpriseStreaming {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns media metadata in `info`.
+/// - `0`: Success - returns media metadata in `info`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct MediaInfo {
@@ -255,7 +255,7 @@ impl Endpoint for MediaInfo {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns media metadata in `info`.
+/// - `0`: Success - returns media metadata in `info`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct EnterpriseMediaInfo {
@@ -575,7 +575,7 @@ impl Endpoint for VideoWallManageRefreshProgress {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns batch streaming manifest or segment entries.
+/// - `0`: Success - returns batch streaming manifest or segment entries.
 /// - `!= 0`: Error envelope returned by the server.
 ///
 /// # Example
@@ -634,7 +634,7 @@ impl Endpoint for BatchStreaming {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns batch streaming manifest entries.
+/// - `0`: Success - returns batch streaming manifest entries.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct StarBatchStreaming {
@@ -703,7 +703,7 @@ impl Endpoint for GetResourceSubtitle {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matching subtitle lines in `data.res_list`.
+/// - `0`: Success - returns matching subtitle lines in `data.res_list`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct SearchSubtitleList {
@@ -767,7 +767,7 @@ impl Endpoint for SearchSubtitleList {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns per-file indexing statuses in `data.file_index_status`.
+/// - `0`: Success - returns per-file indexing statuses in `data.file_index_status`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct SubtitleIndexStatus {
@@ -878,7 +878,7 @@ pub struct VideoBeSkipResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns updated counter in `data.num`.
+/// - `0`: Success - returns updated counter in `data.num`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoBeSkipAdd {
@@ -905,7 +905,7 @@ impl Endpoint for VideoBeSkipAdd {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns current counter in `data.num`.
+/// - `0`: Success - returns current counter in `data.num`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoBeSkipGet {
@@ -974,7 +974,7 @@ pub struct VideoMarkListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns bookmarks in `list` with `has_more` and `cursor`.
+/// - `0`: Success - returns bookmarks in `list` with `has_more` and `cursor`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoMarkList {
@@ -1130,7 +1130,7 @@ pub struct VideoMarkImageTransResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.thumb_id`.
+/// - `0`: Success - returns `data.thumb_id`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoMarkImageTrans {
@@ -1187,7 +1187,7 @@ pub struct VideoMarkDownloadResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns thumbnail image string in `data.thumb`.
+/// - `0`: Success - returns thumbnail image string in `data.thumb`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoMarkDownload {
@@ -1261,7 +1261,7 @@ pub struct VideoMarkNoteResponse {
 ///
 /// # Responses
 ///
-/// - `0` / `3072`: Success — returns AI Note info in `Info`.
+/// - `0` / `3072`: Success - returns AI Note info in `Info`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoMarkNote {
@@ -1318,7 +1318,7 @@ pub struct RecommendVideoListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns recommended items in `data.list`.
+/// - `0`: Success - returns recommended items in `data.list`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct RecommendVideoList {
@@ -1387,7 +1387,7 @@ pub struct VideoWallResourceFileListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.resourceinfo`, `data.filelist`, and `data.has_more`.
+/// - `0`: Success - returns `data.resourceinfo`, `data.filelist`, and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallResourceFileList {
@@ -1478,7 +1478,7 @@ pub struct VideoWallTagListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns tag items in `data.taglist`.
+/// - `0`: Success - returns tag items in `data.taglist`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListAllKind {
@@ -1505,7 +1505,7 @@ impl Endpoint for VideoWallListAllKind {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns tag items in `data.taglist` and `data.has_more`.
+/// - `0`: Success - returns tag items in `data.taglist` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListTag {
@@ -1565,7 +1565,7 @@ pub struct VideoWallFilePageResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns items in `data.list` and `data.has_more`.
+/// - `0`: Success - returns items in `data.list` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListImportFile {
@@ -1594,7 +1594,7 @@ impl Endpoint for VideoWallListImportFile {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns items in `data.list` and `data.has_more`.
+/// - `0`: Success - returns items in `data.list` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListVideoFile {
@@ -1673,7 +1673,7 @@ pub struct VideoWallMainPageResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns category previews in `data.list` and `data.collection_count`.
+/// - `0`: Success - returns category previews in `data.list` and `data.collection_count`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListMainPage {
@@ -1734,7 +1734,7 @@ pub struct VideoWallResourceSearchResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns matches in `data.resourcelist` (or `data.list`).
+/// - `0`: Success - returns matches in `data.resourcelist` (or `data.list`).
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallResourceSearch {
@@ -1809,7 +1809,7 @@ pub struct VideoWallScrapedListResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns items in `data.scrapedlist` and `data.has_more`.
+/// - `0`: Success - returns items in `data.scrapedlist` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListScraped {
@@ -1857,7 +1857,7 @@ impl Endpoint for VideoWallListScraped {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns items in `data.scrapedlist` and `data.has_more`.
+/// - `0`: Success - returns items in `data.scrapedlist` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListSearch {
@@ -1940,7 +1940,7 @@ pub struct VideoWallTagFileResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns items in `data.filelist` and `data.has_more`.
+/// - `0`: Success - returns items in `data.filelist` and `data.has_more`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallListTagFile {
@@ -2016,7 +2016,7 @@ pub struct VideoWallUnscrapedTaskResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.task_id` (submit) or `data.status` (cancel).
+/// - `0`: Success - returns `data.task_id` (submit) or `data.status` (cancel).
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallManageAsyncUnscraped {
@@ -2065,7 +2065,7 @@ impl Endpoint for VideoWallManageAsyncUnscraped {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.status`.
+/// - `0`: Success - returns `data.status`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallManageQueryUnscraped {
@@ -2117,7 +2117,7 @@ pub struct VideoWallCheckAuthResponse {
 ///
 /// # Responses
 ///
-/// - `0`: Success — returns `data.authorized`.
+/// - `0`: Success - returns `data.authorized`.
 /// - `!= 0`: Error envelope returned by the server.
 #[derive(Debug, Clone)]
 pub struct VideoWallManageCheckAuth {

@@ -1,6 +1,6 @@
 //! Automatic discovery of Stage 0–4 session, device, and operation-scoped tokens directly
 //! from `ClientConfig`, `session::*` structs, profile `<placeholder>` templates, and endpoint
-//! response/request structs — zero `#[derive(ApiTokens)]` required.
+//! response/request structs - zero `#[derive(ApiTokens)]` required.
 
 use crate::docparse::parse_doc_comment;
 use crate::scanner::ast_util::{extract_doc_string, type_to_clean_string, unwrap_option_type};
