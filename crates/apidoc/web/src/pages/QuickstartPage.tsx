@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, GitBranch, KeyRound, Rocket, Terminal } from "lucide-react";
+import { ArrowRight, ChevronRight, GitBranch, KeyRound, Rocket, Terminal } from "lucide-react";
 import { getDisplayPath, type IndexedSpec } from "@/lib/spec";
 import {
   buildCurlCommand,
@@ -20,6 +20,105 @@ import {
   RefBadge,
   TemplateVars,
 } from "@/components/RichText";
+
+import { cn } from "@/lib/utils";
+
+function TokenStageRow({
+  db,
+  stage,
+  label,
+  items,
+}: {
+  db: IndexedSpec;
+  stage: number;
+  label: string;
+  items: IndexedSpec["spec"]["tokens"];
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const uniqueEpProducers = Array.from(
+    new Map(
+      items
+        .filter((t) => Boolean(t.produced_by_endpoint))
+        .map((t) => [t.produced_by_endpoint!, t])
+    ).values()
+  );
+
+  return (
+    <div className="px-4 py-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <KeyRound className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="text-xs font-semibold text-foreground">
+            Stage {stage}: {label}
+          </span>
+        </div>
+        <div className="flex flex-wrap justify-end gap-1">
+          {items.map((t) => (
+            <RefBadge key={t.id} db={db} tip={`token:${t.id}`} label={t.name} />
+          ))}
+        </div>
+      </div>
+
+      {uniqueEpProducers.length > 0 && !expanded ? (
+        <div className="space-y-1 pl-5 text-[11.5px] text-muted-foreground">
+          {uniqueEpProducers.map((t) => (
+            <div key={t.produced_by_endpoint}>
+              <ProducerDisplay
+                db={db}
+                producedBy={t.produced_by}
+                endpointId={t.produced_by_endpoint}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="pl-5">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+        >
+          <ChevronRight
+            className={cn(
+              "size-3.5 transition-transform",
+              expanded && "rotate-90"
+            )}
+          />
+          <span>
+            {expanded
+              ? "Hide sources"
+              : `Show all ${items.length} source${items.length === 1 ? "" : "s"}`}
+          </span>
+        </button>
+
+        {expanded ? (
+          <div className="mt-2 space-y-1.5 rounded-md border border-border bg-muted/20 p-2.5 text-[11.5px]">
+            {items.map((t) => (
+              <div
+                key={t.id}
+                className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-2"
+              >
+                <div className="shrink-0">
+                  <RefBadge db={db} tip={`token:${t.id}`} label={t.name} />
+                </div>
+                <div className="min-w-0 text-muted-foreground">
+                  <ProducerDisplay
+                    db={db}
+                    producedBy={t.produced_by}
+                    endpointId={t.produced_by_endpoint}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export function QuickstartPage({ db }: { db: IndexedSpec }) {
   const [reqTab, setReqTab] = useState<"http" | "curl" | "rust">("http");
@@ -156,44 +255,32 @@ export function QuickstartPage({ db }: { db: IndexedSpec }) {
 
       {/* Step 2: Session Bootstrap Order */}
       <section className="space-y-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex size-6 items-center justify-center rounded-full border border-border bg-muted font-mono text-xs font-semibold">
-            2
-          </span>
-          <h2 className="text-base font-semibold tracking-tight">
-            Session Bootstrap Order
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex size-6 items-center justify-center rounded-full border border-border bg-muted font-mono text-xs font-semibold">
+              2
+            </span>
+            <h2 className="text-base font-semibold tracking-tight">
+              Session Bootstrap Order
+            </h2>
+          </div>
+          <a
+            href="#tokens"
+            className="text-xs text-muted-foreground hover:text-foreground"
+          >
+            View full Token DAG →
+          </a>
         </div>
 
         <div className="overflow-hidden rounded-lg border border-border bg-card divide-y divide-border">
           {stages.map(([stage, info]) => (
-            <div key={stage} className="px-4 py-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="size-3.5 text-muted-foreground" />
-                  <span className="text-xs font-semibold text-foreground">
-                    Stage {stage}: {info.label}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {info.items.slice(0, 4).map((t) => (
-                    <RefBadge key={t.id} db={db} tip={`token:${t.id}`} label={t.name} />
-                  ))}
-                  {info.items.length > 4 ? (
-                    <Badge tone="neutral">+{info.items.length - 4}</Badge>
-                  ) : null}
-                </div>
-              </div>
-              {info.items[0] ? (
-                <div className="pl-5 text-[11.5px] text-muted-foreground">
-                  <ProducerDisplay
-                    db={db}
-                    producedBy={info.items[0].produced_by}
-                    endpointId={info.items[0].produced_by_endpoint}
-                  />
-                </div>
-              ) : null}
-            </div>
+            <TokenStageRow
+              key={stage}
+              db={db}
+              stage={stage}
+              label={info.label}
+              items={info.items}
+            />
           ))}
         </div>
 

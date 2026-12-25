@@ -237,6 +237,7 @@ function TokenCard({
   hlTokens: string[];
 }) {
   const [consumersOpen, setConsumersOpen] = useState(false);
+  const [showAllEps, setShowAllEps] = useState(false);
 
   const profs = (token.consumed_by || []).filter((id) => db.profById.has(id));
   const eps = (token.consumed_by || []).filter((id) => db.epById.has(id));
@@ -323,7 +324,7 @@ function TokenCard({
               {profs.map((id) => (
                 <RefBadge key={`p:${id}`} db={db} tip={`profile:${id}`} label={id} />
               ))}
-              {eps.slice(0, 12).map((id) => {
+              {(showAllEps ? eps : eps.slice(0, 12)).map((id) => {
                 const ep = db.epById.get(id);
                 return (
                   <RefBadge
@@ -335,7 +336,13 @@ function TokenCard({
                 );
               })}
               {eps.length > 12 ? (
-                <Badge tone="neutral">+{eps.length - 12} more</Badge>
+                <button
+                  type="button"
+                  onClick={() => setShowAllEps((v) => !v)}
+                  className="inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground cursor-pointer"
+                >
+                  {showAllEps ? "Show less" : `+${eps.length - 12} more`}
+                </button>
               ) : null}
             </CollapsibleContent>
           </Collapsible>

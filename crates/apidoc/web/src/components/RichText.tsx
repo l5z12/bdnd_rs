@@ -181,6 +181,14 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
               </div>
             );
           })}
+          {variants.length > 8 ? (
+            <a
+              href={href}
+              className="block pt-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              +{variants.length - 8} more →
+            </a>
+          ) : null}
         </div>
       </div>
     );
@@ -329,7 +337,8 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
   if (kind === "schema") {
     const s = db.schemaById.get(key);
     if (!s) return null;
-    const props = Object.entries(s.schema?.properties || {}).slice(0, 6);
+    const allProps = Object.entries(s.schema?.properties || {});
+    const props = allProps.slice(0, 6);
     return (
       <div className="space-y-2 text-xs min-w-0">
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -365,6 +374,14 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
                 ) : null}
               </div>
             ))}
+            {allProps.length > 6 ? (
+              <a
+                href={href}
+                className="block pt-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                +{allProps.length - 6} more fields →
+              </a>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -438,7 +455,12 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
               </code>
             ))}
             {otherAliases.length > 6 ? (
-              <span className="font-mono">+{otherAliases.length - 6}</span>
+              <a
+                href={href}
+                className="font-mono text-muted-foreground hover:text-foreground hover:underline"
+              >
+                +{otherAliases.length - 6}
+              </a>
             ) : null}
           </div>
         ) : null}
