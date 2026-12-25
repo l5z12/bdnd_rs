@@ -1,0 +1,34 @@
+name: Protocol / endpoint discrepancy
+description: Report a mismatch between documented schemas/signing and the live Baidu Netdisk protocol or client binaries.
+labels: ["protocol"]
+body:
+  - type: input
+    id: endpoint
+    attributes:
+      label: Endpoint path or Rust struct
+      placeholder: /api/filemetas or fs::FileMetas
+    validations:
+      required: true
+
+  - type: input
+    id: source
+    attributes:
+      label: Official client version & binary/ASAR reference
+      placeholder: v8.11.2.101, kernel.dll @ 0x..., or live capture
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed wire behavior vs documented schema
+      description: Describe mismatched fields, error codes, encodings, signing formulas, or response shapes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: excerpt
+    attributes:
+      label: Sanitized wire excerpt
+      description: "**Security warning:** strip `BDUSS`, `STOKEN`, `PTOKEN`, `sign_key`, cookies, and account identifiers before posting."
+      render: text

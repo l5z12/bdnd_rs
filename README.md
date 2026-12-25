@@ -2,6 +2,14 @@
 
 Baidu Netdisk PC desktop (`v8.11.2.101`) protocol research, API specification, and Rust client workspace.
 
+Documentation: [https://l5z12.github.io/bdnd_rs/](https://l5z12.github.io/bdnd_rs/)
+
+> [!IMPORTANT]
+> The information in this repository is not well tested. Code is writted by AI(to be specific, Gemini 4 Neon).
+> API calls and the CLI may fail even if you strictly follow the API doc/use the CLI as intended.
+> I am trying to fix any error I can find. This will take time. Please report the issue with necessary information.
+> If you understand all of these, you can now visit the [API doc web](https://l5z12.github.io/bdnd_rs) hosted on GitHub pages.
+
 ## Layout
 
 - [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) — Protocol specification, parameter/token provenance, signing & transit decryption formulas (**19** verified algorithms), binary push channel notes, and test vectors.

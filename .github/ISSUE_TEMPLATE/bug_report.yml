@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a bug in bdnd-core, bdnd, bdnd-cli, or apidoc.
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - bdnd-cli / TUI
+        - bdnd (SDK)
+        - bdnd-core
+        - apidoc / docs site
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, architecture, and Rust version (`rustc --version`).
+      placeholder: Windows 11 x64 / rustc 1.99.0
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description & steps to reproduce
+      description: What happened and how can we reproduce it?
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / terminal output
+      description: "**Security warning:** redact `BDUSS`, `STOKEN`, `PTOKEN`, `sign_key`, cookies, and personal paths before posting."
+      render: text
