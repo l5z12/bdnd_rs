@@ -40,15 +40,20 @@ pub struct QrLoginSession {
 }
 
 impl QrLoginSession {
-    /// Fetch the raw QR code PNG bytes for display or saving to disk.
-    pub async fn qr_png_bytes(&self) -> Result<bytes::Bytes> {
-        let url = if self.img_url.starts_with("//") {
+    /// Normalize `img_url` to an absolute HTTPS/HTTP URL.
+    pub fn qr_url(&self) -> String {
+        if self.img_url.starts_with("//") {
             format!("https:{}", self.img_url)
         } else if self.img_url.starts_with("http://") || self.img_url.starts_with("https://") {
             self.img_url.clone()
         } else {
             format!("https://{}", self.img_url)
-        };
+        }
+    }
+
+    /// Fetch the raw QR code PNG bytes for display or saving to disk.
+    pub async fn qr_png_bytes(&self) -> Result<bytes::Bytes> {
+        let url = self.qr_url();
         let resp = self
             .bdnd
             .transport()
@@ -153,27 +158,41 @@ impl QrLoginSession {
                     } else {
                         self.bdnd.execute(&req).await?
                     };
-                    check_errno(
-                        "/v2/api/bdusslogin",
-                        login.errno.unwrap_or(0),
-                        login.errmsg.unwrap_or_default(),
-                    )?;
-                    let creds = PassportCredentials {
-                        bduss: login.bduss,
-                        ptoken: login.ptoken,
-                        pass_stoken: login.stoken,
-                        uid: login.uid,
-                        username: login.username,
-                    };
+                    if !login.is_ok() {
+                        return Err(Error::Api {
+                            endpoint: "/v2/api/bdusslogin".to_owned(),
+                            code: login.errno.unwrap_or(-1),
+                            message: login
+                                .errmsg
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or_else(|| "bdusslogin failed".to_owned()),
+                        });
+                    }
+                    let bduss = login.effective_bduss().ok_or(Error::Core(
+                        bdnd_core::Error::MissingSessionState("bdusslogin.res.bduss"),
+                    ))?;
                     let auth_svc = self.bdnd.auth();
+                    let fut = async {
+                        if let Some(netdisk_stoken) = login.effective_stoken_for("netdisk") {
+                            auth_svc.login_with_cookies(&bduss, &netdisk_stoken).await
+                        } else if let Some(ptoken) = login.effective_ptoken() {
+                            auth_svc.login_with_bduss_ptoken(&bduss, &ptoken).await
+                        } else if let Some(stoken) = login.effective_pass_stoken() {
+                            auth_svc.login_with_cookies(&bduss, &stoken).await
+                        } else {
+                            Err(Error::Core(bdnd_core::Error::MissingSessionState(
+                                "bdusslogin.res.stoken_list.netdisk",
+                            )))
+                        }
+                    };
                     return if let Some(tok) = cancel {
                         tokio::select! {
                             biased;
                             _ = tok.cancelled() => Err(Error::Cancelled),
-                            res = auth_svc.login_with_passport(&creds) => res,
+                            res = fut => res,
                         }
                     } else {
-                        auth_svc.login_with_passport(&creds).await
+                        fut.await
                     };
                 }
                 QrPollStatus::Expired => return Err(Error::QrExpired),
@@ -226,14 +245,27 @@ impl AuthService {
 
     /// Exchange `(bduss, ptoken)` for a Netdisk `STOKEN`, bootstrap session state, and persist it.
     pub async fn login_with_bduss_ptoken(&self, bduss: &str, ptoken: &str) -> Result<SessionState> {
+        if bduss.is_empty() {
+            return Err(Error::Core(bdnd_core::Error::MissingSessionState(
+                "PassportCredentials.bduss",
+            )));
+        }
+        if ptoken.is_empty() {
+            return Err(Error::Core(bdnd_core::Error::MissingSessionState(
+                "PassportCredentials.ptoken",
+            )));
+        }
         let auth = self
             .bdnd
             .execute(&PassportAuth::netdisk(bduss, ptoken))
             .await?;
-        check_errno("/v3/login/api/auth/", auth.errno, "passport auth failed")?;
-        let stoken = auth.stoken_list.get("netdisk").cloned().ok_or(Error::Core(
-            bdnd_core::Error::MissingSessionState("stoken_list.netdisk"),
-        ))?;
+        check_errno("/v3/login/api/auth/", auth.errno, auth.error_message())?;
+        let stoken = auth
+            .stoken_for("netdisk")
+            .map(str::to_owned)
+            .ok_or(Error::Core(bdnd_core::Error::MissingSessionState(
+                "stoken_list.netdisk",
+            )))?;
         self.login_with_cookies(bduss, &stoken).await
     }
 

@@ -471,3 +471,281 @@ async fn test_builder_device_overrides_survive_build_and_load() {
     assert_eq!(cfg.sdk_ver, "1.9.9.9");
     assert_eq!(cfg.devuid, test_devuid());
 }
+
+fn test_encrypted_uinfo(uk: &str, sign_key: &str) -> String {
+    let mut s: Vec<u8> = (0..=255).collect();
+    let key = uk.as_bytes();
+    let mut j = 0usize;
+    for i in 0..256 {
+        j = (j + s[i] as usize + key[i % key.len()] as usize) & 0xff;
+        s.swap(i, j);
+    }
+    let mut i = 0usize;
+    j = 0;
+    let enc: Vec<u8> = sign_key
+        .as_bytes()
+        .iter()
+        .map(|&b| {
+            i = (i + 1) & 0xff;
+            j = (j + s[i] as usize) & 0xff;
+            s.swap(i, j);
+            b ^ s[(s[i] as usize + s[j] as usize) & 0xff]
+        })
+        .collect();
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(enc)
+}
+
+#[tokio::test]
+async fn test_qr_url_normalization() {
+    for (raw, expected) in [
+        (
+            "passport.baidu.com/v2/api/qrcode?sign=abc",
+            "https://passport.baidu.com/v2/api/qrcode?sign=abc",
+        ),
+        (
+            "//passport.baidu.com/v2/api/qrcode?sign=abc",
+            "https://passport.baidu.com/v2/api/qrcode?sign=abc",
+        ),
+        (
+            "https://passport.baidu.com/v2/api/qrcode?sign=abc",
+            "https://passport.baidu.com/v2/api/qrcode?sign=abc",
+        ),
+    ] {
+        let raw_owned = raw.to_owned();
+        let client = Bdnd::builder()
+            .devuid(test_devuid())
+            .transport(MockTransport::new(move |req, _| {
+                assert!(req.url.contains("/v2/api/getqrcode"));
+                Ok(json_resp(
+                    200,
+                    json!({"errno": 0, "imgurl": raw_owned, "sign": "SIGN1"}),
+                ))
+            }))
+            .build()
+            .unwrap();
+        let qr = client.auth().start_qr_login().await.unwrap();
+        assert_eq!(qr.qr_url(), expected);
+    }
+}
+
+#[tokio::test]
+async fn test_qr_wait_for_login_uses_nested_stoken_list_without_passport_auth() {
+    let encrypted_uinfo = test_encrypted_uinfo("1234567890", "qr_sign_key_1");
+    let saw_passport_auth = Arc::new(AtomicUsize::new(0));
+    let saw_flag = Arc::clone(&saw_passport_auth);
+
+    let transport = Arc::new(MockTransport::new(move |req, _| {
+        if req.url.contains("/v2/api/getqrcode") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "imgurl": "passport.baidu.com/v2/api/qrcode?sign=S1", "sign": "S1"}),
+            ))
+        } else if req.url.contains("/channel/unicast") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "channel_id": "S1", "channel_v": r#"{"status":0,"v":"TICKET_1"}"#}),
+            ))
+        } else if req.url.contains("/v2/api/bdusslogin") {
+            Ok(json_resp(
+                200,
+                json!({
+                    "errno": 110000,
+                    "errmsg": "",
+                    "res": {
+                        "bduss": "NESTED_BDUSS",
+                        "ptoken": "NESTED_PTOKEN",
+                        "stoken_list": { "netdisk": "DIRECT_NETDISK_STOKEN" },
+                        "uid": 1234567890u64,
+                        "uname": "alice"
+                    }
+                }),
+            ))
+        } else if req.url.contains("/v3/login/api/auth/") {
+            saw_flag.fetch_add(1, Ordering::SeqCst);
+            panic!("should not call /v3/login/api/auth/ when stoken_list.netdisk is present");
+        } else if req.url.contains("/api/account/uinfo") {
+            let cookie = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+                .map(|(_, v)| v.as_str())
+                .unwrap_or("");
+            assert!(cookie.contains("BDUSS=NESTED_BDUSS"));
+            assert!(cookie.contains("STOKEN=DIRECT_NETDISK_STOKEN"));
+            Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+        } else if req.url.contains("/api/loginStatus") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "alice", "bdstoken": "BDS_QR1"}}),
+            ))
+        } else if req.url.contains("/api/report/user") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "uinfo": encrypted_uinfo}),
+            ))
+        } else if req.url.contains("/rest/2.0/membership/user") {
+            Ok(json_resp(
+                200,
+                json!({
+                    "error_code": 0,
+                    "currenttime": 1000,
+                    "product_infos": [],
+                    "level_info": {"current_level": 2}
+                }),
+            ))
+        } else {
+            panic!("unexpected URL: {}", req.url)
+        }
+    }));
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport_arc(transport)
+        .build()
+        .unwrap();
+
+    let qr = client.auth().start_qr_login().await.unwrap();
+    let sess = qr
+        .wait_for_login(Duration::from_secs(5), None, |_| {})
+        .await
+        .unwrap();
+    assert_eq!(saw_passport_auth.load(Ordering::SeqCst), 0);
+    assert_eq!(sess.cookies.bduss, "NESTED_BDUSS");
+    assert_eq!(sess.cookies.stoken, "DIRECT_NETDISK_STOKEN");
+    assert_eq!(sess.uk, 1_234_567_890);
+    assert_eq!(sess.sign_key, "qr_sign_key_1");
+}
+
+#[tokio::test]
+async fn test_qr_wait_for_login_falls_back_to_passport_auth_with_nested_creds() {
+    let encrypted_uinfo = test_encrypted_uinfo("1234567890", "qr_sign_key_2");
+    let auth_body_captured = Arc::new(std::sync::Mutex::new(String::new()));
+    let auth_body_clone = Arc::clone(&auth_body_captured);
+
+    let transport = Arc::new(MockTransport::new(move |req, _| {
+        if req.url.contains("/v2/api/getqrcode") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "imgurl": "//passport.baidu.com/v2/api/qrcode?sign=S2", "sign": "S2"}),
+            ))
+        } else if req.url.contains("/channel/unicast") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "channel_id": "S2", "channel_v": r#"{"status":0,"v":"TICKET_2"}"#}),
+            ))
+        } else if req.url.contains("/v2/api/bdusslogin") {
+            Ok(json_resp(
+                200,
+                json!({
+                    "errno": 0,
+                    "res": {
+                        "bduss": "FALLBACK_BDUSS",
+                        "ptoken": "FALLBACK_PTOKEN"
+                    }
+                }),
+            ))
+        } else if req.url.contains("/v3/login/api/auth/") {
+            let body = req
+                .body_bytes()
+                .map(|(_, b)| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            *auth_body_clone.lock().unwrap() = body;
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "stoken_list": {"netdisk": "EXCHANGED_STOKEN"}}),
+            ))
+        } else if req.url.contains("/api/account/uinfo") {
+            Ok(json_resp(200, json!({"errno": 0, "uk": 1234567890u64})))
+        } else if req.url.contains("/api/loginStatus") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "login_info": {"uk": 1234567890u64, "username": "bob", "bdstoken": "BDS_QR2"}}),
+            ))
+        } else if req.url.contains("/api/report/user") {
+            Ok(json_resp(
+                200,
+                json!({"errno": 0, "uinfo": encrypted_uinfo}),
+            ))
+        } else if req.url.contains("/rest/2.0/membership/user") {
+            Ok(json_resp(
+                200,
+                json!({
+                    "error_code": 0,
+                    "currenttime": 1000,
+                    "product_infos": [],
+                    "level_info": {"current_level": 1}
+                }),
+            ))
+        } else {
+            panic!("unexpected URL: {}", req.url)
+        }
+    }));
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport_arc(transport)
+        .build()
+        .unwrap();
+
+    let qr = client.auth().start_qr_login().await.unwrap();
+    let sess = qr
+        .wait_for_login(Duration::from_secs(5), None, |_| {})
+        .await
+        .unwrap();
+    let body = auth_body_captured.lock().unwrap().clone();
+    assert!(body.contains("bduss=FALLBACK_BDUSS"), "body={body}");
+    assert!(body.contains("ptoken=FALLBACK_PTOKEN"), "body={body}");
+    assert_eq!(sess.cookies.bduss, "FALLBACK_BDUSS");
+    assert_eq!(sess.cookies.stoken, "EXCHANGED_STOKEN");
+    assert_eq!(sess.sign_key, "qr_sign_key_2");
+}
+
+#[tokio::test]
+async fn test_login_with_bduss_ptoken_validates_empty_and_surfaces_errmsg() {
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .transport(MockTransport::new(|req, _| {
+            assert!(req.url.contains("/v3/login/api/auth/"));
+            Ok(json_resp(
+                200,
+                json!({"errno": 2, "errmsg": "Auth Login Params Not Corret"}),
+            ))
+        }))
+        .build()
+        .unwrap();
+
+    let err_empty_bduss = client
+        .auth()
+        .login_with_bduss_ptoken("", "SOME_PTOKEN")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err_empty_bduss,
+        bdnd::Error::Core(bdnd_core::Error::MissingSessionState(_))
+    ));
+
+    let err_empty_ptoken = client
+        .auth()
+        .login_with_bduss_ptoken("SOME_BDUSS", "")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err_empty_ptoken,
+        bdnd::Error::Core(bdnd_core::Error::MissingSessionState(_))
+    ));
+
+    let err_api = client
+        .auth()
+        .login_with_bduss_ptoken("SOME_BDUSS", "SOME_PTOKEN")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err_api,
+        bdnd::Error::Api {
+            ref endpoint,
+            code: 2,
+            ref message,
+        } if endpoint == "/v3/login/api/auth/" && message == "Auth Login Params Not Corret"
+    ));
+}
