@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: API & Protocol Documentation
+    url: https://l5z12.github.io/bdnd_rs/
+    about: Browse generated endpoint docs, transport profiles, signing vectors, and workflows.

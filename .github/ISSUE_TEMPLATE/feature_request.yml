@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a new endpoint, SDK capability, CLI/TUI feature, or apidoc improvement.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: crate
+    attributes:
+      label: Target crate
+      options:
+        - bdnd-cli / TUI
+        - bdnd (SDK)
+        - bdnd-core
+        - apidoc
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Use case / motivation
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or CLI behavior
+      description: Optional sketch of the desired interface, flags, or workflow.
