@@ -10,6 +10,13 @@ export interface ArtifactHash {
   sha256: string;
 }
 
+export interface SiteWarning {
+  title?: string;
+  message: string;
+  level?: string;
+  dismissible?: boolean;
+}
+
 export interface ProfileSpec {
   id: string;
   name: string;
@@ -185,6 +192,7 @@ export interface ProtocolSpec {
   sdk_version: string;
   kernel_version: string;
   artifacts: ArtifactHash[];
+  warnings?: SiteWarning[];
   category_meta?: CategoryMeta[];
   ref_aliases?: Record<string, string>;
   var_aliases?: Record<string, string>;

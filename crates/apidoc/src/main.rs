@@ -1,7 +1,7 @@
 //! Standalone CLI for generating interactive API documentation portals directly from Rust ASTs.
 
 use apidoc::config::parse_typed_status_mode;
-use apidoc::{ApidocConfig, generate_from_config, write_site_with_assets};
+use apidoc::{ApidocConfig, SiteWarning, generate_from_config, write_site_with_assets};
 use std::fs;
 use std::path::PathBuf;
 use std::process;
@@ -21,6 +21,7 @@ fn run() -> Result<(), String> {
     let mut catalog_override: Option<PathBuf> = None;
     let mut extra_script_override: Option<PathBuf> = None;
     let mut logo_override: Option<PathBuf> = None;
+    let mut warning_overrides: Vec<String> = Vec::new();
     let mut show_typed_override: Option<String> = None;
 
     let mut i = 0usize;
@@ -37,6 +38,7 @@ fn run() -> Result<(), String> {
                        --catalog <path>               Override Markdown endpoint catalog path\n\
                        --extra-script <path>          Override extra JavaScript plugin path\n\
                        --logo <path>                  Override brand logo image path\n\
+                       --warning <text>               Add a site-wide warning banner (repeatable)\n\
                        --show-typed <auto|always|never>  Control typed-vs-cataloged UI visibility (default: auto)\n\
                        -h, --help                     Print this help message"
                 );
@@ -64,6 +66,10 @@ fn run() -> Result<(), String> {
             }
             "--logo" if i + 1 < args.len() => {
                 logo_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--warning" if i + 1 < args.len() => {
+                warning_overrides.push(args[i + 1].clone());
                 i += 2;
             }
             "--show-typed" if i + 1 < args.len() => {
@@ -106,6 +112,16 @@ fn run() -> Result<(), String> {
     }
     if let Some(p) = logo_override {
         cfg.logo = Some(p);
+    }
+    for msg in warning_overrides {
+        if !msg.trim().is_empty() {
+            cfg.warnings.push(SiteWarning {
+                title: String::new(),
+                message: msg,
+                level: "warning".to_owned(),
+                dismissible: true,
+            });
+        }
     }
     if let Some(mode) = show_typed_override {
         cfg.show_typed_status = parse_typed_status_mode(&mode)?;

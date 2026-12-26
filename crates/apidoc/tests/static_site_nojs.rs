@@ -86,6 +86,10 @@ fn test_static_site_nojs_integrity_and_determinism() {
         fs::read_to_string(repo_root.join("assets/calculator.js")).expect("calculator.js");
     let logo_path = cfg.logo.as_ref().expect("logo configured in apidoc.toml");
     let logo_bytes = fs::read(logo_path).expect("logo.svg");
+    assert!(
+        !spec.warnings.is_empty(),
+        "expected site warnings from apidoc.toml"
+    );
 
     let out_dir = std::env::temp_dir().join(format!("apidoc-nojs-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out_dir);
@@ -179,6 +183,13 @@ fn test_static_site_nojs_integrity_and_determinism() {
         assert!(
             content.contains("class=\"ssg-brand-logo\""),
             "missing brand logo img in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("class=\"ssg-warnings\"")
+                && content.contains("ssg-warn-important")
+                && content.contains("ssg-warn-dismiss-0"),
+            "missing site warning banner in {}",
             file.display()
         );
         let root_start = content.find("<div id=\"root\"").expect("root div");

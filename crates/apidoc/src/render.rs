@@ -1459,6 +1459,131 @@ fn logo_mime(path: &str) -> Option<&'static str> {
     }
 }
 
+fn is_safe_warning_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("mailto:")
+        || trimmed.starts_with('#')
+    {
+        return true;
+    }
+    !trimmed.contains(':')
+}
+
+fn render_warning_inline_md(idx: &StaticIndex<'_>, text: &str, base: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let Some(open) = rest.find('[') else {
+            out.push_str(&inline_md(idx, rest, base));
+            break;
+        };
+        out.push_str(&inline_md(idx, &rest[..open], base));
+        let after_open = &rest[open + 1..];
+        let Some(close_bracket) = after_open.find("](") else {
+            out.push('[');
+            rest = after_open;
+            continue;
+        };
+        let label = &after_open[..close_bracket];
+        let after_paren = &after_open[close_bracket + 2..];
+        let Some(close_paren) = after_paren.find(')') else {
+            out.push('[');
+            rest = after_open;
+            continue;
+        };
+        let url = after_paren[..close_paren].trim();
+        if is_safe_warning_url(url) {
+            let ext_attrs = if url.starts_with("http://") || url.starts_with("https://") {
+                " target=\"_blank\" rel=\"noopener noreferrer\""
+            } else {
+                ""
+            };
+            let _ = write!(
+                out,
+                "<a href=\"{}\" class=\"ssg-warn-link\"{ext_attrs}>{}</a>",
+                escape_html(url),
+                inline_md_plain(label)
+            );
+        } else {
+            out.push_str(&inline_md_plain(label));
+        }
+        rest = &after_paren[close_paren + 1..];
+    }
+    out
+}
+
+fn warning_icon_svg(level: &str) -> &'static str {
+    match level {
+        "important" => {
+            "<svg class=\"ssg-warn-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" y1=\"8\" x2=\"12\" y2=\"12\"/><line x1=\"12\" y1=\"16\" x2=\"12.01\" y2=\"16\"/></svg>"
+        }
+        "danger" => {
+            "<svg class=\"ssg-warn-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2\"/><line x1=\"12\" y1=\"8\" x2=\"12\" y2=\"12\"/><line x1=\"12\" y1=\"16\" x2=\"12.01\" y2=\"16\"/></svg>"
+        }
+        "info" => {
+            "<svg class=\"ssg-warn-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" y1=\"16\" x2=\"12\" y2=\"12\"/><line x1=\"12\" y1=\"8\" x2=\"12.01\" y2=\"8\"/></svg>"
+        }
+        _ => {
+            "<svg class=\"ssg-warn-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z\"/><line x1=\"12\" y1=\"9\" x2=\"12\" y2=\"13\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg>"
+        }
+    }
+}
+
+fn render_site_warnings(idx: &StaticIndex<'_>, base: &str) -> String {
+    if idx.spec.warnings.is_empty() {
+        return String::new();
+    }
+    let mut out =
+        String::from("<div class=\"ssg-warnings\" role=\"region\" aria-label=\"Site notices\">");
+    for (i, w) in idx.spec.warnings.iter().enumerate() {
+        let level = match w.level.trim().to_ascii_lowercase().as_str() {
+            "important" => "important",
+            "danger" | "caution" | "error" => "danger",
+            "info" | "note" => "info",
+            _ => "warning",
+        };
+        let mut msg_html = String::new();
+        for line in w.message.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let _ = write!(
+                msg_html,
+                "<p>{}</p>",
+                render_warning_inline_md(idx, trimmed, base)
+            );
+        }
+        let title_html = if w.title.trim().is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<div class=\"ssg-warn-title\">{}</div>",
+                escape_html(w.title.trim())
+            )
+        };
+        let icon = warning_icon_svg(level);
+        if w.dismissible {
+            let _ = write!(
+                out,
+                "<div class=\"ssg-warn-item\"><input type=\"checkbox\" id=\"ssg-warn-dismiss-{i}\" class=\"ssg-warn-toggle\" aria-hidden=\"true\" /><div class=\"ssg-warn ssg-warn-{level}\" role=\"alert\">{icon}<div class=\"ssg-warn-body\">{title_html}<div class=\"ssg-warn-msg\">{msg_html}</div></div><label for=\"ssg-warn-dismiss-{i}\" class=\"ssg-warn-close\" title=\"Dismiss\" aria-label=\"Dismiss notice\">×</label></div></div>"
+            );
+        } else {
+            let _ = write!(
+                out,
+                "<div class=\"ssg-warn ssg-warn-{level}\" role=\"alert\">{icon}<div class=\"ssg-warn-body\">{title_html}<div class=\"ssg-warn-msg\">{msg_html}</div></div></div>"
+            );
+        }
+    }
+    out.push_str("</div>");
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_page(
     idx: &StaticIndex<'_>,
@@ -1511,6 +1636,7 @@ fn render_page(
     } else {
         format!("{title} - {}", idx.spec.title)
     };
+    let warnings_html = render_site_warnings(idx, base);
 
     format!(
         "<!DOCTYPE html>\n\
@@ -1548,7 +1674,7 @@ fn render_page(
         </header>\n\
         <div class=\"ssg-body\">\n\
           <aside class=\"ssg-sidebar\">{sidebar}</aside>\n\
-          <main class=\"ssg-main\">{main_html}</main>\n\
+          <main class=\"ssg-main\">{warnings_html}{main_html}</main>\n\
         </div>\n\
       </div>\n\
     </div>\n\

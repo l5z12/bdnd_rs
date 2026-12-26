@@ -111,6 +111,7 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
         sdk_version,
         kernel_version,
         artifacts: cfg.artifacts.clone(),
+        warnings: cfg.warnings.clone(),
         category_meta,
         ref_aliases: cfg.ref_aliases.clone(),
         var_aliases: cfg.var_aliases.clone(),
