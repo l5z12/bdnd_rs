@@ -14,7 +14,6 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-apidoc = { path = "crates/apidoc" }
 bdnd = { path = "crates/bdnd" }
 bdnd-core = { path = "crates/bdnd-core" }
 
