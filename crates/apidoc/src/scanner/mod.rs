@@ -102,10 +102,20 @@ pub fn generate_from_config(cfg: &ApidocConfig) -> Result<ProtocolSpec, String> 
     let mut category_meta = cfg.category_meta.clone();
     populate_category_descriptions(&mut category_meta, &endpoints, &index);
 
+    let repository = cfg
+        .repository
+        .clone()
+        .or_else(|| {
+            (!index.package.repository.is_empty()).then(|| index.package.repository.clone())
+        })
+        .map(|s| s.trim().to_owned())
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"));
+
     let mut spec = ProtocolSpec {
         title,
         brand,
         logo: None,
+        repository,
         crate_name,
         client_version,
         sdk_version,

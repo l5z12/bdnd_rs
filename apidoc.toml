@@ -8,6 +8,7 @@ brand = "bdnd_rs"
 out_dir = "site"
 extra_script = "assets/calculator.js"
 logo = "assets/logo.svg"
+repository = "https://github.com/l5z12/bdnd_rs"
 show_typed_status = "auto"
 ignored_vars = "tkappid,check_blue,ehps,vip_level,auto_follow_enterprise,p2p_download_switch,retention_preview_disable,clientfrom,apiver,win64,clienttype,product_type,web,channel,tpl,client,version,vip,callback,opera,ondup,rtype,local_ctime,local_mtime,isdir,category,scene,scene_types,sourcetype,source_type,op_type,op_time,recursion,async,behavior,public,period,seq,seg,switch,clear,consult_type,view_cnt,msg_flag,content-length,page_size,order_field,order_type"
 
