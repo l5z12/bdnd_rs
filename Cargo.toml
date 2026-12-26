@@ -19,7 +19,7 @@ bdnd-core = { path = "crates/bdnd-core" }
 
 aes = "0.9"
 async-trait = "0.1"
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 cbc = { version = "0.2", features = ["block-padding"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
