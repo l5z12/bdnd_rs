@@ -159,17 +159,34 @@ fn humanize_algo_name(id: &str, summary: &str) -> String {
         "transit_slice_decrypt" => "Transit Slice AES Decryption (CTR / CBC / CFB)".to_owned(),
         _ => {
             if !summary.is_empty() {
-                summary
-                    .split('.')
-                    .next()
-                    .unwrap_or(summary)
-                    .trim()
-                    .to_owned()
+                first_sentence(summary).trim().to_owned()
             } else {
                 id.replace('_', " ")
             }
         }
     }
+}
+
+/// Extract the first sentence without splitting on dots inside backticks or parentheses
+/// (e.g. `` `/rest/2.0/pcs/adv` ``, `` `d.pcs.baidu.com` ``, or `` `util.dll` ``).
+fn first_sentence(text: &str) -> &str {
+    let mut in_backticks = false;
+    let mut paren_depth = 0usize;
+    let mut chars = text.char_indices().peekable();
+    while let Some((idx, ch)) = chars.next() {
+        match ch {
+            '`' => in_backticks = !in_backticks,
+            '(' if !in_backticks => paren_depth += 1,
+            ')' if !in_backticks => paren_depth = paren_depth.saturating_sub(1),
+            '.' if !in_backticks && paren_depth == 0 => match chars.peek() {
+                None => return &text[..idx],
+                Some((_, next)) if next.is_ascii_whitespace() => return &text[..idx],
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    text
 }
 
 fn infer_formula_output_key(formula: &str, fn_name: &str) -> String {
@@ -703,5 +720,26 @@ fn unwrap_try_method(expr: &Expr) -> &Expr {
             unwrap_try_method(&mc.receiver)
         }
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_sentence;
+
+    #[test]
+    fn test_first_sentence_preserves_backticks_and_parens() {
+        assert_eq!(
+            first_sentence("Signed request token (`s`) for `GET /rest/2.0/pcs/adv`."),
+            "Signed request token (`s`) for `GET /rest/2.0/pcs/adv`"
+        );
+        assert_eq!(
+            first_sentence("Double-MD5 for `d.pcs.baidu.com` requests. More details follow."),
+            "Double-MD5 for `d.pcs.baidu.com` requests"
+        );
+        assert_eq!(
+            first_sentence("HMAC-SHA1 for `POST /api/report/device` (`util.dll` mode `1`)."),
+            "HMAC-SHA1 for `POST /api/report/device` (`util.dll` mode `1`)"
+        );
     }
 }

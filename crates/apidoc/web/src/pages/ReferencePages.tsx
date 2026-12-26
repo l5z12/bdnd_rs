@@ -993,7 +993,11 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
       <div ref={calcMountRef} />
 
       <div className="space-y-4">
-        {db.spec.algorithms.map((a) => (
+        {db.spec.algorithms.map((a) => {
+          const sameSummary =
+            a.summary.trim().replace(/\.$/, "") ===
+            a.name.trim().replace(/\.$/, "");
+          return (
           <section
             key={a.id}
             id={`item-algorithms-${a.id}`}
@@ -1002,7 +1006,7 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold tracking-tight">
-                  {a.name}
+                  <InlineMd db={db} text={a.name} />
                 </h2>
                 <Badge tone="neutral">{a.id}</Badge>
                 {a.rust_name ? (
@@ -1016,9 +1020,11 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
               ) : null}
             </div>
 
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              <InlineMd db={db} text={a.summary} />
-            </p>
+            {!sameSummary && a.summary.trim() ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                <InlineMd db={db} text={a.summary} />
+              </p>
+            ) : null}
             {a.remarks ? (
               <div className="text-xs text-muted-foreground">
                 <BlockMd db={db} text={a.remarks} />
@@ -1099,7 +1105,8 @@ export function AlgorithmsPage({ db }: { db: IndexedSpec }) {
               </div>
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

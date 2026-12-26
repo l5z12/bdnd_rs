@@ -391,6 +391,8 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
   if (kind === "algo") {
     const a = db.algoById.get(key);
     if (!a) return null;
+    const sameSummary =
+      a.summary.trim().replace(/\.$/, "") === a.name.trim().replace(/\.$/, "");
     return (
       <div className="space-y-2 text-xs min-w-0">
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -399,10 +401,14 @@ function HoverPreviewBody({ db, tip }: { db: IndexedSpec; tip: string }) {
             Details <ArrowUpRight className="size-3" />
           </a>
         </div>
-        <div className="font-semibold text-sm">{a.name}</div>
-        <p className="text-muted-foreground break-words">
-          <InlineMd db={db} text={a.summary} links={false} />
-        </p>
+        <div className="font-semibold text-sm">
+          <InlineMd db={db} text={a.name} links={false} />
+        </div>
+        {!sameSummary && a.summary.trim() ? (
+          <p className="text-muted-foreground break-words">
+            <InlineMd db={db} text={a.summary} links={false} />
+          </p>
+        ) : null}
         <pre className="rounded bg-code-bg p-2 font-mono text-[11px] text-code-fg whitespace-pre-wrap break-all">
           {renderHighlightedFormula(a.formula, "dark")}
         </pre>

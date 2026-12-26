@@ -110,7 +110,36 @@ fn test_auto_generated_bdnd_core_spec_complete_and_valid() {
             "empty test vector outputs on {}",
             algo.id
         );
+        assert_eq!(
+            algo.name.matches('`').count() % 2,
+            0,
+            "unclosed backtick in algorithm name for {}: {:?}",
+            algo.id,
+            algo.name
+        );
     }
+
+    let find_algo = |id: &str| {
+        spec.algorithms
+            .iter()
+            .find(|a| a.id == id)
+            .unwrap_or_else(|| panic!("missing algorithm {id}"))
+    };
+    assert!(
+        find_algo("pcs_adv_sign").name.contains("2.0/pcs/adv"),
+        "pcs_adv_sign name truncated: {}",
+        find_algo("pcs_adv_sign").name
+    );
+    assert!(
+        find_algo("psign").name.contains("d.pcs.baidu.com"),
+        "psign name truncated: {}",
+        find_algo("psign").name
+    );
+    assert!(
+        find_algo("report_device_sign").name.contains("util.dll"),
+        "report_device_sign name truncated: {}",
+        find_algo("report_device_sign").name
+    );
 
     // Verify Rustdoc `# Responses`, `# Example`, and `# See also` sections parse cleanly
     let qr_ep = typed_eps

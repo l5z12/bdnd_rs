@@ -114,7 +114,7 @@ export function CommandPalette({
               : 6,
           hash: `#category/${c.slug}`,
           badge: "CATEGORY",
-          title: c.fullLabel,
+          title: c.fullLabel.replace(/\[`([^`]+)`\]/g, "$1").replace(/`/g, ""),
           sub: db.showTypedStatus
             ? `${c.endpoints.length} endpoints · ${c.typedCount} typed`
             : `${c.endpoints.length} endpoints`,
@@ -141,8 +141,8 @@ export function CommandPalette({
           score: toks.length ? (exact ? 140 : nameHit ? 85 : 35) : 5,
           hash: `#algorithms/${encodeURIComponent(a.id)}`,
           badge: "ALGO",
-          title: `${a.id} - ${a.name}`,
-          sub: a.summary.replace(/`/g, ""),
+          title: `${a.id} - ${a.name.replace(/\[`([^`]+)`\]/g, "$1").replace(/`/g, "")}`,
+          sub: a.summary.replace(/\[`([^`]+)`\]/g, "$1").replace(/`/g, ""),
         });
       }
     }

@@ -233,7 +233,11 @@ export function App({
     else if (route.kind === "endpoints") label = "All Endpoints";
     else if (route.kind === "typed") label = "Typed in Rust";
     else if (route.kind === "category")
-      label = db.catBySlug.get(route.arg)?.fullLabel || "Category";
+      label =
+        (db.catBySlug.get(route.arg)?.fullLabel || "Category").replace(
+          /`/g,
+          ""
+        );
     else if (route.kind === "endpoint") {
       const ep = db.epById.get(route.arg);
       label = ep ? `${ep.name} (${ep.method} ${ep.path})` : route.arg;

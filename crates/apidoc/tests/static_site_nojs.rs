@@ -239,6 +239,32 @@ fn test_static_site_nojs_integrity_and_determinism() {
     let algo_page = &page_contents[&out_dir.join("algorithms/index.html")];
     assert!(algo_page.contains("<noscript>"));
     assert!(algo_page.contains("syn-key"));
+    assert!(
+        algo_page.contains("<code class=\"ssg-inline-code\">rand</code>"),
+        "expected inline code rendering inside algorithm heading"
+    );
+    for rel in [
+        "algorithms/index.html",
+        "endpoints/index.html",
+        "category/13-enterprise-netdisk-mid-enterprise-v2-entmain-acp/index.html",
+        "category/14-ostp-multi-user-shared-spaces-mid-mucw/index.html",
+    ] {
+        let html = fs::read_to_string(out_dir.join(rel)).unwrap_or_default();
+        let mut rest = html.as_str();
+        while let Some(start) = rest.find("<h2 class=\"ssg-h2\">") {
+            let after = &rest[start + "<h2 class=\"ssg-h2\">".len()..];
+            if let Some(end) = after.find("</h2>") {
+                assert!(
+                    !after[..end].contains('`'),
+                    "raw backtick found in <h2> heading on {rel}: {}",
+                    &after[..end]
+                );
+                rest = &after[end + 5..];
+            } else {
+                break;
+            }
+        }
+    }
 
     // 4. Full internal link, anchor, and src asset validation across EVERY generated HTML file.
     let mut broken_links = Vec::new();
