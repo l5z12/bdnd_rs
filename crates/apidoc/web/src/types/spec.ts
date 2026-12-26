@@ -187,6 +187,7 @@ export interface ProtocolSpec {
   title: string;
   brand?: string;
   logo?: string;
+  repository?: string;
   crate_name?: string;
   client_version: string;
   sdk_version: string;

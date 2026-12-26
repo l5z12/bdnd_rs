@@ -90,6 +90,10 @@ fn test_static_site_nojs_integrity_and_determinism() {
         !spec.warnings.is_empty(),
         "expected site warnings from apidoc.toml"
     );
+    assert_eq!(
+        spec.repository.as_deref(),
+        Some("https://github.com/l5z12/bdnd_rs")
+    );
 
     let out_dir = std::env::temp_dir().join(format!("apidoc-nojs-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out_dir);
@@ -190,6 +194,12 @@ fn test_static_site_nojs_integrity_and_determinism() {
                 && content.contains("ssg-warn-important")
                 && content.contains("ssg-warn-dismiss-0"),
             "missing site warning banner in {}",
+            file.display()
+        );
+        assert!(
+            content.contains("href=\"https://github.com/l5z12/bdnd_rs\"")
+                && content.contains("class=\"ssg-icon-btn\""),
+            "missing repository header button in {}",
             file.display()
         );
         let root_start = content.find("<div id=\"root\"").expect("root div");

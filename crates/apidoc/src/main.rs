@@ -21,6 +21,7 @@ fn run() -> Result<(), String> {
     let mut catalog_override: Option<PathBuf> = None;
     let mut extra_script_override: Option<PathBuf> = None;
     let mut logo_override: Option<PathBuf> = None;
+    let mut repo_override: Option<String> = None;
     let mut warning_overrides: Vec<String> = Vec::new();
     let mut show_typed_override: Option<String> = None;
 
@@ -38,6 +39,7 @@ fn run() -> Result<(), String> {
                        --catalog <path>               Override Markdown endpoint catalog path\n\
                        --extra-script <path>          Override extra JavaScript plugin path\n\
                        --logo <path>                  Override brand logo image path\n\
+                       --repository <url>             Override source repository URL for header button\n\
                        --warning <text>               Add a site-wide warning banner (repeatable)\n\
                        --show-typed <auto|always|never>  Control typed-vs-cataloged UI visibility (default: auto)\n\
                        -h, --help                     Print this help message"
@@ -66,6 +68,10 @@ fn run() -> Result<(), String> {
             }
             "--logo" if i + 1 < args.len() => {
                 logo_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--repository" if i + 1 < args.len() => {
+                repo_override = Some(args[i + 1].clone());
                 i += 2;
             }
             "--warning" if i + 1 < args.len() => {
@@ -112,6 +118,9 @@ fn run() -> Result<(), String> {
     }
     if let Some(p) = logo_override {
         cfg.logo = Some(p);
+    }
+    if let Some(url) = repo_override {
+        cfg.repository = Some(url);
     }
     for msg in warning_overrides {
         if !msg.trim().is_empty() {
