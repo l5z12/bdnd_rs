@@ -107,10 +107,14 @@ export function EndpointsPage({
             Endpoints
           </a>
           <span>/</span>
-          <span className="truncate text-foreground">{title}</span>
+          <span className="truncate text-foreground">
+            <InlineMd db={db} text={title} links={false} />
+          </span>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            <InlineMd db={db} text={title} links={false} />
+          </h1>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {db.showTypedStatus
               ? `${typedInScope} typed · ${sourceList.length - typedInScope} cataloged`

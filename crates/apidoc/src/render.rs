@@ -880,8 +880,43 @@ fn inline_md_inner(ctx: Option<(&StaticIndex<'_>, &str)>, text: &str) -> String 
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {
+        let next_intra = rest.find("[`");
         let next_tick = rest.find('`');
         let next_bold = rest.find("**");
+
+        // Handle Rustdoc intra-doc link `[`ident`]` before plain `` `code` ``.
+        if let Some(ii) = next_intra
+            && next_tick.is_none_or(|t| ii < t)
+            && next_bold.is_none_or(|b| ii < b)
+        {
+            out.push_str(&escape_html(&rest[..ii]));
+            let after = &rest[ii + 2..];
+            if let Some(close) = after.find("`]") {
+                let code = &after[..close];
+                if let Some((idx, base)) = ctx
+                    && let Some(href) = idx.resolve_ref_href(code, base)
+                {
+                    let _ = write!(
+                        out,
+                        "<a href=\"{}\" class=\"ssg-inline-code\">{}</a>",
+                        escape_html(&href),
+                        escape_html(code)
+                    );
+                } else {
+                    let _ = write!(
+                        out,
+                        "<code class=\"ssg-inline-code\">{}</code>",
+                        escape_html(code)
+                    );
+                }
+                rest = &after[close + 2..];
+                continue;
+            }
+            out.push('[');
+            rest = &rest[ii + 1..];
+            continue;
+        }
+
         match (next_tick, next_bold) {
             (Some(ti), bi) if bi.is_none_or(|b| ti < b) => {
                 out.push_str(&escape_html(&rest[..ti]));
@@ -2616,6 +2651,16 @@ fn render_algorithms_page(idx: &StaticIndex<'_>, base: &str) -> String {
     out.push_str("</div>");
 
     for a in &idx.spec.algorithms {
+        let same_summary =
+            a.summary.trim().trim_end_matches('.') == a.name.trim().trim_end_matches('.');
+        let summary_html = if same_summary || a.summary.trim().is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<p class=\"ssg-text\">{}</p>",
+                inline_md(idx, &a.summary, base)
+            )
+        };
         let _ = write!(
             out,
             "<section id=\"item-algorithms-{}\" class=\"ssg-card\">\
@@ -2623,12 +2668,12 @@ fn render_algorithms_page(idx: &StaticIndex<'_>, base: &str) -> String {
                  <div class=\"ssg-row\"><h2 class=\"ssg-h2\">{}</h2><span class=\"ssg-badge\">{}</span>{}</div>\
                  <span class=\"ssg-mono ssg-muted\" style=\"font-size:0.7rem\">{}</span>\
                </div>\
-               <p class=\"ssg-text\">{}</p>{}\
+               {}{}\
                <div class=\"ssg-code\"><div class=\"ssg-code-hdr\"><span>Formula</span></div><pre class=\"ssg-pre ssg-pre-wrap\">{}</pre></div>\
                <div class=\"ssg-grid-2\">\
                  <div class=\"ssg-kv\"><div class=\"ssg-kv-row\" style=\"background:color-mix(in srgb,var(--muted) 50%,transparent)\"><strong style=\"font-size:0.72rem\">Test Vector Inputs</strong></div>",
             a.id,
-            escape_html(&a.name),
+            inline_md(idx, &a.name, base),
             escape_html(&a.id),
             if a.rust_name.is_empty() {
                 String::new()
@@ -2639,7 +2684,7 @@ fn render_algorithms_page(idx: &StaticIndex<'_>, base: &str) -> String {
                 )
             },
             escape_html(&a.ref_addr),
-            inline_md(idx, &a.summary, base),
+            summary_html,
             a.remarks
                 .as_deref()
                 .map(|r| block_md(idx, r, base))
@@ -2670,7 +2715,12 @@ fn render_algorithms_page(idx: &StaticIndex<'_>, base: &str) -> String {
     out
 }
 
-fn render_endpoints_table(endpoints: &[&EndpointSpec], base: &str, show_typed: bool) -> String {
+fn render_endpoints_table(
+    idx: &StaticIndex<'_>,
+    endpoints: &[&EndpointSpec],
+    base: &str,
+    show_typed: bool,
+) -> String {
     let mut out = String::from(
         "<div class=\"ssg-table-wrap\"><table class=\"ssg-table\"><thead><tr><th>Method</th><th>Path</th><th>Name &amp; Summary</th>",
     );
@@ -2691,7 +2741,7 @@ fn render_endpoints_table(endpoints: &[&EndpointSpec], base: &str, show_typed: b
             escape_html(&get_display_path(ep)),
             ep.id,
             escape_html(&ep.name),
-            escape_html(&ep.summary),
+            inline_md(idx, &ep.summary, base),
         );
         if show_typed {
             let status_cls = if ep.status == "typed" {
@@ -2763,9 +2813,9 @@ fn render_all_endpoints_page(idx: &StaticIndex<'_>, base: &str, typed_only: bool
                {}\
              </section>",
             cat.slug,
-            escape_html(&cat.full_label),
+            inline_md(idx, &cat.full_label, base),
             cat.slug,
-            render_endpoints_table(&list, base, idx.show_typed)
+            render_endpoints_table(idx, &list, base, idx.show_typed)
         );
     }
 
@@ -2784,9 +2834,9 @@ fn render_category_page(idx: &StaticIndex<'_>, cat: &CategoryGroup<'_>, base: &s
          </header>\
          {}",
         escape_html(&cat.short_label),
-        escape_html(&cat.full_label),
+        inline_md(idx, &cat.full_label, base),
         inline_md(idx, &cat.description, base),
-        render_endpoints_table(&cat.endpoints, base, idx.show_typed)
+        render_endpoints_table(idx, &cat.endpoints, base, idx.show_typed)
     );
     out.push_str("</div>");
     out
@@ -3297,11 +3347,12 @@ pub(crate) fn emit_static_pages(
     for cat in &idx.categories {
         let route = format!("category/{}", cat.slug);
         let body = render_category_page(&idx, cat, "../..");
+        let page_title = cat.full_label.replace('`', "");
         let html = render_page(
             &idx,
             "../..",
             &route,
-            &cat.full_label,
+            &page_title,
             &cat.description,
             Some(&cat.slug),
             None,
