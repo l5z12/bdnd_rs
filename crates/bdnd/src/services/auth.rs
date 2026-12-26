@@ -426,11 +426,38 @@ impl AuthService {
         .await
     }
 
-    /// Fetch the current account profile from `/api/account/uinfo`.
+    /// Fetch the current account profile from `/api/account/uinfo`, enriching missing display
+    /// fields (`uname`, `baidu_name`, `avatar_url`, `uk`) from `/api/loginStatus` since
+    /// `/api/account/uinfo?udr=1` omits them on live desktop accounts.
     pub async fn whoami(&self) -> Result<AccountUinfoResponse> {
         let _ = self.bdnd.require_session().await?;
-        let resp = self.bdnd.execute(&AccountUinfo).await?;
+        let mut resp = self.bdnd.execute(&AccountUinfo).await?;
         check_errno("/api/account/uinfo", resp.errno, "account uinfo failed")?;
+        let needs_profile = resp.uname.as_deref().is_none_or(str::is_empty)
+            && resp.baidu_name.as_deref().is_none_or(str::is_empty)
+            || resp.avatar_url.as_deref().is_none_or(str::is_empty);
+        if needs_profile
+            && let Ok(status) = self.bdnd.execute(&LoginStatus).await
+            && status.errno == 0
+            && let Some(info) = status.login_info
+        {
+            if resp.uk == 0 && info.uk != 0 {
+                resp.uk = info.uk;
+            }
+            if !info.username.is_empty() {
+                if resp.uname.as_deref().is_none_or(str::is_empty) {
+                    resp.uname = Some(info.username.clone());
+                }
+                if resp.baidu_name.as_deref().is_none_or(str::is_empty) {
+                    resp.baidu_name = Some(info.username);
+                }
+            }
+            if resp.avatar_url.as_deref().is_none_or(str::is_empty)
+                && let Some(photo) = info.photo_url.filter(|s| !s.is_empty())
+            {
+                resp.avatar_url = Some(photo);
+            }
+        }
         Ok(resp)
     }
 

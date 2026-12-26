@@ -18,7 +18,8 @@ use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::types::{
     BinaryStreamResponse, GenericPanResponse, deserialize_i64_or_string,
-    deserialize_opt_i64_or_string, deserialize_string_or_null, deserialize_u64_or_string_or_null,
+    deserialize_opt_i64_or_string, deserialize_opt_u64_or_string, deserialize_string_or_null,
+    deserialize_u64_or_string_or_null,
 };
 use http::Method;
 use serde::{Deserialize, Serialize};
@@ -432,13 +433,17 @@ impl Endpoint for PassportAuth {
     }
 }
 
-/// Bootstrap numeric user ID (`uk`) and account display profile.
+/// Bootstrap numeric user ID (`uk`) and account metadata flags.
+///
+/// Note: Live `POST /api/account/uinfo?udr=1` returns `{ errno, request_id, type, activity_time,
+/// mdr, wdr, uk }` without display profile fields. Username and avatar URL come from
+/// [`LoginStatus`] (`login_info.{username, photo_url}`) or `/api/user/getinfo`.
 ///
 /// Ref: `core.asar @ 827167`.
 ///
 /// # Responses
 ///
-/// - `0`: Success - returns numeric `uk`, `uname`, and avatar URLs.
+/// - `0`: Success - returns numeric `uk` and bootstrap metadata flags.
 ///
 /// # Example
 /// ```ignore
@@ -461,18 +466,37 @@ pub struct AccountUinfoResponse {
     /// 64-bit numeric Baidu user ID (`uk`), used as the RC4 key to decrypt `uinfo` and mixed into `rand`/`rand2`.
     #[serde(default, deserialize_with = "deserialize_u64_or_string_or_null")]
     pub uk: u64,
-    /// Legacy account display name (`uname`).
+    /// Account type flag returned by `/api/account/uinfo?udr=1` (`type`).
+    #[serde(
+        default,
+        rename = "type",
+        deserialize_with = "deserialize_opt_i64_or_string"
+    )]
+    pub account_type: Option<i64>,
+    /// Last account activity timestamp (`activity_time`).
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
+    pub activity_time: Option<u64>,
+    /// Account metadata hash (`mdr`).
+    #[serde(default)]
+    pub mdr: Option<String>,
+    /// Account metadata hash (`wdr`).
+    #[serde(default)]
+    pub wdr: Option<String>,
+    /// Legacy account display name (`uname`, not always returned by `udr=1`).
     #[serde(default)]
     pub uname: Option<String>,
-    /// User profile avatar image URL (`avatar_url`).
+    /// User profile avatar image URL (`avatar_url`, not always returned by `udr=1`).
     #[serde(default)]
     pub avatar_url: Option<String>,
-    /// Baidu Passport display name (`baidu_name`).
+    /// Baidu Passport display name (`baidu_name`, not always returned by `udr=1`).
     #[serde(default)]
     pub baidu_name: Option<String>,
-    /// Netdisk-specific nickname (`netdisk_name`).
+    /// Netdisk-specific nickname (`netdisk_name`, not always returned by `udr=1`).
     #[serde(default)]
     pub netdisk_name: Option<String>,
+    /// Additional response fields returned by `/api/account/uinfo`.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl AccountUinfoResponse {

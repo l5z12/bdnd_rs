@@ -11,7 +11,6 @@ use bdnd_core::api::fs::{
 use bdnd_core::api::share::ShareTaskQuery;
 use bdnd_core::api::upload::CreateCommit;
 use bdnd_core::types::{AppId, AsyncMode, FileCategory, OnDup, RemotePath, SortOrder, UploadRtype};
-use std::collections::VecDeque;
 use std::time::Instant;
 
 /// Options for [`FsService::list`].
@@ -151,21 +150,36 @@ impl FsService {
         Ok(all)
     }
 
-    /// Breadth-first recursive walk starting at `root`.
+    /// Depth-first pre-order recursive walk starting at `root`.
     pub async fn walk(&self, root: &RemotePath, opts: &WalkOptions) -> Result<Vec<WalkEntry>> {
-        let mut out = Vec::new();
-        let mut queue = VecDeque::new();
-        queue.push_back((root.clone(), 0usize));
+        enum Pending {
+            Expand { dir: RemotePath, depth: usize },
+            Emit(Box<WalkEntry>),
+        }
 
-        while let Some((dir, depth)) = queue.pop_front() {
-            let entries = self.list_all(&dir, &opts.list).await?;
-            for meta in entries {
-                let is_dir = meta.isdir == 1;
-                let can_descend = is_dir && opts.max_depth.is_none_or(|max| depth < max);
-                if can_descend && let Ok(sub) = RemotePath::new(&meta.path) {
-                    queue.push_back((sub, depth + 1));
+        let mut out = Vec::new();
+        let mut stack = vec![Pending::Expand {
+            dir: root.clone(),
+            depth: 0,
+        }];
+
+        while let Some(item) = stack.pop() {
+            match item {
+                Pending::Emit(entry) => out.push(*entry),
+                Pending::Expand { dir, depth } => {
+                    let entries = self.list_all(&dir, &opts.list).await?;
+                    for meta in entries.into_iter().rev() {
+                        let is_dir = meta.isdir == 1;
+                        let can_descend = is_dir && opts.max_depth.is_none_or(|max| depth < max);
+                        if can_descend && let Ok(sub) = RemotePath::new(&meta.path) {
+                            stack.push(Pending::Expand {
+                                dir: sub,
+                                depth: depth + 1,
+                            });
+                        }
+                        stack.push(Pending::Emit(Box::new(WalkEntry { depth, meta })));
+                    }
                 }
-                out.push(WalkEntry { depth, meta });
             }
         }
         Ok(out)

@@ -233,10 +233,19 @@ impl Bdnd {
                         interceptor.after_response(&resp_ctx, &mut resp).await?;
                     }
                     if !(200..300).contains(&resp.status) {
-                        let err = Error::HttpStatus {
-                            status: resp.status,
-                            url: E::PATH.to_owned(),
-                            body: truncate_body(&resp.text(), 512),
+                        let body_text = resp.text();
+                        let err = if (400..500).contains(&resp.status)
+                            && let Some(api_err) = inspect_retryable_api_error(
+                                E::PATH,
+                                body_text.trim_start_matches('\u{FEFF}'),
+                            ) {
+                            api_err
+                        } else {
+                            Error::HttpStatus {
+                                status: resp.status,
+                                url: E::PATH.to_owned(),
+                                body: truncate_body(&body_text, 512),
+                            }
                         };
                         for interceptor in &self.inner.interceptors {
                             interceptor.on_error(&req_ctx, &err).await;

@@ -848,3 +848,92 @@ async fn test_bom_stripping_unicast_expired_and_schema_regressions() {
     assert_eq!(tq.speed_percent, Some(-10));
     assert!(tq.priviledge_list.is_empty());
 }
+
+#[tokio::test]
+async fn test_fs_walk_is_dfs_preorder() {
+    let transport = Arc::new(MockTransport::new(|req: &WireRequest, _| {
+        assert!(req.url.contains("/api/list"));
+        let parsed = url::Url::parse(&req.url).unwrap();
+        let dir = parsed
+            .query_pairs()
+            .find(|(k, _)| k == "dir")
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default();
+        let list = match dir.as_str() {
+            "/" => json!([
+                {"fs_id": 1, "path": "/sub", "server_filename": "sub", "size": 0, "isdir": 1},
+                {"fs_id": 2, "path": "/top.txt", "server_filename": "top.txt", "size": 5, "isdir": 0}
+            ]),
+            "/sub" => json!([
+                {"fs_id": 3, "path": "/sub/nested.bin", "server_filename": "nested.bin", "size": 10, "isdir": 0}
+            ]),
+            other => panic!("unexpected dir: {other}"),
+        };
+        Ok(json_resp(200, json!({"errno": 0, "list": list})))
+    }));
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .transport_arc(transport)
+        .build()
+        .unwrap();
+
+    let entries = client
+        .fs()
+        .walk(
+            &RemotePath::root(),
+            &bdnd::WalkOptions {
+                max_depth: Some(2),
+                list: ListOptions::default(),
+            },
+        )
+        .await
+        .unwrap();
+    let got: Vec<(usize, String)> = entries
+        .into_iter()
+        .map(|e| (e.depth, e.meta.path))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (0, "/sub".to_owned()),
+            (1, "/sub/nested.bin".to_owned()),
+            (0, "/top.txt".to_owned()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_http_400_json_error_surfaces_as_api_error() {
+    use bdnd_core::api::fs::Quota;
+
+    let transport = Arc::new(MockTransport::new(|_, _| {
+        Ok(json_resp(
+            400,
+            json!({"errno": 31304, "error_code": 31304, "error_msg": "non-media file"}),
+        ))
+    }));
+
+    let client = Bdnd::builder()
+        .devuid(test_devuid())
+        .session(test_session())
+        .retry_policy(bdnd::NoRetry)
+        .transport_arc(transport)
+        .build()
+        .unwrap();
+
+    let err = client.execute(&Quota::default()).await.unwrap_err();
+    match err {
+        bdnd::Error::Api {
+            endpoint,
+            code,
+            message,
+        } => {
+            assert_eq!(endpoint, "/api/quota");
+            assert_eq!(code, 31304);
+            assert_eq!(message, "non-media file");
+        }
+        other => panic!("expected Error::Api, got {other:?}"),
+    }
+}

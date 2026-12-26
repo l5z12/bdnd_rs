@@ -213,7 +213,7 @@ pub struct VideoPrivilegeQueryResponse {
     #[serde(default)]
     pub data: Option<serde_json::Value>,
     /// Privilege record entries (`recodes[]`, Baidu server spelling).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub recodes: Vec<serde_json::Value>,
     /// Associated video `fs_id` when queried by file MD5.
     #[serde(default)]
@@ -221,6 +221,24 @@ pub struct VideoPrivilegeQueryResponse {
     /// Additional membership privilege fields.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl VideoPrivilegeQueryResponse {
+    /// Return privilege records from top-level `recodes` (when non-empty) or `data.recodes`.
+    pub fn effective_recodes(&self) -> &[serde_json::Value] {
+        if !self.recodes.is_empty() {
+            &self.recodes
+        } else if let Some(arr) = self
+            .data
+            .as_ref()
+            .and_then(|d| d.get("recodes"))
+            .and_then(serde_json::Value::as_array)
+        {
+            arr
+        } else {
+            &[]
+        }
+    }
 }
 
 impl Endpoint for QueryVideoPrivileges {
@@ -2376,11 +2394,30 @@ pub struct TicketListResponse {
     #[serde(default)]
     pub data: Option<serde_json::Value>,
     /// Available ticket/package entries (containing `package_type`, `value`, `expired_time`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub package_list: Vec<serde_json::Value>,
     /// Additional response fields.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl TicketListResponse {
+    /// Return ticket packages from top-level `package_list` (when non-empty) or
+    /// `data.package_list` (treating `null` as empty).
+    pub fn effective_package_list(&self) -> &[serde_json::Value] {
+        if !self.package_list.is_empty() {
+            &self.package_list
+        } else if let Some(arr) = self
+            .data
+            .as_ref()
+            .and_then(|d| d.get("package_list"))
+            .and_then(serde_json::Value::as_array)
+        {
+            arr
+        } else {
+            &[]
+        }
+    }
 }
 
 impl Endpoint for TicketList {

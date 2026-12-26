@@ -8,7 +8,8 @@ use crate::types::{
     deserialize_bool_or_int_or_null, deserialize_i64_or_string,
     deserialize_opt_string_vec_or_json_string, deserialize_opt_u64_or_string,
     deserialize_string_map_or_empty_seq_or_null, deserialize_string_or_null,
-    deserialize_u8_or_string_or_null, deserialize_u64_or_string_or_null, deserialize_vec_or_null,
+    deserialize_u8_or_string_or_null, deserialize_u64_or_string_or_null,
+    deserialize_vec_or_map_values_or_null, deserialize_vec_or_null,
 };
 use http::Method;
 use serde::{Deserialize, Serialize};
@@ -202,9 +203,22 @@ pub struct FileDiffResponse {
     /// `true` if the client must clear its local index and perform a full resync.
     #[serde(default, deserialize_with = "deserialize_bool_or_int_or_null")]
     pub reset: bool,
-    /// Delta file/folder add, update, and delete records (`entries[]`).
-    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
+    /// Delta file/folder add, update, and delete records (`entries`).
+    ///
+    /// PHP encodes non-empty diffs as a path-keyed JSON object and empty diffs as `[]`;
+    /// `browserengine.dll @ 0x1804b2cb0` iterates children uniformly via `boost::property_tree`.
+    #[serde(default, deserialize_with = "deserialize_vec_or_map_values_or_null")]
     pub entries: Vec<serde_json::Value>,
+    /// Server Unix timestamp (`serverTime`).
+    #[serde(
+        default,
+        alias = "serverTime",
+        deserialize_with = "deserialize_opt_u64_or_string"
+    )]
+    pub server_time: Option<u64>,
+    /// Additional diff metadata fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Endpoint for FileDiff {
@@ -531,11 +545,61 @@ pub struct CategoryListV2 {
     pub recursion: bool,
 }
 
+/// Nested `data` payload returned by [`CategoryListV2`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CategoryListV2Data {
+    /// Optional numeric group/guid identifier.
+    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
+    pub guid: Option<u64>,
+    /// Optional opaque pagination marker (`guid_info`).
+    #[serde(default)]
+    pub guid_info: Option<String>,
+    /// Category file entries (`data.info[]`).
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
+    pub info: Vec<FileMeta>,
+    /// Additional nested response fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// Response payload returned by [`CategoryListV2`].
+///
+/// `browserengine.dll @ 0x180494ee0` (`FileListProcessor::process_request_complete`) reads `info`
+/// at the top level and falls back to `data.info`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CategoryListV2Response {
+    /// API status code (`0` = success).
+    #[serde(default, alias = "error_code", deserialize_with = "deserialize_i64_or_string")]
+    pub errno: i64,
+    /// Nested category payload returned by live `/api/v2/categorylist`.
+    #[serde(default)]
+    pub data: Option<CategoryListV2Data>,
+    /// Top-level fallback category entries (`info[]`).
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
+    pub info: Vec<FileMeta>,
+    /// Additional response metadata fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl CategoryListV2Response {
+    /// Return the effective category entries from `data.info` (when non-empty) or top-level `info`.
+    pub fn items(&self) -> &[FileMeta] {
+        if let Some(ref data) = self.data
+            && !data.info.is_empty()
+        {
+            &data.info
+        } else {
+            &self.info
+        }
+    }
+}
+
 impl Endpoint for CategoryListV2 {
     const METHOD: Method = Method::GET;
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
     const PATH: &'static str = "/api/v2/categorylist";
-    type Response = ListDirResponse;
+    type Response = CategoryListV2Response;
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
@@ -2276,5 +2340,67 @@ impl Endpoint for UpdateV2List {
         let mut form = Params::new();
         form.push("page", self.page).push("limit", self.limit);
         Ok(form.into_form())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CategoryListV2Response, FileDiffResponse};
+
+    #[test]
+    fn filediff_response_parses_map_and_empty_array() {
+        let map_json = r#"{
+            "errno": 0,
+            "reset": true,
+            "cursor": "abc",
+            "serverTime": 1700000000,
+            "has_more": false,
+            "entries": {
+                "/example.txt": {"fs_id": 1, "isdir": 0, "size": 6}
+            }
+        }"#;
+        let r1: FileDiffResponse = serde_json::from_str(map_json).unwrap();
+        assert_eq!(r1.errno, 0);
+        assert!(r1.reset);
+        assert!(!r1.has_more);
+        assert_eq!(r1.cursor, "abc");
+        assert_eq!(r1.server_time, Some(1700000000));
+        assert_eq!(r1.entries.len(), 1);
+        assert_eq!(r1.entries[0]["path"], "/example.txt");
+
+        let arr_json = r#"{
+            "errno": 0,
+            "reset": false,
+            "cursor": "def",
+            "has_more": false,
+            "entries": []
+        }"#;
+        let r2: FileDiffResponse = serde_json::from_str(arr_json).unwrap();
+        assert_eq!(r2.errno, 0);
+        assert!(!r2.reset);
+        assert!(r2.entries.is_empty());
+    }
+
+    #[test]
+    fn category_list_v2_response_reads_nested_and_top_level_info() {
+        let nested_json = r#"{
+            "errno": 0,
+            "data": {
+                "guid": 0,
+                "guid_info": "",
+                "info": [{"fs_id": 42, "path": "/doc.txt", "server_filename": "doc.txt", "size": 10, "isdir": 0}]
+            }
+        }"#;
+        let r1: CategoryListV2Response = serde_json::from_str(nested_json).unwrap();
+        assert_eq!(r1.items().len(), 1);
+        assert_eq!(r1.items()[0].fs_id, 42);
+
+        let top_json = r#"{
+            "errno": 0,
+            "info": [{"fs_id": 99, "path": "/top.txt", "server_filename": "top.txt", "size": 20, "isdir": 0}]
+        }"#;
+        let r2: CategoryListV2Response = serde_json::from_str(top_json).unwrap();
+        assert_eq!(r2.items().len(), 1);
+        assert_eq!(r2.items()[0].fs_id, 99);
     }
 }

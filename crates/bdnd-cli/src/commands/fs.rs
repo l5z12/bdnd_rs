@@ -405,7 +405,11 @@ pub async fn quota(client: &Bdnd, as_json: bool) -> Result<()> {
     if as_json {
         print_json(&q)
     } else {
-        let free = q.free.unwrap_or_else(|| q.total.saturating_sub(q.used));
+        let free = if q.total >= q.used {
+            q.total - q.used
+        } else {
+            q.free.unwrap_or(0)
+        };
         let pct = if q.total > 0 {
             (q.used as f64 / q.total as f64) * 100.0
         } else {

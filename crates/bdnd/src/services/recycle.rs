@@ -4,10 +4,11 @@ use crate::client::Bdnd;
 use crate::error::Result;
 use crate::services::check_errno;
 use bdnd_core::api::recycle::{
-    RecycleClear, RecycleDelete, RecycleList, RecycleListResponse, RecycleRestore, RecycleSearch,
+    RecycleClear, RecycleDelete, RecycleList, RecycleListResponse, RecycleRestore,
     RecycleTaskResponse,
 };
 use bdnd_core::types::{AsyncMode, RemotePath};
+use std::collections::BTreeMap;
 
 /// High-level recycle bin service.
 #[derive(Debug, Clone)]
@@ -34,18 +35,52 @@ impl RecycleService {
         Ok(resp)
     }
 
-    /// Search deleted items by keyword.
+    /// Search deleted items in the personal recycle bin by keyword (client-side filter over
+    /// `/api/recycle/list`, since personal Netdisk does not expose `/api/recycle/search`).
     pub async fn search(&self, keyword: &str, page: u32, num: u32) -> Result<RecycleListResponse> {
-        let resp = self
-            .bdnd
-            .execute(&RecycleSearch {
-                keyword: keyword.to_owned(),
-                page,
-                num,
-            })
-            .await?;
-        check_errno("/api/recycle/search", resp.errno, "recycle search failed")?;
-        Ok(resp)
+        const FETCH_PAGE_SIZE: u32 = 100;
+        const MAX_PAGES: u32 = 50;
+
+        let needle = keyword.to_lowercase();
+        let root = RemotePath::root();
+        let mut matched = Vec::new();
+        for p in 1..=MAX_PAGES {
+            let resp = self.list(&root, p, FETCH_PAGE_SIZE).await?;
+            let count = resp.list.len() as u32;
+            for item in resp.list {
+                let filename = item
+                    .get("server_filename")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let path = item
+                    .get("path")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                if filename.to_lowercase().contains(&needle)
+                    || path.to_lowercase().contains(&needle)
+                {
+                    matched.push(item);
+                }
+            }
+            if count < FETCH_PAGE_SIZE {
+                break;
+            }
+        }
+
+        let page_num = page.max(1);
+        let page_size = num as usize;
+        let start = (page_num as usize - 1).saturating_mul(page_size);
+        let list = if page_size == 0 || start >= matched.len() {
+            Vec::new()
+        } else {
+            let end = start.saturating_add(page_size).min(matched.len());
+            matched.drain(start..end).collect()
+        };
+        Ok(RecycleListResponse {
+            errno: 0,
+            list,
+            extra: BTreeMap::new(),
+        })
     }
 
     /// Restore deleted items by `fs_id`.

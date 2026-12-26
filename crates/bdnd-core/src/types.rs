@@ -136,6 +136,37 @@ where
     Ok(opt.unwrap_or_default())
 }
 
+pub(crate) fn deserialize_vec_or_map_values_or_null<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Vec<serde_json::Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match opt {
+        None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+        Some(serde_json::Value::Array(arr)) => Ok(arr),
+        Some(serde_json::Value::Object(map)) => {
+            let mut out = Vec::with_capacity(map.len());
+            for (k, v) in map {
+                match v {
+                    serde_json::Value::Object(mut obj) => {
+                        if !obj.contains_key("path") {
+                            obj.insert("path".to_owned(), serde_json::Value::String(k));
+                        }
+                        out.push(serde_json::Value::Object(obj));
+                    }
+                    other => out.push(other),
+                }
+            }
+            Ok(out)
+        }
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected array, object, or null, got {other}"
+        ))),
+    }
+}
+
 fn parse_u64_value(value: serde_json::Value) -> std::result::Result<Option<u64>, String> {
     match value {
         serde_json::Value::Null => Ok(None),
@@ -963,5 +994,44 @@ impl<T> PanEnvelope<T> {
                     .unwrap_or_else(|| format!("pan api errno {}", self.errno)),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::deserialize_vec_or_map_values_or_null;
+    use serde::Deserialize;
+
+    #[derive(Debug, Deserialize)]
+    struct Wrapper {
+        #[serde(default, deserialize_with = "deserialize_vec_or_map_values_or_null")]
+        entries: Vec<serde_json::Value>,
+    }
+
+    #[test]
+    fn vec_or_map_values_handles_null_seq_and_path_map() {
+        let w_null: Wrapper = serde_json::from_str(r#"{"entries":null}"#).unwrap();
+        assert!(w_null.entries.is_empty());
+
+        let w_empty: Wrapper = serde_json::from_str(r#"{"entries":[]}"#).unwrap();
+        assert!(w_empty.entries.is_empty());
+
+        let w_seq: Wrapper =
+            serde_json::from_str(r#"{"entries":[{"path":"/a.txt","size":1}]}"#).unwrap();
+        assert_eq!(w_seq.entries.len(), 1);
+        assert_eq!(w_seq.entries[0]["path"], "/a.txt");
+
+        let w_map: Wrapper = serde_json::from_str(
+            r#"{"entries":{"/from_key.txt":{"size":2},"/kept.txt":{"path":"/embedded.txt","size":3}}}"#,
+        )
+        .unwrap();
+        assert_eq!(w_map.entries.len(), 2);
+        let paths: Vec<&str> = w_map
+            .entries
+            .iter()
+            .filter_map(|v| v["path"].as_str())
+            .collect();
+        assert!(paths.contains(&"/from_key.txt"));
+        assert!(paths.contains(&"/embedded.txt"));
     }
 }

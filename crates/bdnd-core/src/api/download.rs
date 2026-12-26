@@ -119,21 +119,21 @@ pub struct LocateDownloadResponse {
     /// Caller's public IP address observed by the PCS edge server.
     #[serde(default)]
     pub client_ip: Option<String>,
-    /// Server-provided download rate hint.
-    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
-    pub sl: Option<u64>,
+    /// Server-provided download rate hint (`-1` when unset/unlimited; `kernel.dll @ 0x1807554e0`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
+    pub sl: Option<i64>,
     /// Recommended concurrent HTTP connection count.
     #[serde(default, deserialize_with = "deserialize_opt_u32_or_string")]
     pub max_conn: Option<u32>,
     /// Server-provided URL ranking and retry tuning object (includes `max_continuous_failure` and `bak_rank_slice_num`).
     #[serde(default)]
     pub rank_param: Option<serde_json::Value>,
-    /// Fallback/secondary download speed limit hint.
-    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
-    pub fsl: Option<u64>,
-    /// Rate-restriction ratio.
-    #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
-    pub sr: Option<u64>,
+    /// Fallback/secondary download speed limit hint (`-1` when unset/unlimited; `kernel.dll @ 0x1807554e0`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
+    pub fsl: Option<i64>,
+    /// Rate-restriction ratio (`-1` when unset; `kernel.dll @ 0x1807554e0`).
+    #[serde(default, deserialize_with = "deserialize_opt_i64_or_string")]
+    pub sr: Option<i64>,
     /// Minimum CDN request timeout hint.
     #[serde(default, deserialize_with = "deserialize_opt_u64_or_string")]
     pub min_timeout: Option<u64>,
@@ -839,5 +839,45 @@ impl Endpoint for PcsAdv {
             .push("s", &self.s)
             .push("sk", &self.sk);
         Ok(query.into_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LocateDownloadResponse;
+
+    #[test]
+    fn locate_download_response_handles_negative_sentinels_and_encrypt_key() {
+        let json = r#"{
+            "timestamp": 1700000000,
+            "client_ip": "198.51.100.1",
+            "rank_param": {"max_continuous_failure": 5, "bak_rank_slice_num": 30},
+            "sl": 120,
+            "fsl": -1,
+            "sr": -1,
+            "max_timeout": 30,
+            "min_timeout": 20,
+            "urls": [{"url": "https://example.baidupcs.com/file/abc", "rank": 1}],
+            "bakurls": null,
+            "encrypt_key": {
+                "algorithm_bit": 256,
+                "algorithm_iv": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+                "algorithm_mode": "CTR",
+                "key": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+                "padding": "NoPadding",
+                "slice_size": 8192,
+                "version": 1
+            }
+        }"#;
+        let resp: LocateDownloadResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(resp.sl, Some(120));
+        assert_eq!(resp.fsl, Some(-1));
+        assert_eq!(resp.sr, Some(-1));
+        assert!(resp.bakurls.is_empty());
+        let key = resp.encrypt_key.unwrap();
+        assert_eq!(key.algorithm_mode, "CTR");
+        assert_eq!(key.algorithm_bit, 256);
+        assert_eq!(key.slice_size, Some(8192));
+        assert_eq!(key.version, Some(1));
     }
 }

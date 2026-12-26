@@ -4,7 +4,10 @@
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{AppId, GenericPanResponse, HexMd5Lower, OnDup, RemotePath};
+use crate::types::{
+    AppId, GenericPanResponse, HexMd5Lower, OnDup, RemotePath,
+    deserialize_vec_or_map_values_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -241,7 +244,7 @@ pub struct SyncFileDiffResponse {
     #[serde(default)]
     pub cursor: Option<String>,
     /// Delta file/folder change records (`entries[]`; includes `isdelete` and file metadata).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_map_values_or_null")]
     pub entries: Vec<serde_json::Value>,
     /// Additional diff metadata fields.
     #[serde(flatten)]

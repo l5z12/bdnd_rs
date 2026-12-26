@@ -4,7 +4,7 @@ use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
 use crate::types::{
-    AsyncMode, RemotePath, deserialize_i64_or_string, deserialize_opt_u64_or_string,
+    AppId, AsyncMode, RemotePath, deserialize_i64_or_string, deserialize_opt_u64_or_string,
     deserialize_vec_or_null,
 };
 use http::Method;
@@ -98,13 +98,14 @@ impl Endpoint for RecycleList {
     }
 }
 
-/// Searches deleted files in the recycle bin by keyword.
+/// Searches deleted files in Enterprise Netdisk recycle bin by keyword.
 ///
-/// The enterprise endpoint (`/mid_enterprise_v2/api/recycle/search`) uses `POST` with
-/// `{ key, table_type, cid }` (no `page`/`num`), caps `key` at 255 UTF-8 bytes, and supports
-/// `table_type` values `0` (self), `1` (group), `2` (all members), and `3` (default). It returns
-/// top-level `list`, `truncated`, and `can_complete_delete`; item expiration uses camelCase
-/// `leftTime` (in days).
+/// Personal Netdisk does not expose a server-side recycle search endpoint (`/api/recycle/search`
+/// returns HTTP 404); only Enterprise Netdisk provides
+/// `POST /mid_enterprise_v2/api/recycle/search`. It sends `{ key, table_type, cid }` (no
+/// `page`/`num`), caps `key` at 255 UTF-8 bytes, and supports `table_type` values `0` (self),
+/// `1` (group), `2` (all members), and `3` (default). It returns top-level `list`, `truncated`,
+/// and `can_complete_delete`; item expiration uses camelCase `leftTime` (in days).
 ///
 /// Ref: `core.asar @ 96831028`.
 ///
@@ -118,31 +119,42 @@ impl Endpoint for RecycleList {
 ///
 /// # Example
 /// ```ignore
-/// let hits = client.execute(&recycle::RecycleSearch { keyword: "report".into(), page: 1, num: 50 }).await?;
+/// let hits = client.execute(&recycle::RecycleSearch {
+///     keyword: "report".into(),
+///     table_type: 3,
+///     cid: Some(cid),
+/// }).await?;
 /// ```
 #[derive(Debug, Clone)]
 pub struct RecycleSearch {
-    /// UTF-8 keyword to match deleted filenames.
+    /// UTF-8 keyword to match deleted filenames (max 255 UTF-8 bytes).
     pub keyword: String,
-    /// 1-based page.
-    pub page: u32,
-    /// Items per page.
-    pub num: u32,
+    /// Scope filter (`0`=self, `1`=group, `2`=all members, `3`=default).
+    pub table_type: u8,
+    /// Optional enterprise organization ID (`cid`).
+    pub cid: Option<String>,
 }
 
 impl Endpoint for RecycleSearch {
-    const METHOD: Method = Method::GET;
+    const METHOD: Method = Method::POST;
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
-    const PATH: &'static str = "/api/recycle/search";
+    const PATH: &'static str = "/mid_enterprise_v2/api/recycle/search";
     type Response = RecycleListResponse;
 
     fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
         let mut query = Params::new();
         query
-            .push("key", &self.keyword)
-            .push("page", self.page)
-            .push("num", self.num);
+            .push("app_id", AppId::Enterprise)
+            .push_opt("cid", self.cid.as_deref());
         Ok(query.into_vec())
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        let mut form = Params::new();
+        form.push("key", &self.keyword)
+            .push("table_type", self.table_type)
+            .push_opt("cid", self.cid.as_deref());
+        Ok(form.into_form())
     }
 }
 

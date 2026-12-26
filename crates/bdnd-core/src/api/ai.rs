@@ -1262,10 +1262,12 @@ pub struct AiPicManageUserInfoResponse {
 
 /// Queries AI photo/image management user settings (`/aipic/manage/user/info`).
 ///
-/// Desktop JS sends `POST /aipic/manage/user/info` with an empty body.
-/// `BaiduNetdiskImageViewer.exe @ 0x14001a4a0` also calls `GET /aipic/manage/user/info?space_type=2`.
+/// Desktop JS (`core.asar @ 96140861`) sends `POST /aipic/manage/user/info?space_type=2` with
+/// JSON body `{"state":1}`. Sending an empty body without `space_type=2` returns HTTP 400
+/// (`errno: 2`). `BaiduNetdiskImageViewer.exe @ 0x14001a4a0` also calls
+/// `GET /aipic/manage/user/info?space_type=2`.
 ///
-/// Ref: `core.asar:3334.js#m779668 (l), core.asar:6134.js, BaiduNetdiskImageViewer.exe @ 0x14001a4a0`.
+/// Ref: `core.asar @ 96140861, core.asar:3334.js#m779668 (l), core.asar:6134.js, BaiduNetdiskImageViewer.exe @ 0x14001a4a0`.
 ///
 /// # Responses
 /// - `0`: Success - returns `data.p2p_download_switch` and additional account settings.
@@ -1278,6 +1280,14 @@ impl Endpoint for AiPicManageUserInfo {
     const PROFILE: TransportProfile = TransportProfile::PanDesktop;
     const PATH: &'static str = "/aipic/manage/user/info";
     type Response = AiPicManageUserInfoResponse;
+
+    fn query_params(&self) -> Result<Vec<(Cow<'static, str>, String)>> {
+        Ok(vec![(Cow::Borrowed("space_type"), "2".to_owned())])
+    }
+
+    fn body(&self) -> Result<RequestBody> {
+        Ok(RequestBody::Json(serde_json::json!({ "state": 1 })))
+    }
 }
 
 // ---------------------------------------------------------------------------

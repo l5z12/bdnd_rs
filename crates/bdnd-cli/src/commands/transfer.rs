@@ -1,6 +1,6 @@
 use crate::ui::progress::IndicatifObserver;
 use crate::ui::table::{right_cell, styled_table};
-use crate::ui::theme::{format_bytes, parse_byte_size, print_json, success};
+use crate::ui::theme::{format_bytes, muted, parse_byte_size, print_json, success};
 use bdnd::{Bdnd, CancelToken, DownloadOptions, Result, UploadOptions};
 use bdnd_core::types::{AppId, RemotePath, UploadRtype};
 use serde_json::json;
@@ -173,6 +173,25 @@ pub async fn download(
     }
 }
 
+fn compact_url(raw: &str) -> String {
+    const MAX_LEN: usize = 76;
+    let base = raw.split_once('?').map_or(raw, |(head, _)| head);
+    let truncated = raw.len() != base.len();
+    if base.len() <= MAX_LEN {
+        if truncated {
+            format!("{base}...")
+        } else {
+            base.to_owned()
+        }
+    } else {
+        let mut end = MAX_LEN.saturating_sub(3);
+        while end > 0 && !base.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!("{}...", &base[..end])
+    }
+}
+
 pub async fn locate(client: &Bdnd, remote: &str, eck: Option<u8>, as_json: bool) -> Result<()> {
     let remote_path = RemotePath::new(remote)?;
     let loc = client
@@ -188,7 +207,7 @@ pub async fn locate(client: &Bdnd, remote: &str, eck: Option<u8>, as_json: bool)
                 comfy_table::Cell::new("primary"),
                 right_cell(u.rank),
                 comfy_table::Cell::new(if u.encrypt == 1 { "yes" } else { "no" }),
-                comfy_table::Cell::new(&u.url),
+                comfy_table::Cell::new(compact_url(&u.url)),
             ]);
         }
         for u in &loc.bakurls {
@@ -196,17 +215,18 @@ pub async fn locate(client: &Bdnd, remote: &str, eck: Option<u8>, as_json: bool)
                 comfy_table::Cell::new("backup"),
                 right_cell(u.rank),
                 comfy_table::Cell::new(if u.encrypt == 1 { "yes" } else { "no" }),
-                comfy_table::Cell::new(&u.url),
+                comfy_table::Cell::new(compact_url(&u.url)),
             ]);
         }
         println!("{table}");
+        println!("{}", muted("Run with --json for full signed CDN URLs."));
         if let Some(ref k) = loc.encrypt_key {
             println!(
                 "{} Encrypt key: mode={} bits={} slice_size={:?}",
                 success("•"),
                 k.algorithm_mode,
                 k.algorithm_bit,
-                loc.slice_size
+                k.slice_size.or(loc.slice_size)
             );
         }
         Ok(())

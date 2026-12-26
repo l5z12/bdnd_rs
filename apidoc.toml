@@ -286,6 +286,8 @@ sig = "MD5 request signature over sorted form parameters + `PASSPORT_SIGN_KEY` (
 sign = "Computed request signature verified by the endpoint's signing algorithm."
 sort_type = "Result ordering mode (`sort_type=1`)."
 sourcetype = "Request source category code (`sourcetype=0`)."
+"space_type=2" = "AI photo management space scope (`space_type=2`, required by live `/aipic/manage/user/info`)."
+"state=1" = "Query state flag sent in the JSON body (`{\"state\":1}`) for `/aipic/manage/user/info`."
 "status=0,1" = "Comma-separated task status filter (`0` = running, `1` = completed)."
 stream = "Server-Sent Events streaming toggle (`0` = single JSON response, `1` = SSE stream)."
 sug_type = "Search suggestion / intent recommendation type (`sug_type=1`)."

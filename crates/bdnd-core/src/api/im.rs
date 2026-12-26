@@ -4,7 +4,9 @@
 use crate::endpoint::{Endpoint, Params, RequestBody};
 use crate::error::Result;
 use crate::profile::TransportProfile;
-use crate::types::{AppId, BinaryStreamResponse, GenericPanResponse, OnDup};
+use crate::types::{
+    AppId, BinaryStreamResponse, GenericPanResponse, OnDup, deserialize_vec_or_null,
+};
 use http::Method;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -426,7 +428,7 @@ pub struct ImboxFileRecentV2 {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ImboxRecentFileData {
     /// Recent updated file entries (each item may include nested `meta`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_vec_or_null")]
     pub recentlist: Vec<serde_json::Value>,
     /// Whether additional pages are available (`hasmore`).
     #[serde(default)]

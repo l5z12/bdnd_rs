@@ -324,11 +324,14 @@ pub async fn whoami(client: &Bdnd, as_json: bool) -> Result<()> {
         print_json(&u)
     } else {
         let mut pairs = vec![("uk", u.uk.to_string())];
-        if let Some(name) = u.baidu_name.or(u.uname) {
-            pairs.push(("baidu_name", name));
+        if let Some(name) = u.baidu_name.or(u.uname).filter(|s| !s.is_empty()) {
+            pairs.push(("username", name));
         }
-        if let Some(nick) = u.netdisk_name {
+        if let Some(nick) = u.netdisk_name.filter(|s| !s.is_empty()) {
             pairs.push(("netdisk_name", nick));
+        }
+        if let Some(avatar) = u.avatar_url.filter(|s| !s.is_empty()) {
+            pairs.push(("avatar", avatar));
         }
         print_kv_card("Account Profile", &pairs);
         Ok(())
