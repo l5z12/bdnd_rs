@@ -159,8 +159,9 @@ impl TransitDecryptor {
             AesKeyBits::Aes192 => 24,
             AesKeyBits::Aes256 => 32,
         };
-        let mut iv = [0u8; 16];
-        iv.copy_from_slice(&iv_digest[..16]);
+        let iv: [u8; 16] = iv_digest[..16]
+            .try_into()
+            .expect("SHA-256 digest is 32 bytes");
         (key_digest[..key_len].to_vec(), iv)
     }
 

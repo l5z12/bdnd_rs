@@ -112,7 +112,7 @@ pub struct ReqwestTransportBuilder {
     connect_timeout: Option<Duration>,
     proxy: Option<String>,
     no_proxy: bool,
-    danger_accept_invalid_certs: bool,
+    root_certs: Vec<reqwest::Certificate>,
     default_headers: Vec<(String, String)>,
     max_redirects: usize,
 }
@@ -125,7 +125,7 @@ impl Default for ReqwestTransportBuilder {
             connect_timeout: Some(Duration::from_secs(15)),
             proxy: None,
             no_proxy: false,
-            danger_accept_invalid_certs: false,
+            root_certs: Vec::new(),
             default_headers: Vec::new(),
             max_redirects: 10,
         }
@@ -158,9 +158,9 @@ impl ReqwestTransportBuilder {
         self
     }
 
-    /// Disable TLS certificate verification (for debugging proxies only).
-    pub fn danger_accept_invalid_certs(mut self, accept: bool) -> Self {
-        self.danger_accept_invalid_certs = accept;
+    /// Trust an additional root CA certificate (e.g. for local debugging proxies).
+    pub fn add_root_certificate(mut self, cert: reqwest::Certificate) -> Self {
+        self.root_certs.push(cert);
         self
     }
 
@@ -193,8 +193,8 @@ impl ReqwestTransportBuilder {
                     .map_err(|e| Error::Config(format!("invalid proxy `{p}`: {e}")))?;
                 b = b.proxy(proxy);
             }
-            if self.danger_accept_invalid_certs {
-                b = b.danger_accept_invalid_certs(true);
+            for cert in self.root_certs.iter().cloned() {
+                b = b.add_root_certificate(cert);
             }
             Ok(b)
         };
