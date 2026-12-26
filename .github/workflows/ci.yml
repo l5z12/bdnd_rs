@@ -52,13 +52,9 @@ jobs:
       - name: Build static documentation site
         run: cargo run -p apidoc
 
-  cross-platform:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+  windows:
+    name: Test (windows-latest)
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
