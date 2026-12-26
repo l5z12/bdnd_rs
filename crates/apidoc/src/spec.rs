@@ -52,7 +52,7 @@ pub struct SiteWarning {
     /// Optional short heading rendered above the warning message.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
-    /// Warning body text (supports inline Markdown: `code`, **bold**, and [links](url)).
+    /// Warning body text (supports inline Markdown: `code`, `**bold**`, and `[links](url)`).
     pub message: String,
     /// Visual severity level (`"warning"`, `"important"`, `"danger"`, or `"info"`).
     #[serde(default = "default_warning_level")]
