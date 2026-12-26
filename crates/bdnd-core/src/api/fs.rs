@@ -569,7 +569,11 @@ pub struct CategoryListV2Data {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CategoryListV2Response {
     /// API status code (`0` = success).
-    #[serde(default, alias = "error_code", deserialize_with = "deserialize_i64_or_string")]
+    #[serde(
+        default,
+        alias = "error_code",
+        deserialize_with = "deserialize_i64_or_string"
+    )]
     pub errno: i64,
     /// Nested category payload returned by live `/api/v2/categorylist`.
     #[serde(default)]
