@@ -12,6 +12,16 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      rustcrypto:
+        patterns:
+          - "aes"
+          - "cbc"
+          - "ctr"
+          - "cipher"
+          - "digest"
+          - "md-5"
+          - "sha1"
+          - "sha2"
       rust-minor-and-patch:
         update-types:
           - "minor"

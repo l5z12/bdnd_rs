@@ -17,25 +17,25 @@ all = { level = "warn", priority = -1 }
 bdnd = { path = "crates/bdnd" }
 bdnd-core = { path = "crates/bdnd-core" }
 
-aes = "0.8"
+aes = "0.9"
 async-trait = "0.1"
 base64 = "0.22"
 bytes = "1"
-cbc = { version = "0.1", features = ["block-padding"] }
+cbc = { version = "0.2", features = ["block-padding"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6", features = ["derive", "env"] }
 clap_complete = "4.6"
 comfy-table = "8.0"
 crc32fast = "1.4"
 crossterm = "0.29"
-ctr = "0.9"
+ctr = "0.10"
 dirs = "7.0"
 getrandom = "0.2"
 hex = "0.4"
 http = "1.2"
 indicatif = "0.18"
 inquire = "0.9"
-md-5 = "0.10"
+md-5 = "0.11"
 open = "5.4"
 owo-colors = { version = "4.4", features = ["supports-colors"] }
 percent-encoding = "2.3"
@@ -48,8 +48,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 rqrr = { version = "0.11", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha1 = "0.10"
-sha2 = "0.10"
+sha1 = "0.11"
+sha2 = "0.11"
 syn = { version = "2.0", features = ["full", "extra-traits"] }
 thiserror = "2.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
