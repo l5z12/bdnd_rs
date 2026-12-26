@@ -286,6 +286,7 @@ fn extract_arm_mapping(arm: &Arm, out: &mut HashMap<String, String>) {
 
 fn collect_pat_variants(pat: &Pat, out: &mut Vec<String>) {
     match pat {
+        Pat::Guard(pg) => collect_pat_variants(&pg.pat, out),
         Pat::Path(pp) => {
             if let Some(seg) = pp.path.segments.last() {
                 out.push(seg.ident.to_string());

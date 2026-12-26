@@ -27,11 +27,11 @@ pub fn generate_random_devuid(platform: Platform) -> Result<DevUid> {
     let mut pc_bytes = [0u8; 16];
     let mut mac_bytes = [0u8; 6];
     let mut vol_bytes = [0u8; 4];
-    getrandom::getrandom(&mut pc_bytes)
+    getrandom::fill(&mut pc_bytes)
         .map_err(|e| Error::Config(format!("failed to generate pc_code entropy: {e}")))?;
-    getrandom::getrandom(&mut mac_bytes)
+    getrandom::fill(&mut mac_bytes)
         .map_err(|e| Error::Config(format!("failed to generate MAC entropy: {e}")))?;
-    getrandom::getrandom(&mut vol_bytes)
+    getrandom::fill(&mut vol_bytes)
         .map_err(|e| Error::Config(format!("failed to generate volume entropy: {e}")))?;
 
     let pc_code = hex::encode_upper(pc_bytes);

@@ -2618,6 +2618,8 @@ fn resolve_template_example(
 fn pat_first_ident(pat: &Pat) -> Option<String> {
     match pat {
         Pat::Ident(pi) => Some(pi.ident.to_string()),
+        Pat::Guard(pg) => pat_first_ident(&pg.pat),
+        Pat::Paren(p) => pat_first_ident(&p.pat),
         Pat::Reference(r) => pat_first_ident(&r.pat),
         Pat::Type(pt) => pat_first_ident(&pt.pat),
         Pat::TupleStruct(ts) => ts.elems.first().and_then(pat_first_ident),

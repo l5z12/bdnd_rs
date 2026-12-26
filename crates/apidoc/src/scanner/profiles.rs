@@ -694,6 +694,7 @@ fn collect_match_arms(stmts: &[Stmt], cb: &mut impl FnMut(&Arm)) {
 fn pat_variant_names(pat: &Pat) -> Vec<String> {
     let mut out = Vec::new();
     match pat {
+        Pat::Guard(pg) => out.extend(pat_variant_names(&pg.pat)),
         Pat::Path(pp) => {
             if let Some(seg) = pp.path.segments.last() {
                 out.push(seg.ident.to_string());

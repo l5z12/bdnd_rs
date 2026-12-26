@@ -19,7 +19,7 @@ bdnd-core = { path = "crates/bdnd-core" }
 
 aes = "0.9"
 async-trait = "0.1"
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 cbc = { version = "0.2", features = ["block-padding"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -30,7 +30,7 @@ crc32fast = "1.4"
 crossterm = "0.29"
 ctr = "0.10"
 dirs = "7.0"
-getrandom = "0.2"
+getrandom = "0.4"
 hex = "0.4"
 http = "1.2"
 indicatif = "0.18"
@@ -44,13 +44,13 @@ proc-macro2 = "1.0"
 qrcode = { version = "0.15", default-features = false }
 quote = "1.0"
 ratatui = "0.30"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "deflate", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "deflate", "json"] }
 rqrr = { version = "0.11", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha1 = "0.11"
 sha2 = "0.11"
-syn = { version = "2.0", features = ["full", "extra-traits"] }
+syn = { version = "3.0", features = ["full", "extra-traits"] }
 thiserror = "2.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 toml = "1.2"

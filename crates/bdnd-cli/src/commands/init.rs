@@ -18,7 +18,7 @@ use std::path::Path;
 
 fn random_hex_upper(len_bytes: usize) -> Result<String> {
     let mut buf = vec![0u8; len_bytes];
-    getrandom::getrandom(&mut buf)
+    getrandom::fill(&mut buf)
         .map_err(|e| Error::Config(format!("failed to generate random bytes: {e}")))?;
     Ok(hex::encode_upper(buf))
 }

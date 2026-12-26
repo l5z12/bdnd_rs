@@ -213,7 +213,7 @@ impl CrateIndex {
                     let Some(self_ty_name) = type_last_ident(&imp.self_ty) else {
                         continue;
                     };
-                    if let Some((_, ref trait_path, _)) = imp.trait_ {
+                    if let Some((ref trait_path, _)) = imp.trait_ {
                         let trait_name = trait_path
                             .segments
                             .last()
