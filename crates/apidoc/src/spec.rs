@@ -38,6 +38,30 @@ impl CategoryMeta {
     }
 }
 
+fn default_warning_level() -> String {
+    "warning".to_owned()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Optional site-wide warning or notice banner shown at the top of generated pages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteWarning {
+    /// Optional short heading rendered above the warning message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// Warning body text (supports inline Markdown: `code`, **bold**, and [links](url)).
+    pub message: String,
+    /// Visual severity level (`"warning"`, `"important"`, `"danger"`, or `"info"`).
+    #[serde(default = "default_warning_level")]
+    pub level: String,
+    /// Whether visitors can dismiss the banner (defaults to `true`).
+    #[serde(default = "default_true")]
+    pub dismissible: bool,
+}
+
 /// Complete machine-readable protocol specification bundle.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProtocolSpec {
@@ -52,6 +76,8 @@ pub struct ProtocolSpec {
     pub sdk_version: String,
     pub kernel_version: String,
     pub artifacts: Vec<ArtifactHash>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<SiteWarning>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub category_meta: Vec<CategoryMeta>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

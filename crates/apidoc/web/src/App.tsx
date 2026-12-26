@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/primitives";
 import { ScrollArea, Sheet } from "@/components/ui/radix";
 import { SidebarNav } from "@/components/SidebarNav";
 import { CommandPalette } from "@/components/CommandPalette";
+import { SiteWarnings } from "@/components/SiteWarnings";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { QuickstartPage } from "@/pages/QuickstartPage";
 import { EndpointsPage } from "@/pages/EndpointsPage";
@@ -566,6 +567,7 @@ export function App({
           ref={mainRef}
           className="min-w-0 flex-1 overflow-y-auto px-5 py-7 sm:px-8 lg:px-10"
         >
+          <SiteWarnings db={db} />
           {pageContent}
         </main>
       </div>

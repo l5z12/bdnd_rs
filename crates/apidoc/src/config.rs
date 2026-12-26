@@ -1,6 +1,6 @@
 //! Zero-dependency loader for optional `apidoc.toml` site configuration and `Cargo.toml` metadata.
 
-use crate::spec::{ArtifactHash, CategoryMeta};
+use crate::spec::{ArtifactHash, CategoryMeta, SiteWarning};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,6 +45,8 @@ pub struct ApidocConfig {
     pub ignored_vars: Vec<String>,
     /// Optional reference binary/package SHA-256 artifact hashes.
     pub artifacts: Vec<ArtifactHash>,
+    /// Optional site-wide warning or notice banners displayed at the top of generated pages.
+    pub warnings: Vec<SiteWarning>,
     /// Optional sidebar category display labels and ordering (`core` vs `extra`).
     pub category_meta: Vec<CategoryMeta>,
     /// Optional mapping from module short name (e.g. `"auth"`, `"fs"`) to full category label
@@ -81,10 +83,12 @@ impl ApidocConfig {
             ParamDocs,
             Artifact,
             CategoryMeta,
+            Warning,
         }
         let mut section = Section::Root;
         let mut cur_artifact: Option<(String, String)> = None;
         let mut cur_cat_meta: Option<(String, String, String, String)> = None;
+        let mut cur_warning: Option<(String, String, String, bool)> = None;
 
         let flush_artifact = |slot: &mut Option<(String, String)>, out: &mut Vec<ArtifactHash>| {
             if let Some((name, sha256)) = slot.take()
@@ -110,6 +114,23 @@ impl ApidocConfig {
                 });
             }
         };
+        let flush_warning = |slot: &mut Option<(String, String, String, bool)>,
+                             out: &mut Vec<SiteWarning>| {
+            if let Some((title, message, level, dismissible)) = slot.take()
+                && !message.trim().is_empty()
+            {
+                out.push(SiteWarning {
+                    title,
+                    message,
+                    level: if level.is_empty() {
+                        "warning".to_owned()
+                    } else {
+                        level
+                    },
+                    dismissible,
+                });
+            }
+        };
 
         for (line_no, raw_line) in content.lines().enumerate() {
             let line = strip_toml_comment(raw_line).trim();
@@ -119,6 +140,7 @@ impl ApidocConfig {
             if line.starts_with("[[") && line.ends_with("]]") {
                 flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
                 flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+                flush_warning(&mut cur_warning, &mut cfg.warnings);
                 let name = line[2..line.len() - 2].trim();
                 section = match name {
                     "artifacts" => {
@@ -134,6 +156,11 @@ impl ApidocConfig {
                         ));
                         Section::CategoryMeta
                     }
+                    "warnings" | "warning" => {
+                        cur_warning =
+                            Some((String::new(), String::new(), "warning".to_owned(), true));
+                        Section::Warning
+                    }
                     other => {
                         return Err(format!(
                             "line {}: unsupported array table `[[{other}]]`",
@@ -146,6 +173,7 @@ impl ApidocConfig {
             if line.starts_with('[') && line.ends_with(']') {
                 flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
                 flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+                flush_warning(&mut cur_warning, &mut cfg.warnings);
                 let name = line[1..line.len() - 1].trim();
                 section = match name {
                     "module_categories" => Section::ModuleCategories,
@@ -170,10 +198,12 @@ impl ApidocConfig {
             };
             let key = unquote_toml_key(raw_key.trim());
             let raw_val_trimmed = raw_val.trim();
-            let val = if section == Section::Root && key == "show_typed_status" {
+            let val = if (section == Section::Root && key == "show_typed_status")
+                || (section == Section::Warning && key == "dismissible")
+            {
                 match raw_val_trimmed {
-                    "true" => "always".to_owned(),
-                    "false" => "never".to_owned(),
+                    "true" => "true".to_owned(),
+                    "false" => "false".to_owned(),
                     _ => parse_toml_string(raw_val_trimmed)
                         .map_err(|msg| format!("line {}: {msg}", line_no + 1))?,
                 }
@@ -194,6 +224,16 @@ impl ApidocConfig {
                     "show_typed_status" => {
                         cfg.show_typed_status = parse_typed_status_mode(&val)
                             .map_err(|msg| format!("line {}: {msg}", line_no + 1))?;
+                    }
+                    "warning" => {
+                        if !val.trim().is_empty() {
+                            cfg.warnings.push(SiteWarning {
+                                title: String::new(),
+                                message: val,
+                                level: "warning".to_owned(),
+                                dismissible: true,
+                            });
+                        }
                     }
                     "ignored_vars" => {
                         cfg.ignored_vars = val
@@ -243,11 +283,44 @@ impl ApidocConfig {
                         }
                     }
                 }
+                Section::Warning => {
+                    if let Some((
+                        ref mut title,
+                        ref mut message,
+                        ref mut level,
+                        ref mut dismissible,
+                    )) = cur_warning
+                    {
+                        match key.as_str() {
+                            "title" => *title = val,
+                            "message" | "text" => *message = val,
+                            "level" | "severity" => {
+                                *level = normalize_warning_level(&val)
+                                    .map_err(|msg| format!("line {}: {msg}", line_no + 1))?
+                                    .to_owned();
+                            }
+                            "dismissible" => {
+                                *dismissible = match val.trim().to_ascii_lowercase().as_str() {
+                                    "true" | "yes" | "1" => true,
+                                    "false" | "no" | "0" => false,
+                                    other => {
+                                        return Err(format!(
+                                            "line {}: invalid `dismissible` value `{other}` (expected `true` or `false`)",
+                                            line_no + 1
+                                        ));
+                                    }
+                                };
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
         }
 
         flush_artifact(&mut cur_artifact, &mut cfg.artifacts);
         flush_cat_meta(&mut cur_cat_meta, &mut cfg.category_meta);
+        flush_warning(&mut cur_warning, &mut cfg.warnings);
 
         if cfg.crate_path.as_os_str().is_empty() {
             cfg.crate_path = base_dir.to_path_buf();
@@ -307,6 +380,19 @@ pub fn parse_typed_status_mode(raw: &str) -> Result<TypedStatusMode, String> {
         "never" | "false" | "no" | "0" => Ok(TypedStatusMode::Never),
         other => Err(format!(
             "invalid `show_typed_status` value `{other}` (expected `auto`, `always`, or `never`)"
+        )),
+    }
+}
+
+/// Normalize a warning severity level string (`warning`, `important`, `danger`, `info`).
+pub fn normalize_warning_level(raw: &str) -> Result<&'static str, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "warning" | "warn" => Ok("warning"),
+        "important" => Ok("important"),
+        "danger" | "caution" | "error" => Ok("danger"),
+        "info" | "note" => Ok("info"),
+        other => Err(format!(
+            "invalid warning `level` value `{other}` (expected `warning`, `important`, `danger`, or `info`)"
         )),
     }
 }
@@ -485,5 +571,40 @@ ignored_vars = "foo, bar ,baz"
         assert_eq!(bool_true.show_typed_status, TypedStatusMode::Always);
 
         assert!(ApidocConfig::parse(r#"show_typed_status = "bogus""#, base).is_err());
+    }
+
+    #[test]
+    fn test_parse_warnings() {
+        let base = Path::new(".");
+        let s = r#"
+warning = "Root shorthand notice."
+
+[[warnings]]
+title = "Important"
+level = "important"
+dismissible = false
+message = "Line one.\nLine two with [link](https://example.com)."
+"#;
+        let cfg = ApidocConfig::parse(s, base).expect("parse warnings");
+        assert_eq!(cfg.warnings.len(), 2);
+        assert_eq!(cfg.warnings[0].title, "");
+        assert_eq!(cfg.warnings[0].message, "Root shorthand notice.");
+        assert_eq!(cfg.warnings[0].level, "warning");
+        assert!(cfg.warnings[0].dismissible);
+
+        assert_eq!(cfg.warnings[1].title, "Important");
+        assert_eq!(cfg.warnings[1].level, "important");
+        assert!(!cfg.warnings[1].dismissible);
+        assert_eq!(
+            cfg.warnings[1].message,
+            "Line one.\nLine two with [link](https://example.com)."
+        );
+
+        let bad_level = r#"
+[[warnings]]
+level = "critical"
+message = "Nope"
+"#;
+        assert!(ApidocConfig::parse(bad_level, base).is_err());
     }
 }

@@ -708,11 +708,14 @@ export function InlineMd({
     } else if (m[3] !== undefined && m[4] !== undefined) {
       const label = m[3];
       const url = m[4];
+      const isExternal = /^https?:\/\//i.test(url);
       nodes.push(
         links ? (
           <a
             key={`a-${idx++}`}
             href={url}
+            target={isExternal ? "_blank" : undefined}
+            rel={isExternal ? "noopener noreferrer" : undefined}
             className="font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
           >
             <InlineMd db={db} text={label} links={false} tokens={tokens} />
