@@ -9,7 +9,8 @@ use crate::types::{
     deserialize_u16_or_string_or_null,
 };
 use aes::cipher::{
-    BlockDecryptMut, BlockEncrypt, KeyInit, KeyIvInit, StreamCipher, block_padding::NoPadding,
+    BlockCipherDecrypt, BlockCipherEncrypt, BlockModeDecrypt, KeyInit, KeyIvInit, StreamCipher,
+    block_padding::NoPadding,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -236,7 +237,7 @@ fn shift_iv_left_1bit(iv: &mut [u8; 16], feedback_bit: u8) {
 /// Ref: `kernel.dll @ 0x1800ea0e0 -> 0x181138e60`.
 fn decrypt_cfb1<A>(key: &[u8], iv: &[u8; 16], data: &mut [u8]) -> Result<()>
 where
-    A: BlockEncrypt + KeyInit,
+    A: BlockCipherEncrypt + KeyInit,
     for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
 {
     let cipher = A::new_from_slice(key).map_err(|err| Error::TransitDecrypt(err.to_string()))?;
@@ -265,8 +266,8 @@ where
 /// Ref: `kernel.dll @ 0x1800e9e70 -> 0x181136950`.
 fn decrypt_cbc<A, C>(key: &[u8], iv: &[u8; 16], data: &mut [u8]) -> Result<()>
 where
-    A: aes::cipher::BlockDecrypt + KeyInit,
-    C: KeyIvInit + BlockDecryptMut,
+    A: BlockCipherDecrypt + KeyInit,
+    C: KeyIvInit + BlockModeDecrypt,
     for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
 {
     let rem = data.len() % 16;
@@ -278,7 +279,7 @@ where
     if full > 0 {
         C::new_from_slices(key, iv)
             .map_err(|err| Error::TransitDecrypt(err.to_string()))?
-            .decrypt_padded_mut::<NoPadding>(&mut data[..full])
+            .decrypt_padded::<NoPadding>(&mut data[..full])
             .map_err(|err| Error::TransitDecrypt(err.to_string()))?;
     }
     if rem > 0 {
@@ -297,7 +298,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes::cipher::BlockEncryptMut;
+    use aes::cipher::BlockModeEncrypt;
 
     fn sample_key(mode: &str, bits: u16) -> EncryptKey {
         EncryptKey {
@@ -313,7 +314,7 @@ mod tests {
 
     fn encrypt_cfb1<A>(key: &[u8], iv: &[u8; 16], data: &mut [u8])
     where
-        A: BlockEncrypt + KeyInit,
+        A: BlockCipherEncrypt + KeyInit,
         for<'a> &'a mut aes::cipher::Block<A>: From<&'a mut [u8; 16]>,
     {
         let cipher = A::new_from_slice(key).unwrap();
@@ -367,7 +368,7 @@ mod tests {
         let mut cbc_buf = original.clone();
         cbc::Encryptor::<aes::Aes256>::new_from_slices(&key, &iv)
             .unwrap()
-            .encrypt_padded_mut::<NoPadding>(&mut cbc_buf, 64)
+            .encrypt_padded::<NoPadding>(&mut cbc_buf, 64)
             .unwrap();
         assert_ne!(cbc_buf, original);
         cbc_dec.decrypt_in_place(0, &mut cbc_buf).unwrap();
@@ -400,7 +401,7 @@ mod tests {
         let mut full = [0x42u8; 16];
         cbc::Encryptor::<aes::Aes128>::new_from_slices(&key, &iv)
             .unwrap()
-            .encrypt_padded_mut::<NoPadding>(&mut full, 16)
+            .encrypt_padded::<NoPadding>(&mut full, 16)
             .unwrap();
         // Verify decrypt_cbc handles a 23-byte buffer without failing
         let mut partial = vec![0x11u8; 23];
